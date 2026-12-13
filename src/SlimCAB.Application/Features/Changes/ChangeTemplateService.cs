@@ -1,0 +1,327 @@
+using Microsoft.EntityFrameworkCore;
+using SlimCAB.Application.Common;
+using SlimCAB.Domain.Entities;
+using SlimCAB.Domain.Enums;
+
+namespace SlimCAB.Application.Features.Changes;
+
+public sealed record ChangeTemplateDto(
+    Guid Id,
+    string Name,
+    Guid TeamId,
+    string TeamName,
+    Guid PrimarySystemId,
+    string PrimarySystemCode,
+    string PrimarySystemName,
+    ChangeCategory DefaultCategory,
+    ImpactLevel DefaultImpactLevel,
+    int DefaultDowntimeMinutes,
+    RiskLevel DefaultRiskLevel,
+    string DefaultTitle,
+    string DefaultSummary,
+    string DefaultRollbackNotes,
+    RecurrencePattern RecurrencePattern,
+    DayOfWeek DayOfWeek,
+    int StartHourUtc,
+    int StartMinuteUtc,
+    int DurationMinutes,
+    DateTime? NextOccurrenceUtc);
+
+public sealed record CreateChangeTemplateRequest(
+    string Name,
+    Guid TeamId,
+    Guid PrimarySystemId,
+    ChangeCategory DefaultCategory,
+    ImpactLevel DefaultImpactLevel,
+    int DefaultDowntimeMinutes,
+    RiskLevel DefaultRiskLevel,
+    string DefaultTitle,
+    string DefaultSummary,
+    string DefaultRollbackNotes,
+    RecurrencePattern RecurrencePattern,
+    DayOfWeek DayOfWeek,
+    int StartHourUtc,
+    int StartMinuteUtc,
+    int DurationMinutes);
+
+/// <summary>
+/// Manages recurring change series templates, occurrence calculation, draft generation, and 1-click skips.
+/// </summary>
+public sealed class ChangeTemplateService
+{
+    private readonly IAppDbContextFactory _dbFactory;
+    private readonly IAuditWriter _auditWriter;
+    private readonly IDateTimeProvider _clock;
+
+    public ChangeTemplateService(
+        IAppDbContextFactory dbFactory,
+        IAuditWriter auditWriter,
+        IDateTimeProvider clock)
+    {
+        _dbFactory = dbFactory;
+        _auditWriter = auditWriter;
+        _clock = clock;
+    }
+
+    public async Task<IReadOnlyList<ChangeTemplateDto>> GetTemplatesAsync(Guid? teamId = null, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var query = db.ChangeTemplates.AsNoTracking()
+            .Include(t => t.Team)
+            .Include(t => t.PrimarySystem)
+            .Where(t => t.IsActive);
+
+        if (teamId.HasValue)
+        {
+            query = query.Where(t => t.TeamId == teamId.Value);
+        }
+
+        var list = await query.OrderBy(t => t.Name).ToListAsync(ct);
+        var now = _clock.UtcNow;
+
+        return list.Select(t =>
+        {
+            var next = CalculateUpcomingOccurrences(t, now, 45).FirstOrDefault();
+            return new ChangeTemplateDto(
+                t.Id,
+                t.Name,
+                t.TeamId,
+                t.Team?.Name ?? string.Empty,
+                t.PrimarySystemId,
+                t.PrimarySystem?.Code ?? string.Empty,
+                t.PrimarySystem?.Name ?? string.Empty,
+                t.DefaultCategory,
+                t.DefaultImpactLevel,
+                t.DefaultDowntimeMinutes,
+                t.DefaultRiskLevel,
+                t.DefaultTitle,
+                t.DefaultSummary,
+                t.DefaultRollbackNotes,
+                t.RecurrencePattern,
+                t.DayOfWeek,
+                t.StartHourUtc,
+                t.StartMinuteUtc,
+                t.DurationMinutes,
+                next == default ? null : next);
+        }).ToList();
+    }
+
+    public async Task<Guid> CreateAsync(CreateChangeTemplateRequest request, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var entity = new ChangeTemplate
+        {
+            Id = Guid.NewGuid(),
+            Name = request.Name.Trim(),
+            TeamId = request.TeamId,
+            PrimarySystemId = request.PrimarySystemId,
+            DefaultCategory = request.DefaultCategory,
+            DefaultImpactLevel = request.DefaultImpactLevel,
+            DefaultDowntimeMinutes = request.DefaultDowntimeMinutes,
+            DefaultRiskLevel = request.DefaultRiskLevel,
+            DefaultTitle = request.DefaultTitle.Trim(),
+            DefaultSummary = request.DefaultSummary.Trim(),
+            DefaultRollbackNotes = request.DefaultRollbackNotes.Trim(),
+            RecurrencePattern = request.RecurrencePattern,
+            DayOfWeek = request.DayOfWeek,
+            StartHourUtc = Math.Clamp(request.StartHourUtc, 0, 23),
+            StartMinuteUtc = Math.Clamp(request.StartMinuteUtc, 0, 59),
+            DurationMinutes = Math.Max(5, request.DurationMinutes),
+            AnchorDateUtc = DateTime.SpecifyKind(_clock.UtcNow.Date, DateTimeKind.Utc),
+            IsActive = true
+        };
+
+        db.ChangeTemplates.Add(entity);
+        await db.SaveChangesAsync(ct);
+        return entity.Id;
+    }
+
+    public async Task<int> GenerateUpcomingDraftsAsync(
+        Guid templateId,
+        CurrentUserInfo actor,
+        int horizonDays = 30,
+        CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var template = await db.ChangeTemplates.FirstOrDefaultAsync(t => t.Id == templateId && t.IsActive, ct);
+        if (template is null) return 0;
+
+        var now = _clock.UtcNow;
+        var occurrences = CalculateUpcomingOccurrences(template, now, horizonDays);
+        if (occurrences.Count == 0) return 0;
+
+        var existingDates = await db.ChangeRequests.AsNoTracking()
+            .Where(c => c.TemplateId == templateId && c.SeriesOccurrenceDateUtc.HasValue && c.Status != ChangeStatus.Canceled)
+            .Select(c => c.SeriesOccurrenceDateUtc!.Value.Date)
+            .ToListAsync(ct);
+        var existingSet = existingDates.ToHashSet();
+
+        var createdCount = 0;
+        foreach (var occStart in occurrences)
+        {
+            if (existingSet.Contains(occStart.Date))
+            {
+                continue;
+            }
+
+            var draft = new ChangeRequest
+            {
+                Id = Guid.NewGuid(),
+                Title = $"{template.DefaultTitle} ({occStart:yyyy-MM-dd})",
+                Summary = template.DefaultSummary,
+                SubmittingTeamId = template.TeamId,
+                PrimarySystemId = template.PrimarySystemId,
+                Category = template.DefaultCategory,
+                Status = ChangeStatus.Draft,
+                PlannedStartUtc = occStart,
+                PlannedEndUtc = occStart.AddMinutes(template.DurationMinutes),
+                ImpactLevel = template.DefaultImpactLevel,
+                DowntimeMinutes = template.DefaultImpactLevel == ImpactLevel.None ? 0 : template.DefaultDowntimeMinutes,
+                RiskLevel = template.DefaultRiskLevel,
+                TestStatus = TestStatus.TestedOnStaging,
+                RollbackCapability = RollbackCapability.AutomatedOrSimple,
+                RollbackNotes = template.DefaultRollbackNotes,
+                TemplateId = template.Id,
+                SeriesOccurrenceDateUtc = occStart,
+                CreatedByUserId = actor.UserId,
+                CreatedAtUtc = now,
+                UpdatedAtUtc = now
+            };
+
+            db.ChangeRequests.Add(draft);
+            _auditWriter.Record(
+                db,
+                AuditEventType.Created,
+                nameof(ChangeRequest),
+                draft.Id,
+                actor,
+                $"Generated recurring draft from series \"{template.Name}\"",
+                changeRequestId: draft.Id);
+            createdCount++;
+        }
+
+        if (createdCount > 0)
+        {
+            await db.SaveChangesAsync(ct);
+        }
+
+        return createdCount;
+    }
+
+    public async Task<DateTime?> SkipNextOccurrenceAsync(
+        Guid templateId,
+        CurrentUserInfo actor,
+        CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var template = await db.ChangeTemplates.FirstOrDefaultAsync(t => t.Id == templateId && t.IsActive, ct);
+        if (template is null) return null;
+
+        var next = CalculateUpcomingOccurrences(template, _clock.UtcNow, 45).FirstOrDefault();
+        if (next == default) return null;
+
+        var skipped = ParseSkippedDates(template.SkippedDatesCsv);
+        var dateToken = next.ToString("yyyy-MM-dd");
+        if (!skipped.Contains(dateToken))
+        {
+            skipped.Add(dateToken);
+            template.SkippedDatesCsv = string.Join(",", skipped.OrderBy(x => x));
+        }
+
+        var existingDrafts = await db.ChangeRequests
+            .Where(c => c.TemplateId == templateId
+                && c.Status == ChangeStatus.Draft
+                && c.SeriesOccurrenceDateUtc.HasValue
+                && c.SeriesOccurrenceDateUtc.Value.Date == next.Date)
+            .ToListAsync(ct);
+
+        foreach (var draft in existingDrafts)
+        {
+            draft.Status = ChangeStatus.Canceled;
+            draft.UpdatedAtUtc = _clock.UtcNow;
+            _auditWriter.Record(
+                db,
+                AuditEventType.Canceled,
+                nameof(ChangeRequest),
+                draft.Id,
+                actor,
+                $"Skipped recurring occurrence ({dateToken})",
+                changeRequestId: draft.Id);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return next;
+    }
+
+    public async Task ArchiveAsync(Guid templateId, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var template = await db.ChangeTemplates.FirstOrDefaultAsync(t => t.Id == templateId, ct);
+        if (template is null) return;
+        template.IsActive = false;
+        await db.SaveChangesAsync(ct);
+    }
+
+    public static IReadOnlyList<DateTime> CalculateUpcomingOccurrences(
+        ChangeTemplate template,
+        DateTime fromUtc,
+        int horizonDays = 30)
+    {
+        var skipped = ParseSkippedDates(template.SkippedDatesCsv);
+        var endDate = fromUtc.Date.AddDays(horizonDays);
+        var anchorMatch = FirstMatchingDayOnOrAfter(template.AnchorDateUtc.Date, template.DayOfWeek);
+        var results = new List<DateTime>();
+
+        if (template.RecurrencePattern == RecurrencePattern.Monthly)
+        {
+            var cursorMonth = new DateTime(fromUtc.Year, fromUtc.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+            while (cursorMonth <= endDate)
+            {
+                var occDate = FirstMatchingDayOnOrAfter(cursorMonth, template.DayOfWeek);
+                var occUtc = DateTime.SpecifyKind(occDate.AddHours(template.StartHourUtc).AddMinutes(template.StartMinuteUtc), DateTimeKind.Utc);
+                if (occUtc >= fromUtc && occDate <= endDate && !skipped.Contains(occDate.ToString("yyyy-MM-dd")))
+                {
+                    results.Add(occUtc);
+                }
+                cursorMonth = cursorMonth.AddMonths(1);
+            }
+            return results;
+        }
+
+        var stepDays = template.RecurrencePattern == RecurrencePattern.BiWeekly ? 14 : 7;
+        var currentDate = FirstMatchingDayOnOrAfter(fromUtc.Date, template.DayOfWeek);
+
+        if (template.RecurrencePattern == RecurrencePattern.BiWeekly)
+        {
+            var diffDays = (currentDate - anchorMatch).Days;
+            if (Math.Abs(diffDays) % 14 != 0)
+            {
+                currentDate = currentDate.AddDays(7);
+            }
+        }
+
+        while (currentDate <= endDate)
+        {
+            var occUtc = DateTime.SpecifyKind(currentDate.AddHours(template.StartHourUtc).AddMinutes(template.StartMinuteUtc), DateTimeKind.Utc);
+            if (occUtc >= fromUtc && !skipped.Contains(currentDate.ToString("yyyy-MM-dd")))
+            {
+                results.Add(occUtc);
+            }
+            currentDate = currentDate.AddDays(stepDays);
+        }
+
+        return results;
+    }
+
+    private static DateTime FirstMatchingDayOnOrAfter(DateTime start, DayOfWeek target)
+    {
+        var delta = ((int)target - (int)start.DayOfWeek + 7) % 7;
+        return start.AddDays(delta);
+    }
+
+    private static HashSet<string> ParseSkippedDates(string csv)
+        => string.IsNullOrWhiteSpace(csv)
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToHashSet(StringComparer.Ordinal);
+}

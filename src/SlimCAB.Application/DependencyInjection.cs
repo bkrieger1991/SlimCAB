@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<UserAdminService>();
         services.AddScoped<ChangeQueryService>();
         services.AddScoped<ChangeCommandService>();
+        services.AddScoped<ChangeTemplateService>();
         services.AddScoped<CabMeetingService>();
         services.AddScoped<IncidentLookupService>();
         services.AddScoped<GovernanceReportService>();
