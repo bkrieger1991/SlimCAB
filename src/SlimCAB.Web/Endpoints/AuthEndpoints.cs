@@ -24,7 +24,7 @@ public static class AuthAndHealthEndpoints
                 : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
         }).AllowAnonymous();
 
-        app.MapPost("/auth/login", async (
+        app.MapPost("/auth/local-login", async (
             HttpContext httpContext,
             LocalAuthService localAuth,
             IOptions<AuthOptions> authOptions,
@@ -57,7 +57,7 @@ public static class AuthAndHealthEndpoints
                 new AuthenticationProperties { IsPersistent = true });
 
             return Results.Redirect(returnUrl);
-        }).AllowAnonymous();
+        }).AllowAnonymous().DisableAntiforgery();
 
         app.MapGet("/auth/oidc-login", (string? returnUrl, IOptions<AuthOptions> authOptions) =>
         {
