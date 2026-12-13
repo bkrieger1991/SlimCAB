@@ -3,8 +3,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SlimCAB.Application.Common;
 using SlimCAB.Application.Features.Admin;
+using SlimCAB.Application.Features.CabMeeting;
 using SlimCAB.Infrastructure.Auth;
 using SlimCAB.Infrastructure.Persistence;
+using SlimCAB.Infrastructure.Realtime;
 
 namespace SlimCAB.Infrastructure;
 
@@ -27,6 +29,7 @@ public static class DependencyInjection
 
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
         services.AddSingleton<IPasswordHasherService, PasswordHasherService>();
+        services.AddSingleton<IMeetingSyncService, InMemoryMeetingSyncService>();
         services.AddScoped<IAuditWriter, AuditWriter>();
 
         services.AddSlimCabAuth(configuration);

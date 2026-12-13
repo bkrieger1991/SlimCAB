@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using SlimCAB.Application.Features.Admin;
+using SlimCAB.Application.Features.CabMeeting;
 using SlimCAB.Application.Features.Catalog;
 using SlimCAB.Application.Features.Changes;
 using SlimCAB.Domain.Services;
@@ -17,12 +18,14 @@ public static class DependencyInjection
         services.AddSingleton<UrlPatternMatcher>();
         services.AddSingleton<ChangeStateMachine>();
         services.AddSingleton<ConflictDetector>();
+        services.AddSingleton<CabAgendaBuilder>();
 
         services.AddScoped<CatalogService>();
         services.AddScoped<FreezeWindowService>();
         services.AddScoped<UserAdminService>();
         services.AddScoped<ChangeQueryService>();
         services.AddScoped<ChangeCommandService>();
+        services.AddScoped<CabMeetingService>();
 
         return services;
     }
