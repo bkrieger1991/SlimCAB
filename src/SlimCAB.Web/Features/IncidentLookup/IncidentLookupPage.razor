@@ -1,8 +1,291 @@
 @page "/incident-lookup"
 @attribute [Authorize]
+@using SlimCAB.Application.Features.Catalog
+@using SlimCAB.Application.Features.IncidentLookup
+@inject IncidentLookupService IncidentLookupService
+@inject CatalogService CatalogService
+@inject ICurrentUserAccessor CurrentUserAccessor
+@inject ISnackbar Snackbar
 
 <PageTitle>Incident Lookup - SlimCAB</PageTitle>
-<MudText Typo="Typo.h5" Class="mb-4">Incident Lookup</MudText>
-<MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
-    Incident reverse lookup will be implemented in Phase 5.
-</MudAlert>
+
+<div class="mb-4">
+    <MudText Typo="Typo.h5">Incident Lookup</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary">
+        Quickly identify recent changes on an affected system and its connected dependencies.
+    </MudText>
+</div>
+
+<MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+    <div class="d-flex flex-wrap align-center gap-2 mb-3">
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mr-2">Lookback Window:</MudText>
+        <MudChip T="string" Size="Size.Small" Color="@(_windowPreset == "24h" ? Color.Primary : Color.Default)"
+                 Variant="@(_windowPreset == "24h" ? Variant.Filled : Variant.Outlined)"
+                 OnClick="@(() => ApplyWindowPresetAsync("24h"))">Last 24 Hours</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="@(_windowPreset == "72h" ? Color.Primary : Color.Default)"
+                 Variant="@(_windowPreset == "72h" ? Variant.Filled : Variant.Outlined)"
+                 OnClick="@(() => ApplyWindowPresetAsync("72h"))">Last 72 Hours</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="@(_windowPreset == "7d" ? Color.Primary : Color.Default)"
+                 Variant="@(_windowPreset == "7d" ? Variant.Filled : Variant.Outlined)"
+                 OnClick="@(() => ApplyWindowPresetAsync("7d"))">Last 7 Days</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="@(_windowPreset == "custom" ? Color.Primary : Color.Default)"
+                 Variant="@(_windowPreset == "custom" ? Variant.Filled : Variant.Outlined)"
+                 OnClick="@(() => _windowPreset = "custom")">Custom Range</MudChip>
+    </div>
+
+    @if (_windowPreset == "custom")
+    {
+        <MudGrid Spacing="2" Class="mb-3">
+            <MudItem xs="12" md="3">
+                <MudTextField @bind-Value="_customFromText" Label="From (UTC, yyyy-MM-dd HH:mm)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudTextField @bind-Value="_customToText" Label="To (UTC, yyyy-MM-dd HH:mm)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" md="2" Class="d-flex align-center">
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="SearchAsync">Apply Range</MudButton>
+            </MudItem>
+        </MudGrid>
+    }
+
+    <MudGrid Spacing="2">
+        <MudItem xs="12" md="4">
+            <SystemPicker Systems="_systems" Value="_systemId"
+                          ValueChanged="@(async v => { _systemId = v; await SearchAsync(); })"
+                          PreferredTeamId="_currentUser?.TeamId" Label="Affected System" />
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudSelect T="int" Value="_hopDepth" ValueChanged="@(async v => { _hopDepth = v; await SearchAsync(); })"
+                       Label="Dependency Depth" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@(!_systemId.HasValue)">
+                <MudSelectItem T="int" Value="1">1 Hop (Direct)</MudSelectItem>
+                <MudSelectItem T="int" Value="2">2 Hops (Extended)</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudSelect T="Guid?" Value="_siteId" ValueChanged="@(async v => { _siteId = v; await SearchAsync(); })"
+                       Label="Site" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                @foreach (var s in _sites)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)s.Id)">@s.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudTextField @bind-Value="_searchText" Label="Text / Link" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Immediate="true" DebounceInterval="200" OnDebounceIntervalElapsed="SearchAsync" />
+        </MudItem>
+        <MudItem xs="12" md="2" Class="d-flex align-center">
+            <MudSwitch T="bool" Value="_emergencyOnly" ValueChanged="@(async v => { _emergencyOnly = v; await SearchAsync(); })"
+                       Color="Color.Error" Label="Emergency Only" />
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (_result is not null)
+{
+    <MudText Typo="Typo.h6" Class="mb-2">Direct Changes (@_result.DirectChanges.Count)</MudText>
+    @if (_result.DirectChanges.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">
+            No direct changes matched the selected filters.
+        </MudAlert>
+    }
+    else
+    {
+        <div class="d-flex flex-column gap-3 mb-6">
+            @foreach (var item in _result.DirectChanges)
+            {
+                @RenderIncidentCard(item)
+            }
+        </div>
+    }
+
+    @if (_systemId.HasValue)
+    {
+        <MudText Typo="Typo.h6" Class="mb-2">Related System Changes (@_result.RelatedSystemChanges.Count)</MudText>
+        @if (_result.RelatedSystemChanges.Count == 0)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                No changes found on connected upstream or downstream systems within @_hopDepth hop(s).
+            </MudAlert>
+        }
+        else
+        {
+            <div class="d-flex flex-column gap-3">
+                @foreach (var item in _result.RelatedSystemChanges)
+                {
+                    @RenderIncidentCard(item)
+                }
+            </div>
+        }
+    }
+}
+
+@if (_flagTargetId.HasValue)
+{
+    <MudOverlay Visible="true" DarkBackground="true" ZIndex="1300">
+        <MudPaper Class="pa-5 slimcab-card" Style="width: 460px; max-width: 92vw;">
+            <MudText Typo="Typo.h6" Class="mb-2">Flag as Incident Cause</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+                This records an audit entry, updates the Change Failure Rate, and adds the change to the next CAB meeting agenda.
+            </MudText>
+            <MudTextField @bind-Value="_flagIncidentUrl" Label="Incident Reference URL (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
+            <MudTextField @bind-Value="_flagIncidentNotes" Label="Incident Impact Notes (optional)" Variant="Variant.Outlined" Lines="3" Margin="Margin.Dense" Class="mb-4" />
+            <div class="d-flex justify-end gap-2">
+                <MudButton Variant="Variant.Text" OnClick="@(() => _flagTargetId = null)">Cancel</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="ConfirmFlagIncidentAsync">Confirm Flag</MudButton>
+            </div>
+        </MudPaper>
+    </MudOverlay>
+}
+
+@code {
+    private CurrentUserInfo? _currentUser;
+    private IReadOnlyList<SystemDto> _systems = [];
+    private IReadOnlyList<SiteDto> _sites = [];
+    private IncidentLookupResult? _result;
+
+    private string _windowPreset = "72h";
+    private DateTime _fromUtc = DateTime.UtcNow.AddHours(-72);
+    private DateTime _toUtc = DateTime.UtcNow.AddHours(6);
+    private string _customFromText = DateTime.UtcNow.AddHours(-72).ToString("yyyy-MM-dd HH:mm");
+    private string _customToText = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm");
+
+    private Guid? _systemId;
+    private int _hopDepth = 1;
+    private Guid? _siteId;
+    private bool _emergencyOnly;
+    private string? _searchText;
+
+    private Guid? _flagTargetId;
+    private string _flagIncidentUrl = string.Empty;
+    private string _flagIncidentNotes = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _currentUser = await CurrentUserAccessor.GetCurrentUserAsync();
+        _systems = await CatalogService.GetSystemsAsync();
+        _sites = await CatalogService.GetSitesAsync();
+        await SearchAsync();
+    }
+
+    private async Task ApplyWindowPresetAsync(string preset)
+    {
+        _windowPreset = preset;
+        var now = DateTime.UtcNow;
+        _toUtc = now.AddHours(6);
+        _fromUtc = preset switch
+        {
+            "24h" => now.AddHours(-24),
+            "7d" => now.AddDays(-7),
+            _ => now.AddHours(-72)
+        };
+        await SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        if (_windowPreset == "custom"
+            && DateTime.TryParse(_customFromText, out var customFrom)
+            && DateTime.TryParse(_customToText, out var customTo))
+        {
+            _fromUtc = DateTime.SpecifyKind(customFrom, DateTimeKind.Utc);
+            _toUtc = DateTime.SpecifyKind(customTo, DateTimeKind.Utc);
+        }
+
+        _result = await IncidentLookupService.SearchAsync(new IncidentLookupQuery(
+            _fromUtc,
+            _toUtc,
+            _systemId,
+            _hopDepth,
+            _siteId,
+            null,
+            _emergencyOnly,
+            _searchText));
+    }
+
+    private void OpenFlagDialog(Guid changeId)
+    {
+        _flagTargetId = changeId;
+        _flagIncidentUrl = string.Empty;
+        _flagIncidentNotes = string.Empty;
+    }
+
+    private async Task ConfirmFlagIncidentAsync()
+    {
+        if (_currentUser is null || !_flagTargetId.HasValue) return;
+        await IncidentLookupService.FlagAsIncidentCauseAsync(_flagTargetId.Value, _flagIncidentUrl, _flagIncidentNotes, _currentUser);
+        _flagTargetId = null;
+        await SearchAsync();
+        Snackbar.Add("Change flagged as incident cause and queued for CAB review.", Severity.Warning);
+    }
+
+    private RenderFragment RenderIncidentCard(IncidentLookupItemDto item) => __builder =>
+    {
+        var c = item.Change;
+        var ts = c.ActualCompletedAtUtc ?? c.PlannedStartUtc ?? c.CreatedAtUtc;
+        var ageHours = Math.Max(0, (int)(DateTime.UtcNow - ts).TotalHours);
+
+        <MudPaper Class="pa-4 slimcab-card" Elevation="0">
+            <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-2">
+                <div class="d-flex flex-wrap align-center gap-2">
+                    <MudChip T="string" Size="Size.Small" Color="@(item.IsDirect ? Color.Primary : Color.Info)" Variant="Variant.Outlined">
+                        @item.RelationshipLabel
+                    </MudChip>
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">
+                        <span class="mono-text">@c.PrimarySystemCode</span>
+                    </MudChip>
+                    <StatusBadge Status="c.Status" />
+                    <RiskImpactBadge Category="c.Category" RiskLevel="c.RiskLevel" ImpactLevel="c.ImpactLevel" DowntimeMinutes="c.DowntimeMinutes" />
+                    @if (c.CausedIncident)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Outlined.ReportProblem" Variant="Variant.Filled">
+                            Incident Cause
+                        </MudChip>
+                    }
+                </div>
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mono-text">
+                    @($"{ageHours}h ago ({ts:yyyy-MM-dd HH:mm} UTC)")
+                </MudText>
+            </div>
+
+            <MudLink Href="@($"/changes/{c.Id}")" Typo="Typo.h6" Style="font-size:1.05rem;">@c.Title</MudLink>
+            <MudText Typo="Typo.body2" Class="my-2" Style="white-space: pre-wrap;">@c.Summary</MudText>
+
+            <div class="d-flex flex-wrap align-center justify-space-between gap-2 mt-2">
+                <div class="d-flex flex-wrap align-center gap-3">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        Team: <strong>@c.SubmittingTeamName</strong> | Contact: <strong>@c.CreatedByDisplayName</strong>
+                    </MudText>
+                    <MudChip T="string" Size="Size.Small"
+                             Color="@(c.RollbackCapability == RollbackCapability.NoDirectRollback ? Color.Error : Color.Default)"
+                             Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Undo">
+                        @c.RollbackCapability
+                    </MudChip>
+                    @foreach (var link in c.ReferenceLinks)
+                    {
+                        <MudLink Href="@link.Url" Target="_blank" Typo="Typo.caption">@link.Label</MudLink>
+                    }
+                </div>
+
+                @if (!c.CausedIncident)
+                {
+                    <AuthorizeView Policy="@AuthPolicies.TeamMember">
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
+                                   StartIcon="@Icons.Material.Outlined.ReportProblem"
+                                   OnClick="@(() => OpenFlagDialog(c.Id))">
+                            Flag as Incident Cause
+                        </MudButton>
+                    </AuthorizeView>
+                }
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(c.RollbackNotes))
+            {
+                <MudPaper Class="pa-2 mt-2 slimcab-elevated" Elevation="0">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Rollback Plan: @c.RollbackNotes</MudText>
+                </MudPaper>
+            }
+        </MudPaper>
+    };
+}
