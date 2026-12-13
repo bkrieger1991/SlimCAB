@@ -1,0 +1,343 @@
+using Microsoft.EntityFrameworkCore;
+using SlimCAB.Application.Common;
+using SlimCAB.Domain.Entities;
+using SlimCAB.Domain.Enums;
+using SlimCAB.Domain.Services;
+
+namespace SlimCAB.Application.Features.Catalog;
+
+public sealed record TeamDto(Guid Id, string Name, string ShortCode, string ColorHex, bool IsActive);
+public sealed record SiteDto(Guid Id, string Name, string Code, bool IsGlobal, bool IsActive);
+
+public sealed record SystemDto(
+    Guid Id,
+    string Name,
+    string Code,
+    string Description,
+    Guid OwnerTeamId,
+    string OwnerTeamName,
+    string OwnerTeamShortCode,
+    string OwnerTeamColor,
+    SystemCriticality Criticality,
+    bool IsActive,
+    IReadOnlyList<Guid> SiteIds,
+    IReadOnlyList<string> SiteNames);
+
+public sealed record DependencyDto(
+    Guid Id,
+    Guid SourceSystemId,
+    string SourceCode,
+    string SourceName,
+    Guid TargetSystemId,
+    string TargetCode,
+    string TargetName,
+    DependencyType DependencyType,
+    string Notes);
+
+public sealed record UrlMatchRuleDto(
+    Guid Id,
+    Guid ManagedSystemId,
+    string SystemCode,
+    string SystemName,
+    string Pattern,
+    UrlPatternType PatternType,
+    string LabelTemplate,
+    int Priority,
+    bool IsActive);
+
+public sealed record UpsertTeamRequest(Guid? Id, string Name, string ShortCode, string ColorHex);
+public sealed record UpsertSiteRequest(Guid? Id, string Name, string Code, bool IsGlobal);
+public sealed record UpsertSystemRequest(
+    Guid? Id,
+    string Name,
+    string Code,
+    string Description,
+    Guid OwnerTeamId,
+    SystemCriticality Criticality,
+    IReadOnlyList<Guid> SiteIds);
+public sealed record CreateDependencyRequest(
+    Guid SourceSystemId,
+    Guid TargetSystemId,
+    DependencyType DependencyType,
+    string Notes);
+public sealed record UpsertUrlRuleRequest(
+    Guid? Id,
+    Guid ManagedSystemId,
+    string Pattern,
+    UrlPatternType PatternType,
+    string LabelTemplate,
+    int Priority);
+
+/// <summary>
+/// Manages master data for teams, sites, systems, dependencies, and URL matching rules.
+/// </summary>
+public sealed class CatalogService
+{
+    private readonly IAppDbContextFactory _dbFactory;
+    private readonly DependencyGraphResolver _graphResolver;
+
+    public CatalogService(IAppDbContextFactory dbFactory, DependencyGraphResolver graphResolver)
+    {
+        _dbFactory = dbFactory;
+        _graphResolver = graphResolver;
+    }
+
+    public async Task<IReadOnlyList<TeamDto>> GetTeamsAsync(bool includeInactive = false, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        return await db.Teams.AsNoTracking()
+            .Where(t => includeInactive || t.IsActive)
+            .OrderBy(t => t.Name)
+            .Select(t => new TeamDto(t.Id, t.Name, t.ShortCode, t.ColorHex, t.IsActive))
+            .ToListAsync(ct);
+    }
+
+    public async Task<Guid> UpsertTeamAsync(UpsertTeamRequest request, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        Team entity;
+        if (request.Id.HasValue)
+        {
+            entity = await db.Teams.FirstAsync(t => t.Id == request.Id.Value, ct);
+        }
+        else
+        {
+            entity = new Team();
+            db.Teams.Add(entity);
+        }
+
+        entity.Name = request.Name.Trim();
+        entity.ShortCode = request.ShortCode.Trim().ToUpperInvariant();
+        entity.ColorHex = string.IsNullOrWhiteSpace(request.ColorHex) ? "#3B82F6" : request.ColorHex.Trim();
+        entity.IsActive = true;
+        await db.SaveChangesAsync(ct);
+        return entity.Id;
+    }
+
+    public async Task ArchiveTeamAsync(Guid teamId, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var team = await db.Teams.FirstOrDefaultAsync(t => t.Id == teamId, ct);
+        if (team is null) return;
+        team.IsActive = false;
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<SiteDto>> GetSitesAsync(bool includeInactive = false, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        return await db.Sites.AsNoTracking()
+            .Where(s => includeInactive || s.IsActive)
+            .OrderByDescending(s => s.IsGlobal).ThenBy(s => s.Name)
+            .Select(s => new SiteDto(s.Id, s.Name, s.Code, s.IsGlobal, s.IsActive))
+            .ToListAsync(ct);
+    }
+
+    public async Task<Guid> UpsertSiteAsync(UpsertSiteRequest request, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        Site entity;
+        if (request.Id.HasValue)
+        {
+            entity = await db.Sites.FirstAsync(s => s.Id == request.Id.Value, ct);
+        }
+        else
+        {
+            entity = new Site();
+            db.Sites.Add(entity);
+        }
+
+        entity.Name = request.Name.Trim();
+        entity.Code = request.Code.Trim().ToUpperInvariant();
+        entity.IsGlobal = request.IsGlobal;
+        entity.IsActive = true;
+        await db.SaveChangesAsync(ct);
+        return entity.Id;
+    }
+
+    public async Task ArchiveSiteAsync(Guid siteId, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var site = await db.Sites.FirstOrDefaultAsync(s => s.Id == siteId, ct);
+        if (site is null) return;
+        site.IsActive = false;
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<SystemDto>> GetSystemsAsync(bool includeInactive = false, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var systems = await db.ManagedSystems
+            .AsNoTracking()
+            .Include(s => s.OwnerTeam)
+            .Include(s => s.SystemSites).ThenInclude(ss => ss.Site)
+            .Where(s => includeInactive || s.IsActive)
+            .OrderBy(s => s.Name)
+            .ToListAsync(ct);
+
+        return systems.Select(s => new SystemDto(
+            s.Id,
+            s.Name,
+            s.Code,
+            s.Description,
+            s.OwnerTeamId,
+            s.OwnerTeam?.Name ?? string.Empty,
+            s.OwnerTeam?.ShortCode ?? string.Empty,
+            s.OwnerTeam?.ColorHex ?? "#3B82F6",
+            s.Criticality,
+            s.IsActive,
+            s.SystemSites.Select(ss => ss.SiteId).ToList(),
+            s.SystemSites.Select(ss => ss.Site?.Name ?? string.Empty).Where(n => n.Length > 0).ToList()))
+            .ToList();
+    }
+
+    public async Task<Guid> UpsertSystemAsync(UpsertSystemRequest request, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        ManagedSystem entity;
+        if (request.Id.HasValue)
+        {
+            entity = await db.ManagedSystems
+                .Include(s => s.SystemSites)
+                .FirstAsync(s => s.Id == request.Id.Value, ct);
+            db.SystemSites.RemoveRange(entity.SystemSites);
+        }
+        else
+        {
+            entity = new ManagedSystem();
+            db.ManagedSystems.Add(entity);
+        }
+
+        entity.Name = request.Name.Trim();
+        entity.Code = request.Code.Trim().ToUpperInvariant();
+        entity.Description = request.Description.Trim();
+        entity.OwnerTeamId = request.OwnerTeamId;
+        entity.Criticality = request.Criticality;
+        entity.IsActive = true;
+
+        foreach (var siteId in request.SiteIds.Distinct())
+        {
+            entity.SystemSites.Add(new SystemSite { ManagedSystemId = entity.Id, SiteId = siteId });
+        }
+
+        await db.SaveChangesAsync(ct);
+        return entity.Id;
+    }
+
+    public async Task ArchiveSystemAsync(Guid systemId, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var sys = await db.ManagedSystems.FirstOrDefaultAsync(s => s.Id == systemId, ct);
+        if (sys is null) return;
+        sys.IsActive = false;
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<DependencyDto>> GetDependenciesAsync(CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        return await db.SystemDependencies.AsNoTracking()
+            .Include(d => d.SourceSystem)
+            .Include(d => d.TargetSystem)
+            .OrderBy(d => d.SourceSystem!.Code)
+            .Select(d => new DependencyDto(
+                d.Id,
+                d.SourceSystemId,
+                d.SourceSystem!.Code,
+                d.SourceSystem.Name,
+                d.TargetSystemId,
+                d.TargetSystem!.Code,
+                d.TargetSystem.Name,
+                d.DependencyType,
+                d.Notes))
+            .ToListAsync(ct);
+    }
+
+    public async Task<(bool Success, string? Error)> AddDependencyAsync(CreateDependencyRequest request, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var existing = await db.SystemDependencies.AsNoTracking().ToListAsync(ct);
+
+        if (existing.Any(d => d.SourceSystemId == request.SourceSystemId && d.TargetSystemId == request.TargetSystemId))
+        {
+            return (false, "This dependency relationship already exists.");
+        }
+
+        if (_graphResolver.WouldCreateCycle(request.SourceSystemId, request.TargetSystemId, existing))
+        {
+            return (false, "Cannot add dependency because it would create a circular dependency.");
+        }
+
+        db.SystemDependencies.Add(new SystemDependency
+        {
+            SourceSystemId = request.SourceSystemId,
+            TargetSystemId = request.TargetSystemId,
+            DependencyType = request.DependencyType,
+            Notes = request.Notes.Trim()
+        });
+        await db.SaveChangesAsync(ct);
+        return (true, null);
+    }
+
+    public async Task DeleteDependencyAsync(Guid dependencyId, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var dep = await db.SystemDependencies.FirstOrDefaultAsync(d => d.Id == dependencyId, ct);
+        if (dep is null) return;
+        db.SystemDependencies.Remove(dep);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<UrlMatchRuleDto>> GetUrlRulesAsync(CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        return await db.UrlMatchRules.AsNoTracking()
+            .Include(r => r.ManagedSystem)
+            .Where(r => r.IsActive)
+            .OrderBy(r => r.Priority)
+            .Select(r => new UrlMatchRuleDto(
+                r.Id,
+                r.ManagedSystemId,
+                r.ManagedSystem!.Code,
+                r.ManagedSystem.Name,
+                r.Pattern,
+                r.PatternType,
+                r.LabelTemplate,
+                r.Priority,
+                r.IsActive))
+            .ToListAsync(ct);
+    }
+
+    public async Task<Guid> UpsertUrlRuleAsync(UpsertUrlRuleRequest request, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        UrlMatchRule entity;
+        if (request.Id.HasValue)
+        {
+            entity = await db.UrlMatchRules.FirstAsync(r => r.Id == request.Id.Value, ct);
+        }
+        else
+        {
+            entity = new UrlMatchRule();
+            db.UrlMatchRules.Add(entity);
+        }
+
+        entity.ManagedSystemId = request.ManagedSystemId;
+        entity.Pattern = request.Pattern.Trim();
+        entity.PatternType = request.PatternType;
+        entity.LabelTemplate = request.LabelTemplate.Trim();
+        entity.Priority = request.Priority;
+        entity.IsActive = true;
+        await db.SaveChangesAsync(ct);
+        return entity.Id;
+    }
+
+    public async Task DeleteUrlRuleAsync(Guid ruleId, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var rule = await db.UrlMatchRules.FirstOrDefaultAsync(r => r.Id == ruleId, ct);
+        if (rule is null) return;
+        rule.IsActive = false;
+        await db.SaveChangesAsync(ct);
+    }
+}

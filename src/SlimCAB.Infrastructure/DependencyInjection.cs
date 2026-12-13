@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SlimCAB.Application.Common;
+using SlimCAB.Application.Features.Admin;
 using SlimCAB.Infrastructure.Auth;
 using SlimCAB.Infrastructure.Persistence;
 
@@ -25,6 +26,7 @@ public static class DependencyInjection
         services.AddSingleton<DatabaseInitializer>();
 
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
+        services.AddSingleton<IPasswordHasherService, PasswordHasherService>();
         services.AddScoped<IAuditWriter, AuditWriter>();
 
         services.AddSlimCabAuth(configuration);

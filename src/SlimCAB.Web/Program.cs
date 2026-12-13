@@ -1,4 +1,5 @@
 using MudBlazor.Services;
+using SlimCAB.Application;
 using SlimCAB.Infrastructure;
 using SlimCAB.Infrastructure.Persistence;
 using SlimCAB.Web.Components;
@@ -9,6 +10,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddMudServices();
+builder.Services.AddSlimCabApplication();
 builder.Services.AddSlimCabInfrastructure(builder.Configuration);
 
 var app = builder.Build();

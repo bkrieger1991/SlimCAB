@@ -1,0 +1,69 @@
+@using SlimCAB.Application.Features.Catalog
+
+<MudAutocomplete T="SystemDto"
+                 Label="@Label"
+                 Value="SelectedSystem"
+                 ValueChanged="OnValueChanged"
+                 SearchFunc="SearchSystemsAsync"
+                 ToStringFunc="@(s => s is null ? string.Empty : $"{s.Code} - {s.Name}")"
+                 Variant="Variant.Outlined"
+                 Margin="Margin.Dense"
+                 Clearable="@Clearable"
+                 ResetValueOnEmptyText="true"
+                 CoerceText="true"
+                 Required="@Required"
+                 AdornmentIcon="@Icons.Material.Outlined.Dns"
+                 Adornment="Adornment.Start">
+    <ItemTemplate Context="sys">
+        <div class="d-flex align-center justify-space-between" style="width: 100%;">
+            <div>
+                <MudText Typo="Typo.body2">
+                    <span class="mono-text mr-1">@sys.Code</span> @sys.Name
+                </MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    Owner: @sys.OwnerTeamName (@sys.Criticality)
+                </MudText>
+            </div>
+            @if (PreferredTeamId.HasValue && sys.OwnerTeamId == PreferredTeamId.Value)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">Your Team</MudChip>
+            }
+        </div>
+    </ItemTemplate>
+</MudAutocomplete>
+
+@code {
+    [Parameter] public IReadOnlyList<SystemDto> Systems { get; set; } = [];
+    [Parameter] public Guid? Value { get; set; }
+    [Parameter] public EventCallback<Guid?> ValueChanged { get; set; }
+    [Parameter] public Guid? PreferredTeamId { get; set; }
+    [Parameter] public string Label { get; set; } = "System";
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public bool Clearable { get; set; } = true;
+
+    private SystemDto? SelectedSystem =>
+        Value.HasValue ? Systems.FirstOrDefault(s => s.Id == Value.Value) : null;
+
+    private Task OnValueChanged(SystemDto? system)
+        => ValueChanged.InvokeAsync(system?.Id);
+
+    private Task<IEnumerable<SystemDto>> SearchSystemsAsync(string? query, CancellationToken ct)
+    {
+        var ordered = Systems
+            .OrderByDescending(s => PreferredTeamId.HasValue && s.OwnerTeamId == PreferredTeamId.Value)
+            .ThenBy(s => s.Name);
+
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return Task.FromResult<IEnumerable<SystemDto>>(ordered);
+        }
+
+        var term = query.Trim();
+        var filtered = ordered.Where(s =>
+            s.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || s.Code.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || s.OwnerTeamName.Contains(term, StringComparison.OrdinalIgnoreCase));
+
+        return Task.FromResult<IEnumerable<SystemDto>>(filtered);
+    }
+}

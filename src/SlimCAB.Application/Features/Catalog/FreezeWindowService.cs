@@ -1,0 +1,123 @@
+using Microsoft.EntityFrameworkCore;
+using SlimCAB.Application.Common;
+using SlimCAB.Domain.Entities;
+using SlimCAB.Domain.Enums;
+
+namespace SlimCAB.Application.Features.Catalog;
+
+public sealed record FreezeWindowDto(
+    Guid Id,
+    string Title,
+    string Reason,
+    DateTime StartUtc,
+    DateTime EndUtc,
+    FreezeSeverity Severity,
+    bool AppliesToAllSystems,
+    bool IsActive,
+    IReadOnlyList<Guid> TargetSiteIds,
+    IReadOnlyList<string> TargetSiteNames,
+    IReadOnlyList<Guid> TargetSystemIds,
+    IReadOnlyList<string> TargetSystemCodes);
+
+public sealed record UpsertFreezeWindowRequest(
+    Guid? Id,
+    string Title,
+    string Reason,
+    DateTime StartUtc,
+    DateTime EndUtc,
+    FreezeSeverity Severity,
+    bool AppliesToAllSystems,
+    IReadOnlyList<Guid> TargetSiteIds,
+    IReadOnlyList<Guid> TargetSystemIds);
+
+/// <summary>
+/// Manages change freeze and blackout windows across systems and sites.
+/// </summary>
+public sealed class FreezeWindowService
+{
+    private readonly IAppDbContextFactory _dbFactory;
+
+    public FreezeWindowService(IAppDbContextFactory dbFactory)
+    {
+        _dbFactory = dbFactory;
+    }
+
+    public async Task<IReadOnlyList<FreezeWindowDto>> GetFreezeWindowsAsync(CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var items = await db.FreezeWindows.AsNoTracking()
+            .Include(f => f.TargetSites).ThenInclude(fs => fs.Site)
+            .Include(f => f.TargetSystems).ThenInclude(fs => fs.ManagedSystem)
+            .Where(f => f.IsActive)
+            .OrderByDescending(f => f.StartUtc)
+            .ToListAsync(ct);
+
+        return items.Select(f => new FreezeWindowDto(
+            f.Id,
+            f.Title,
+            f.Reason,
+            f.StartUtc,
+            f.EndUtc,
+            f.Severity,
+            f.AppliesToAllSystems,
+            f.IsActive,
+            f.TargetSites.Select(s => s.SiteId).ToList(),
+            f.TargetSites.Select(s => s.Site?.Name ?? string.Empty).Where(n => n.Length > 0).ToList(),
+            f.TargetSystems.Select(s => s.ManagedSystemId).ToList(),
+            f.TargetSystems.Select(s => s.ManagedSystem?.Code ?? string.Empty).Where(c => c.Length > 0).ToList()))
+            .ToList();
+    }
+
+    public async Task<Guid> UpsertAsync(UpsertFreezeWindowRequest request, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        FreezeWindow entity;
+        if (request.Id.HasValue)
+        {
+            entity = await db.FreezeWindows
+                .Include(f => f.TargetSites)
+                .Include(f => f.TargetSystems)
+                .FirstAsync(f => f.Id == request.Id.Value, ct);
+            db.FreezeWindowSites.RemoveRange(entity.TargetSites);
+            db.FreezeWindowSystems.RemoveRange(entity.TargetSystems);
+        }
+        else
+        {
+            entity = new FreezeWindow();
+            db.FreezeWindows.Add(entity);
+        }
+
+        entity.Title = request.Title.Trim();
+        entity.Reason = request.Reason.Trim();
+        entity.StartUtc = DateTime.SpecifyKind(request.StartUtc, DateTimeKind.Utc);
+        entity.EndUtc = DateTime.SpecifyKind(request.EndUtc, DateTimeKind.Utc);
+        entity.Severity = request.Severity;
+        entity.AppliesToAllSystems = request.AppliesToAllSystems;
+        entity.IsActive = true;
+
+        if (!request.AppliesToAllSystems)
+        {
+            foreach (var siteId in request.TargetSiteIds.Distinct())
+            {
+                entity.TargetSites.Add(new FreezeWindowSite { FreezeWindowId = entity.Id, SiteId = siteId });
+            }
+
+            foreach (var systemId in request.TargetSystemIds.Distinct())
+            {
+                entity.TargetSystems.Add(new FreezeWindowSystem { FreezeWindowId = entity.Id, ManagedSystemId = systemId });
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        return entity.Id;
+    }
+
+    public async Task ArchiveAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var fw = await db.FreezeWindows.FirstOrDefaultAsync(f => f.Id == id, ct);
+        if (fw is null) return;
+        fw.IsActive = false;
+        await db.SaveChangesAsync(ct);
+    }
+}

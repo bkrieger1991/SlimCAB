@@ -1,0 +1,24 @@
+using Microsoft.Extensions.DependencyInjection;
+using SlimCAB.Application.Features.Admin;
+using SlimCAB.Application.Features.Catalog;
+using SlimCAB.Domain.Services;
+
+namespace SlimCAB.Application;
+
+/// <summary>
+/// Registers domain and application services.
+/// </summary>
+public static class DependencyInjection
+{
+    public static IServiceCollection AddSlimCabApplication(this IServiceCollection services)
+    {
+        services.AddSingleton<DependencyGraphResolver>();
+        services.AddSingleton<UrlPatternMatcher>();
+
+        services.AddScoped<CatalogService>();
+        services.AddScoped<FreezeWindowService>();
+        services.AddScoped<UserAdminService>();
+
+        return services;
+    }
+}

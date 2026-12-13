@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using SlimCAB.Application.Common;
+using SlimCAB.Application.Features.Admin;
 using SlimCAB.Domain.Entities;
 using SlimCAB.Domain.Enums;
 using SlimCAB.Infrastructure.Persistence;
@@ -37,6 +38,17 @@ public static class AuthPolicies
     public const string TeamMember = "RequireTeamMember";
     public const string Moderator = "RequireModerator";
     public const string Admin = "RequireAdmin";
+}
+
+/// <summary>
+/// Hashes local user passwords via ASP.NET Core Identity's salted PBKDF2 hasher.
+/// </summary>
+public sealed class PasswordHasherService : IPasswordHasherService
+{
+    private readonly PasswordHasher<AppUser> _hasher = new();
+
+    public string HashPassword(AppUser user, string password)
+        => _hasher.HashPassword(user, password);
 }
 
 /// <summary>

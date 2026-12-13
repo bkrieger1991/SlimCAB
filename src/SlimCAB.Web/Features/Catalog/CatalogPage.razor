@@ -1,8 +1,568 @@
 @page "/catalog"
 @attribute [Authorize]
+@using SlimCAB.Application.Features.Catalog
+@inject CatalogService CatalogService
+@inject FreezeWindowService FreezeWindowService
+@inject ICurrentUserAccessor CurrentUserAccessor
+@inject ISnackbar Snackbar
 
 <PageTitle>System Catalog - SlimCAB</PageTitle>
-<MudText Typo="Typo.h5" Class="mb-4">System Catalog</MudText>
-<MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
-    System catalog and freeze windows will be implemented in Phase 2.
-</MudAlert>
+
+<div class="d-flex align-center justify-space-between mb-4">
+    <div>
+        <MudText Typo="Typo.h5">System Catalog</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Systems, dependencies, local URL matching rules, freeze windows, and sites.</MudText>
+    </div>
+</div>
+
+<MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pt-4" Color="Color.Primary">
+    <MudTabPanel Text="Systems" Icon="@Icons.Material.Outlined.Dns">
+        @if (_isAdmin)
+        {
+            <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+                <MudText Typo="Typo.subtitle1" Class="mb-3">@(_sysForm.Id.HasValue ? "Edit System" : "Add System")</MudText>
+                <MudGrid>
+                    <MudItem xs="12" md="3">
+                        <MudTextField @bind-Value="_sysForm.Code" Label="Code" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="ERP-CORE" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField @bind-Value="_sysForm.Name" Label="System Name" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudSelect T="Guid" @bind-Value="_sysForm.OwnerTeamId" Label="Owner Team" Variant="Variant.Outlined" Margin="Margin.Dense">
+                            @foreach (var team in _teams)
+                            {
+                                <MudSelectItem T="Guid" Value="team.Id">@team.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="2">
+                        <MudSelect T="SystemCriticality" @bind-Value="_sysForm.Criticality" Label="Criticality" Variant="Variant.Outlined" Margin="Margin.Dense">
+                            @foreach (var c in Enum.GetValues<SystemCriticality>())
+                            {
+                                <MudSelectItem T="SystemCriticality" Value="c">@c</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="_sysForm.Description" Label="Description" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudSelect T="Guid" MultiSelection="true" @bind-SelectedValues="_sysForm.SiteIds" Label="Sites" Variant="Variant.Outlined" Margin="Margin.Dense">
+                            @foreach (var site in _sites)
+                            {
+                                <MudSelectItem T="Guid" Value="site.Id">@site.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="2" Class="d-flex align-center gap-2">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSystemAsync" FullWidth="true">Save</MudButton>
+                        @if (_sysForm.Id.HasValue)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Outlined.Close" OnClick="ResetSystemForm" />
+                        }
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+        }
+
+        <MudTable Items="_systems" Dense="true" Hover="true" Elevation="0" Class="slimcab-card">
+            <HeaderContent>
+                <MudTh>Code</MudTh>
+                <MudTh>Name</MudTh>
+                <MudTh>Owner Team</MudTh>
+                <MudTh>Criticality</MudTh>
+                <MudTh>Sites</MudTh>
+                @if (_isAdmin) { <MudTh>Actions</MudTh> }
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd><span class="mono-text">@context.Code</span></MudTd>
+                <MudTd>
+                    <MudText Typo="Typo.body2">@context.Name</MudText>
+                    @if (!string.IsNullOrWhiteSpace(context.Description))
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@context.Description</MudText>
+                    }
+                </MudTd>
+                <MudTd>@context.OwnerTeamName</MudTd>
+                <MudTd>
+                    <MudChip T="string" Size="Size.Small" Color="@GetCriticalityColor(context.Criticality)" Variant="Variant.Outlined">
+                        @context.Criticality
+                    </MudChip>
+                </MudTd>
+                <MudTd>@string.Join(", ", context.SiteNames)</MudTd>
+                @if (_isAdmin)
+                {
+                    <MudTd>
+                        <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" OnClick="@(() => EditSystem(context))" />
+                        <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" OnClick="@(() => ArchiveSystemAsync(context.Id))" />
+                    </MudTd>
+                }
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">No systems configured yet.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudTabPanel>
+
+    <MudTabPanel Text="Dependencies" Icon="@Icons.Material.Outlined.AccountTree">
+        @if (_isAdmin)
+        {
+            <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+                <MudText Typo="Typo.subtitle1" Class="mb-3">Add System Dependency</MudText>
+                <MudGrid>
+                    <MudItem xs="12" md="3">
+                        <SystemPicker Systems="_systems" @bind-Value="_depSourceId" Label="Source System" Clearable="false" />
+                    </MudItem>
+                    <MudItem xs="12" md="2">
+                        <MudSelect T="DependencyType" @bind-Value="_depType" Label="Relation" Variant="Variant.Outlined" Margin="Margin.Dense">
+                            <MudSelectItem T="DependencyType" Value="DependencyType.DependsOn">Depends On</MudSelectItem>
+                            <MudSelectItem T="DependencyType" Value="DependencyType.Impacts">Impacts</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <SystemPicker Systems="_systems" @bind-Value="_depTargetId" Label="Target System" Clearable="false" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudTextField @bind-Value="_depNotes" Label="Notes" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12" md="1" Class="d-flex align-center">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddDependencyAsync" FullWidth="true">Add</MudButton>
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+        }
+
+        <MudTable Items="_dependencies" Dense="true" Hover="true" Elevation="0" Class="slimcab-card">
+            <HeaderContent>
+                <MudTh>Source</MudTh>
+                <MudTh>Relationship</MudTh>
+                <MudTh>Target</MudTh>
+                <MudTh>Notes</MudTh>
+                @if (_isAdmin) { <MudTh>Actions</MudTh> }
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd><span class="mono-text">@context.SourceCode</span> - @context.SourceName</MudTd>
+                <MudTd>@context.DependencyType</MudTd>
+                <MudTd><span class="mono-text">@context.TargetCode</span> - @context.TargetName</MudTd>
+                <MudTd>@context.Notes</MudTd>
+                @if (_isAdmin)
+                {
+                    <MudTd>
+                        <MudIconButton Icon="@Icons.Material.Outlined.DeleteOutline" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteDependencyAsync(context.Id))" />
+                    </MudTd>
+                }
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">No system dependencies configured.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudTabPanel>
+
+    <MudTabPanel Text="URL Match Rules" Icon="@Icons.Material.Outlined.Link">
+        @if (_isAdmin)
+        {
+            <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+                <MudText Typo="Typo.subtitle1" Class="mb-3">Add URL Match Rule</MudText>
+                <MudGrid>
+                    <MudItem xs="12" md="3">
+                        <SystemPicker Systems="_systems" @bind-Value="_ruleSystemId" Label="Target System" Clearable="false" />
+                    </MudItem>
+                    <MudItem xs="12" md="2">
+                        <MudSelect T="UrlPatternType" @bind-Value="_ruleType" Label="Pattern Type" Variant="Variant.Outlined" Margin="Margin.Dense">
+                            <MudSelectItem T="UrlPatternType" Value="UrlPatternType.Prefix">Prefix / Wildcard</MudSelectItem>
+                            <MudSelectItem T="UrlPatternType" Value="UrlPatternType.Regex">Regex</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudTextField @bind-Value="_rulePattern" Label="Pattern" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="git.internal/erp/*" />
+                    </MudItem>
+                    <MudItem xs="12" md="2">
+                        <MudTextField @bind-Value="_ruleLabelTemplate" Label="Label Template" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="Ref #{last}" />
+                    </MudItem>
+                    <MudItem xs="12" md="1">
+                        <MudNumericField T="int" @bind-Value="_rulePriority" Label="Priority" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12" md="1" Class="d-flex align-center">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveUrlRuleAsync" FullWidth="true">Add</MudButton>
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+        }
+
+        <MudTable Items="_urlRules" Dense="true" Hover="true" Elevation="0" Class="slimcab-card">
+            <HeaderContent>
+                <MudTh>Priority</MudTh>
+                <MudTh>System</MudTh>
+                <MudTh>Type</MudTh>
+                <MudTh>Pattern</MudTh>
+                <MudTh>Label Template</MudTh>
+                @if (_isAdmin) { <MudTh>Actions</MudTh> }
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.Priority</MudTd>
+                <MudTd><span class="mono-text">@context.SystemCode</span> - @context.SystemName</MudTd>
+                <MudTd>@context.PatternType</MudTd>
+                <MudTd><span class="mono-text">@context.Pattern</span></MudTd>
+                <MudTd>@context.LabelTemplate</MudTd>
+                @if (_isAdmin)
+                {
+                    <MudTd>
+                        <MudIconButton Icon="@Icons.Material.Outlined.DeleteOutline" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteUrlRuleAsync(context.Id))" />
+                    </MudTd>
+                }
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">No URL match rules configured.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudTabPanel>
+
+    <MudTabPanel Text="Freeze Windows" Icon="@Icons.Material.Outlined.AcUnit">
+        @if (_isAdmin)
+        {
+            <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+                <MudText Typo="Typo.subtitle1" Class="mb-3">Add Freeze Window</MudText>
+                <MudGrid>
+                    <MudItem xs="12" md="4">
+                        <MudTextField @bind-Value="_freezeTitle" Label="Title" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="Month-End Closing" />
+                    </MudItem>
+                    <MudItem xs="12" md="2">
+                        <MudSelect T="FreezeSeverity" @bind-Value="_freezeSeverity" Label="Severity" Variant="Variant.Outlined" Margin="Margin.Dense">
+                            <MudSelectItem T="FreezeSeverity" Value="FreezeSeverity.SoftWarning">Soft Warning</MudSelectItem>
+                            <MudSelectItem T="FreezeSeverity" Value="FreezeSeverity.HardFreeze">Hard Freeze</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudTextField @bind-Value="_freezeStartText" Label="Start (UTC, yyyy-MM-dd HH:mm)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudTextField @bind-Value="_freezeEndText" Label="End (UTC, yyyy-MM-dd HH:mm)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudTextField @bind-Value="_freezeReason" Label="Reason" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12" md="2" Class="d-flex align-center">
+                        <MudSwitch T="bool" @bind-Value="_freezeAllSystems" Color="Color.Primary" Label="All Systems" />
+                    </MudItem>
+                    <MudItem xs="12" md="2">
+                        <MudSelect T="Guid" MultiSelection="true" Disabled="_freezeAllSystems" @bind-SelectedValues="_freezeSiteIds" Label="Sites" Variant="Variant.Outlined" Margin="Margin.Dense">
+                            @foreach (var site in _sites)
+                            {
+                                <MudSelectItem T="Guid" Value="site.Id">@site.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="2">
+                        <MudSelect T="Guid" MultiSelection="true" Disabled="_freezeAllSystems" @bind-SelectedValues="_freezeSystemIds" Label="Systems" Variant="Variant.Outlined" Margin="Margin.Dense">
+                            @foreach (var sys in _systems)
+                            {
+                                <MudSelectItem T="Guid" Value="sys.Id">@sys.Code</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="2" Class="d-flex align-center">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveFreezeWindowAsync" FullWidth="true">Save Freeze</MudButton>
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+        }
+
+        <MudTable Items="_freezeWindows" Dense="true" Hover="true" Elevation="0" Class="slimcab-card">
+            <HeaderContent>
+                <MudTh>Title</MudTh>
+                <MudTh>Severity</MudTh>
+                <MudTh>Window (UTC)</MudTh>
+                <MudTh>Scope</MudTh>
+                <MudTh>Reason</MudTh>
+                @if (_isAdmin) { <MudTh>Actions</MudTh> }
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.Title</MudTd>
+                <MudTd>
+                    <MudChip T="string" Size="Size.Small" Color="@(context.Severity == FreezeSeverity.HardFreeze ? Color.Error : Color.Warning)" Variant="Variant.Outlined">
+                        @context.Severity
+                    </MudChip>
+                </MudTd>
+                <MudTd><span class="mono-text">@context.StartUtc.ToString("yyyy-MM-dd HH:mm") - @context.EndUtc.ToString("yyyy-MM-dd HH:mm")</span></MudTd>
+                <MudTd>
+                    @(context.AppliesToAllSystems ? "All Systems" : string.Join(", ", context.TargetSystemCodes.Concat(context.TargetSiteNames)))
+                </MudTd>
+                <MudTd>@context.Reason</MudTd>
+                @if (_isAdmin)
+                {
+                    <MudTd>
+                        <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" OnClick="@(() => ArchiveFreezeAsync(context.Id))" />
+                    </MudTd>
+                }
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">No active freeze windows.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudTabPanel>
+
+    <MudTabPanel Text="Sites" Icon="@Icons.Material.Outlined.Factory">
+        @if (_isAdmin)
+        {
+            <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+                <MudGrid>
+                    <MudItem xs="12" md="3">
+                        <MudTextField @bind-Value="_siteCode" Label="Code" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="PLANT-1" />
+                    </MudItem>
+                    <MudItem xs="12" md="5">
+                        <MudTextField @bind-Value="_siteName" Label="Site Name" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12" md="2" Class="d-flex align-center">
+                        <MudSwitch T="bool" @bind-Value="_siteIsGlobal" Color="Color.Primary" Label="Global" />
+                    </MudItem>
+                    <MudItem xs="12" md="2" Class="d-flex align-center">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSiteAsync" FullWidth="true">Add Site</MudButton>
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+        }
+
+        <MudTable Items="_sites" Dense="true" Hover="true" Elevation="0" Class="slimcab-card">
+            <HeaderContent>
+                <MudTh>Code</MudTh>
+                <MudTh>Name</MudTh>
+                <MudTh>Scope</MudTh>
+                @if (_isAdmin) { <MudTh>Actions</MudTh> }
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd><span class="mono-text">@context.Code</span></MudTd>
+                <MudTd>@context.Name</MudTd>
+                <MudTd>@(context.IsGlobal ? "Global" : "Site-specific")</MudTd>
+                @if (_isAdmin)
+                {
+                    <MudTd>
+                        <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" OnClick="@(() => ArchiveSiteAsync(context.Id))" />
+                    </MudTd>
+                }
+            </RowTemplate>
+        </MudTable>
+    </MudTabPanel>
+</MudTabs>
+
+@code {
+    private bool _isAdmin;
+    private IReadOnlyList<TeamDto> _teams = [];
+    private IReadOnlyList<SiteDto> _sites = [];
+    private IReadOnlyList<SystemDto> _systems = [];
+    private IReadOnlyList<DependencyDto> _dependencies = [];
+    private IReadOnlyList<UrlMatchRuleDto> _urlRules = [];
+    private IReadOnlyList<FreezeWindowDto> _freezeWindows = [];
+
+    private SystemFormModel _sysForm = new();
+    private Guid? _depSourceId;
+    private Guid? _depTargetId;
+    private DependencyType _depType = DependencyType.DependsOn;
+    private string _depNotes = string.Empty;
+
+    private Guid? _ruleSystemId;
+    private UrlPatternType _ruleType = UrlPatternType.Prefix;
+    private string _rulePattern = string.Empty;
+    private string _ruleLabelTemplate = string.Empty;
+    private int _rulePriority = 100;
+
+    private string _freezeTitle = string.Empty;
+    private string _freezeReason = string.Empty;
+    private FreezeSeverity _freezeSeverity = FreezeSeverity.SoftWarning;
+    private string _freezeStartText = DateTime.UtcNow.ToString("yyyy-MM-dd HH:00");
+    private string _freezeEndText = DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-dd HH:00");
+    private bool _freezeAllSystems = true;
+    private IReadOnlyCollection<Guid> _freezeSiteIds = [];
+    private IReadOnlyCollection<Guid> _freezeSystemIds = [];
+
+    private string _siteCode = string.Empty;
+    private string _siteName = string.Empty;
+    private bool _siteIsGlobal;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await CurrentUserAccessor.GetCurrentUserAsync();
+        _isAdmin = user?.Role == UserRole.Admin;
+        await LoadAllAsync();
+    }
+
+    private async Task LoadAllAsync()
+    {
+        _teams = await CatalogService.GetTeamsAsync();
+        _sites = await CatalogService.GetSitesAsync();
+        _systems = await CatalogService.GetSystemsAsync();
+        _dependencies = await CatalogService.GetDependenciesAsync();
+        _urlRules = await CatalogService.GetUrlRulesAsync();
+        _freezeWindows = await FreezeWindowService.GetFreezeWindowsAsync();
+
+        if (_sysForm.OwnerTeamId == Guid.Empty && _teams.Count > 0)
+        {
+            _sysForm.OwnerTeamId = _teams[0].Id;
+        }
+    }
+
+    private async Task SaveSystemAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_sysForm.Code) || string.IsNullOrWhiteSpace(_sysForm.Name) || _sysForm.OwnerTeamId == Guid.Empty)
+        {
+            Snackbar.Add("Code, Name, and Owner Team are required.", Severity.Warning);
+            return;
+        }
+
+        await CatalogService.UpsertSystemAsync(new UpsertSystemRequest(
+            _sysForm.Id, _sysForm.Name, _sysForm.Code, _sysForm.Description,
+            _sysForm.OwnerTeamId, _sysForm.Criticality, _sysForm.SiteIds.ToList()));
+
+        ResetSystemForm();
+        await LoadAllAsync();
+        Snackbar.Add("System saved.", Severity.Success);
+    }
+
+    private void EditSystem(SystemDto sys)
+    {
+        _sysForm = new SystemFormModel
+        {
+            Id = sys.Id,
+            Code = sys.Code,
+            Name = sys.Name,
+            Description = sys.Description,
+            OwnerTeamId = sys.OwnerTeamId,
+            Criticality = sys.Criticality,
+            SiteIds = sys.SiteIds.ToHashSet()
+        };
+    }
+
+    private void ResetSystemForm()
+    {
+        _sysForm = new SystemFormModel
+        {
+            OwnerTeamId = _teams.FirstOrDefault()?.Id ?? Guid.Empty
+        };
+    }
+
+    private async Task ArchiveSystemAsync(Guid id)
+    {
+        await CatalogService.ArchiveSystemAsync(id);
+        await LoadAllAsync();
+        Snackbar.Add("System archived.", Severity.Info);
+    }
+
+    private async Task AddDependencyAsync()
+    {
+        if (!_depSourceId.HasValue || !_depTargetId.HasValue)
+        {
+            Snackbar.Add("Select both source and target systems.", Severity.Warning);
+            return;
+        }
+
+        var (ok, error) = await CatalogService.AddDependencyAsync(
+            new CreateDependencyRequest(_depSourceId.Value, _depTargetId.Value, _depType, _depNotes));
+
+        if (!ok)
+        {
+            Snackbar.Add(error ?? "Could not add dependency.", Severity.Error);
+            return;
+        }
+
+        _depNotes = string.Empty;
+        await LoadAllAsync();
+        Snackbar.Add("Dependency added.", Severity.Success);
+    }
+
+    private async Task DeleteDependencyAsync(Guid id)
+    {
+        await CatalogService.DeleteDependencyAsync(id);
+        await LoadAllAsync();
+    }
+
+    private async Task SaveUrlRuleAsync()
+    {
+        if (!_ruleSystemId.HasValue || string.IsNullOrWhiteSpace(_rulePattern))
+        {
+            Snackbar.Add("Target system and pattern are required.", Severity.Warning);
+            return;
+        }
+
+        await CatalogService.UpsertUrlRuleAsync(new UpsertUrlRuleRequest(
+            null, _ruleSystemId.Value, _rulePattern, _ruleType, _ruleLabelTemplate, _rulePriority));
+
+        _rulePattern = string.Empty;
+        _ruleLabelTemplate = string.Empty;
+        await LoadAllAsync();
+        Snackbar.Add("URL match rule added.", Severity.Success);
+    }
+
+    private async Task DeleteUrlRuleAsync(Guid id)
+    {
+        await CatalogService.DeleteUrlRuleAsync(id);
+        await LoadAllAsync();
+    }
+
+    private async Task SaveFreezeWindowAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_freezeTitle)
+            || !DateTime.TryParse(_freezeStartText, out var startUtc)
+            || !DateTime.TryParse(_freezeEndText, out var endUtc)
+            || endUtc <= startUtc)
+        {
+            Snackbar.Add("Enter a valid title and UTC time window where end is after start.", Severity.Warning);
+            return;
+        }
+
+        await FreezeWindowService.UpsertAsync(new UpsertFreezeWindowRequest(
+            null, _freezeTitle, _freezeReason, startUtc, endUtc, _freezeSeverity,
+            _freezeAllSystems, _freezeSiteIds.ToList(), _freezeSystemIds.ToList()));
+
+        _freezeTitle = string.Empty;
+        _freezeReason = string.Empty;
+        await LoadAllAsync();
+        Snackbar.Add("Freeze window saved.", Severity.Success);
+    }
+
+    private async Task ArchiveFreezeAsync(Guid id)
+    {
+        await FreezeWindowService.ArchiveAsync(id);
+        await LoadAllAsync();
+    }
+
+    private async Task SaveSiteAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_siteCode) || string.IsNullOrWhiteSpace(_siteName))
+        {
+            Snackbar.Add("Site code and name are required.", Severity.Warning);
+            return;
+        }
+
+        await CatalogService.UpsertSiteAsync(new UpsertSiteRequest(null, _siteName, _siteCode, _siteIsGlobal));
+        _siteCode = string.Empty;
+        _siteName = string.Empty;
+        _siteIsGlobal = false;
+        await LoadAllAsync();
+        Snackbar.Add("Site added.", Severity.Success);
+    }
+
+    private async Task ArchiveSiteAsync(Guid id)
+    {
+        await CatalogService.ArchiveSiteAsync(id);
+        await LoadAllAsync();
+    }
+
+    private static Color GetCriticalityColor(SystemCriticality criticality) => criticality switch
+    {
+        SystemCriticality.Critical => Color.Error,
+        SystemCriticality.High => Color.Warning,
+        SystemCriticality.Medium => Color.Info,
+        _ => Color.Default
+    };
+
+    private sealed class SystemFormModel
+    {
+        public Guid? Id { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public Guid OwnerTeamId { get; set; }
+        public SystemCriticality Criticality { get; set; } = SystemCriticality.Medium;
+        public IReadOnlyCollection<Guid> SiteIds { get; set; } = new HashSet<Guid>();
+    }
+}
