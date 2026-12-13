@@ -71,6 +71,11 @@
     </MudDrawer>
 
     <MudMainContent Class="pa-4 pa-md-6">
+        <AuthorizeView>
+            <Authorized>
+                <PendingFeedbackBanner />
+            </Authorized>
+        </AuthorizeView>
         @Body
     </MudMainContent>
 </MudLayout>

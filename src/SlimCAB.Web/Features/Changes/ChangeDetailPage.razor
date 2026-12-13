@@ -1,0 +1,212 @@
+@page "/changes/{Id:guid}"
+@attribute [Authorize]
+@using SlimCAB.Application.Features.Changes
+@inject ChangeQueryService ChangeQueryService
+@inject ChangeCommandService ChangeCommandService
+@inject ICurrentUserAccessor CurrentUserAccessor
+@inject IDialogService DialogService
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+
+<PageTitle>Change Details - SlimCAB</PageTitle>
+
+@if (_detail is null)
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Loading change details...</MudAlert>
+}
+else
+{
+    var c = _detail.Change;
+    <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-4">
+        <div>
+            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.ArrowBack" Href="/" Class="mb-1 pa-0">
+                Back to Changes
+            </MudButton>
+            <MudText Typo="Typo.h5">@c.Title</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                <span class="mono-text">@c.PrimarySystemCode</span> - @c.PrimarySystemName | Team: @c.SubmittingTeamName | Created by @c.CreatedByDisplayName
+            </MudText>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <StatusBadge Status="c.Status" Size="Size.Medium" />
+            <AuthorizeView Policy="@AuthPolicies.TeamMember">
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Edit" OnClick="EditAsync">Edit</MudButton>
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ContentCopy" OnClick="DuplicateAsync">Duplicate</MudButton>
+                @if (c.Status is ChangeStatus.Approved or ChangeStatus.Scheduled)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Outlined.CheckCircle" OnClick="MarkCompletedAsync">
+                        Mark Completed
+                    </MudButton>
+                }
+            </AuthorizeView>
+        </div>
+    </div>
+
+    <ConflictAlertList Conflicts="_detail.CurrentConflicts" />
+
+    <MudGrid Spacing="3" Class="mt-1">
+        <MudItem xs="12" md="8">
+            <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+                <MudText Typo="Typo.subtitle1" Class="mb-2">Summary (What and Why)</MudText>
+                <MudText Typo="Typo.body1" Style="white-space: pre-wrap;">@(string.IsNullOrWhiteSpace(c.Summary) ? "No summary provided." : c.Summary)</MudText>
+
+                @if (!string.IsNullOrWhiteSpace(c.RollbackNotes))
+                {
+                    <MudDivider Class="my-4" />
+                    <MudText Typo="Typo.subtitle2" Class="mb-1">Rollback Plan (@c.RollbackCapability)</MudText>
+                    <MudText Typo="Typo.body2" Style="white-space: pre-wrap;">@c.RollbackNotes</MudText>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(_detail.FreezeExceptionReason))
+                {
+                    <MudDivider Class="my-4" />
+                    <MudText Typo="Typo.subtitle2" Color="Color.Error" Class="mb-1">Freeze Exception Reason</MudText>
+                    <MudText Typo="Typo.body2">@_detail.FreezeExceptionReason</MudText>
+                }
+
+                @if (c.CausedIncident)
+                {
+                    <MudDivider Class="my-4" />
+                    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">
+                        <div><strong>Flagged as Incident Cause:</strong> @_detail.IncidentNotes</div>
+                        @if (!string.IsNullOrWhiteSpace(_detail.IncidentReferenceUrl))
+                        {
+                            <MudLink Href="@_detail.IncidentReferenceUrl" Target="_blank">Open Incident Reference</MudLink>
+                        }
+                    </MudAlert>
+                }
+            </MudPaper>
+
+            <MudPaper Class="pa-4 slimcab-card" Elevation="0">
+                <div class="d-flex align-center justify-space-between mb-3">
+                    <MudText Typo="Typo.subtitle1">Change History (Audit Trail)</MudText>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Download"
+                               Href="@($"/api/changes/{c.Id}/audit.csv")" Target="_blank">
+                        Export Audit Log
+                    </MudButton>
+                </div>
+
+                <MudTable Items="_detail.AuditHistory" Dense="true" Elevation="0">
+                    <HeaderContent>
+                        <MudTh>Timestamp (UTC)</MudTh>
+                        <MudTh>Actor</MudTh>
+                        <MudTh>Event</MudTh>
+                        <MudTh>Summary</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd><span class="mono-text">@context.OccurredAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</span></MudTd>
+                        <MudTd>@context.ActorDisplayName (@context.ActorTeamName)</MudTd>
+                        <MudTd><span class="mono-text">@context.EventType</span></MudTd>
+                        <MudTd>@context.Summary</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+                <MudText Typo="Typo.subtitle1" Class="mb-3">Governance Details</MudText>
+                <MudList T="string" Dense="true">
+                    <MudListItem Icon="@Icons.Material.Outlined.Schedule">
+                        Planned: @(c.PlannedStartUtc.HasValue ? $"{c.PlannedStartUtc:yyyy-MM-dd HH:mm} - {c.PlannedEndUtc:HH:mm} UTC" : "Unscheduled")
+                    </MudListItem>
+                    <MudListItem Icon="@Icons.Material.Outlined.Tune">
+                        Category: @c.Category
+                    </MudListItem>
+                    <MudListItem Icon="@Icons.Material.Outlined.Shield">
+                        Risk: @c.RiskLevel | Test: @c.TestStatus
+                    </MudListItem>
+                    <MudListItem Icon="@Icons.Material.Outlined.Build">
+                        Impact: @c.ImpactLevel @(c.DowntimeMinutes > 0 ? $"({c.DowntimeMinutes} min)" : string.Empty)
+                    </MudListItem>
+                    <MudListItem Icon="@Icons.Material.Outlined.Factory">
+                        Sites: @(c.AffectedSiteNames.Count > 0 ? string.Join(", ", c.AffectedSiteNames) : "Unspecified")
+                    </MudListItem>
+                    @if (_detail.SecondarySystemCodes.Count > 0)
+                    {
+                        <MudListItem Icon="@Icons.Material.Outlined.AccountTree">
+                            Secondary: @string.Join(", ", _detail.SecondarySystemCodes)
+                        </MudListItem>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_detail.StakeholdersToNotify))
+                    {
+                        <MudListItem Icon="@Icons.Material.Outlined.NotificationsNone">
+                            Notify: @_detail.StakeholdersToNotify
+                        </MudListItem>
+                    }
+                </MudList>
+            </MudPaper>
+
+            <MudPaper Class="pa-4 slimcab-card" Elevation="0">
+                <MudText Typo="Typo.subtitle1" Class="mb-2">Reference Links</MudText>
+                @if (c.ReferenceLinks.Count == 0)
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">No reference links attached.</MudText>
+                }
+                else
+                {
+                    <div class="d-flex flex-column gap-2">
+                        @foreach (var link in c.ReferenceLinks)
+                        {
+                            <MudLink Href="@link.Url" Target="_blank" Class="d-flex align-center gap-1">
+                                <MudIcon Icon="@Icons.Material.Outlined.Link" Size="Size.Small" />
+                                <span>@link.Label</span>
+                            </MudLink>
+                        }
+                    </div>
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private ChangeDetailDto? _detail;
+    private CurrentUserInfo? _currentUser;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _currentUser = await CurrentUserAccessor.GetCurrentUserAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _detail = await ChangeQueryService.GetDetailAsync(Id);
+    }
+
+    private async Task EditAsync()
+    {
+        var parameters = new DialogParameters<QuickAddChangeDialog> { { x => x.ChangeId, Id } };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<QuickAddChangeDialog>("Edit Change", parameters, options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task DuplicateAsync()
+    {
+        if (_currentUser is null) return;
+        var cloneId = await ChangeCommandService.DuplicateAsync(Id, _currentUser);
+        if (cloneId.HasValue)
+        {
+            Snackbar.Add("Change duplicated into Team Drafts.", Severity.Success);
+            Navigation.NavigateTo($"/changes/{cloneId.Value}");
+        }
+    }
+
+    private async Task MarkCompletedAsync()
+    {
+        if (_currentUser is null) return;
+        await ChangeCommandService.SubmitOutcomeAsync(
+            new SubmitOutcomeRequest(Id, ChangeStatus.Completed, null, null, null),
+            _currentUser);
+        Snackbar.Add("Change marked as completed.", Severity.Success);
+        await LoadAsync();
+    }
+}

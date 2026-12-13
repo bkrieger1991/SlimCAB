@@ -1,0 +1,141 @@
+@using SlimCAB.Application.Features.Changes
+@inject ChangeQueryService ChangeQueryService
+@inject ChangeCommandService ChangeCommandService
+@inject ICurrentUserAccessor CurrentUserAccessor
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+@if (_overdueItems.Count > 0)
+{
+    <MudPaper Class="pa-3 mb-4" Elevation="0"
+              Style="border: 1px solid #F59E0B; background-color: rgba(245, 158, 11, 0.08);">
+        <div class="d-flex align-center gap-2 mb-2">
+            <MudIcon Icon="@Icons.Material.Outlined.Schedule" Color="Color.Warning" Size="Size.Small" />
+            <MudText Typo="Typo.subtitle2" Color="Color.Warning">
+                Pending feedback: @_overdueItems.Count change(s) have passed their planned end time.
+            </MudText>
+        </div>
+
+        <div class="d-flex flex-column gap-2">
+            @foreach (var item in _overdueItems)
+            {
+                <div class="d-flex flex-wrap align-center justify-space-between gap-2 pa-2 rounded"
+                     style="background-color: #161D26; border: 1px solid #283342;">
+                    <div>
+                        <MudLink Href="@($"/changes/{item.Id}")" Typo="Typo.body2" Style="font-weight: 600;">
+                            @item.Title
+                        </MudLink>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="ml-2">
+                            @item.PrimarySystemCode | Ended @(item.PlannedEndUtc?.ToString("yyyy-MM-dd HH:mm")) UTC
+                        </MudText>
+                    </div>
+                    <div class="d-flex flex-wrap gap-1">
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success"
+                                   StartIcon="@Icons.Material.Outlined.CheckCircle"
+                                   OnClick="@(() => MarkCompletedAsync(item.Id))">
+                            Completed
+                        </MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
+                                   StartIcon="@Icons.Material.Outlined.Undo"
+                                   OnClick="@(() => OpenRollbackPrompt(item.Id))">
+                            Rolled Back
+                        </MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info"
+                                   StartIcon="@Icons.Material.Outlined.Event"
+                                   OnClick="@(() => RescheduleAsync(item))">
+                            Reschedule
+                        </MudButton>
+                    </div>
+                </div>
+            }
+        </div>
+
+        @if (_rollbackTargetId.HasValue)
+        {
+            <div class="d-flex gap-2 align-center mt-3">
+                <MudTextField @bind-Value="_rollbackReason"
+                              Label="Rollback reason (required)"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Style="flex: 1;" />
+                <MudButton Variant="Variant.Filled" Color="Color.Error" Size="Size.Small" OnClick="ConfirmRollbackAsync">
+                    Confirm Rollback
+                </MudButton>
+                <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => _rollbackTargetId = null)">
+                    Cancel
+                </MudButton>
+            </div>
+        }
+    </MudPaper>
+}
+
+@code {
+    private CurrentUserInfo? _currentUser;
+    private IReadOnlyList<ChangeListItemDto> _overdueItems = [];
+    private Guid? _rollbackTargetId;
+    private string _rollbackReason = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _currentUser = await CurrentUserAccessor.GetCurrentUserAsync();
+        await RefreshAsync();
+    }
+
+    public async Task RefreshAsync()
+    {
+        if (_currentUser?.TeamId is not { } teamId)
+        {
+            _overdueItems = [];
+            return;
+        }
+
+        _overdueItems = await ChangeQueryService.GetPendingFeedbackForTeamAsync(teamId);
+    }
+
+    private async Task MarkCompletedAsync(Guid changeId)
+    {
+        if (_currentUser is null) return;
+        await ChangeCommandService.SubmitOutcomeAsync(
+            new SubmitOutcomeRequest(changeId, ChangeStatus.Completed, null, null, null),
+            _currentUser);
+        await RefreshAsync();
+        Snackbar.Add("Change marked as completed.", Severity.Success);
+    }
+
+    private void OpenRollbackPrompt(Guid changeId)
+    {
+        _rollbackTargetId = changeId;
+        _rollbackReason = string.Empty;
+    }
+
+    private async Task ConfirmRollbackAsync()
+    {
+        if (_currentUser is null || !_rollbackTargetId.HasValue) return;
+        var (ok, err) = await ChangeCommandService.SubmitOutcomeAsync(
+            new SubmitOutcomeRequest(_rollbackTargetId.Value, ChangeStatus.RolledBack, _rollbackReason, null, null),
+            _currentUser);
+
+        if (!ok)
+        {
+            Snackbar.Add(err ?? "Could not record rollback.", Severity.Warning);
+            return;
+        }
+
+        _rollbackTargetId = null;
+        _rollbackReason = string.Empty;
+        await RefreshAsync();
+        Snackbar.Add("Rollback recorded and queued for post-review.", Severity.Info);
+    }
+
+    private async Task RescheduleAsync(ChangeListItemDto item)
+    {
+        var parameters = new DialogParameters<QuickAddChangeDialog> { { x => x.ChangeId, item.Id } };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<QuickAddChangeDialog>("Reschedule Change", parameters, options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            await RefreshAsync();
+        }
+    }
+}

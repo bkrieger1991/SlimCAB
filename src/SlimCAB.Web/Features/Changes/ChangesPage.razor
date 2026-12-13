@@ -1,8 +1,352 @@
 @page "/"
 @attribute [Authorize]
+@using SlimCAB.Application.Features.Catalog
+@using SlimCAB.Application.Features.Changes
+@inject ChangeQueryService ChangeQueryService
+@inject ChangeCommandService ChangeCommandService
+@inject CatalogService CatalogService
+@inject ICurrentUserAccessor CurrentUserAccessor
+@inject IDialogService DialogService
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
 
 <PageTitle>Changes - SlimCAB</PageTitle>
-<MudText Typo="Typo.h5" Class="mb-4">Changes</MudText>
-<MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
-    Change management views are ready for Phase 3 implementation.
-</MudAlert>
+
+<div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-4">
+    <div>
+        <MudText Typo="Typo.h5">Changes</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Coordinate upcoming system changes, team drafts, and schedules.</MudText>
+    </div>
+    <AuthorizeView Policy="@AuthPolicies.TeamMember">
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Outlined.AddCircleOutline"
+                   OnClick="@(() => OpenChangeDialogAsync(null))">
+            New Change
+        </MudButton>
+    </AuthorizeView>
+</div>
+
+<MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pt-4" Color="Color.Primary">
+    <MudTabPanel Text="Upcoming" Icon="@Icons.Material.Outlined.ListAlt">
+        <MudPaper Class="pa-3 mb-4 slimcab-card" Elevation="0">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" md="3">
+                    <MudTextField @bind-Value="_searchText" Label="Search" Placeholder="Title, summary, system, URL..."
+                                  Variant="Variant.Outlined" Margin="Margin.Dense"
+                                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search"
+                                  Immediate="true" DebounceInterval="200" OnDebounceIntervalElapsed="LoadChangesAsync" />
+                </MudItem>
+                <MudItem xs="12" md="2">
+                    <MudSelect T="Guid?" Value="_filterTeamId" ValueChanged="@(async v => { _filterTeamId = v; await LoadChangesAsync(); })"
+                               Label="Team" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                        @foreach (var t in _teams)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)t.Id)">@t.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="3">
+                    <SystemPicker Systems="_systems" Value="_filterSystemId"
+                                  ValueChanged="@(async v => { _filterSystemId = v; await LoadChangesAsync(); })"
+                                  PreferredTeamId="_currentUser?.TeamId" Label="System" />
+                </MudItem>
+                <MudItem xs="12" md="2">
+                    <MudSelect T="ChangeCategory?" Value="_filterCategory"
+                               ValueChanged="@(async v => { _filterCategory = v; await LoadChangesAsync(); })"
+                               Label="Category" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                        @foreach (var c in Enum.GetValues<ChangeCategory>())
+                        {
+                            <MudSelectItem T="ChangeCategory?" Value="@((ChangeCategory?)c)">@c</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="2" Class="d-flex align-center">
+                    <MudSwitch T="bool" Value="_includeCompleted"
+                               ValueChanged="@(async v => { _includeCompleted = v; await LoadChangesAsync(); })"
+                               Color="Color.Primary" Label="Include Closed" />
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+
+        <MudTable Items="_upcomingChanges" Dense="true" Hover="true" Elevation="0" Class="slimcab-card">
+            <HeaderContent>
+                <MudTh>Window (UTC)</MudTh>
+                <MudTh>System</MudTh>
+                <MudTh>Change</MudTh>
+                <MudTh>Team</MudTh>
+                <MudTh>Classification</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>
+                    @if (context.PlannedStartUtc.HasValue)
+                    {
+                        <div class="mono-text">@context.PlannedStartUtc.Value.ToString("yyyy-MM-dd HH:mm")</div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">to @context.PlannedEndUtc?.ToString("HH:mm")</MudText>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Unscheduled</MudText>
+                    }
+                </MudTd>
+                <MudTd>
+                    <span class="mono-text">@context.PrimarySystemCode</span>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">@context.PrimarySystemName</MudText>
+                </MudTd>
+                <MudTd>
+                    <MudLink Href="@($"/changes/{context.Id}")" Typo="Typo.body2" Style="font-weight: 600;">@context.Title</MudLink>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary" Style="display:block; max-width:420px;" Class="text-truncate">
+                        @context.Summary
+                    </MudText>
+                </MudTd>
+                <MudTd>@context.SubmittingTeamName</MudTd>
+                <MudTd>
+                    <RiskImpactBadge Category="context.Category" RiskLevel="context.RiskLevel"
+                                     ImpactLevel="context.ImpactLevel" DowntimeMinutes="context.DowntimeMinutes" />
+                </MudTd>
+                <MudTd>
+                    <div class="d-flex align-center gap-1">
+                        <StatusBadge Status="context.Status" />
+                        @if (context.DiscussionRequested)
+                        {
+                            <MudTooltip Text="Discussion requested">
+                                <MudIcon Icon="@Icons.Material.Outlined.PanTool" Color="Color.Warning" Size="Size.Small" />
+                            </MudTooltip>
+                        }
+                    </div>
+                </MudTd>
+                <MudTd>
+                    <div class="d-flex align-center">
+                        <MudTooltip Text="View details and audit history">
+                            <MudIconButton Icon="@Icons.Material.Outlined.OpenInNew" Size="Size.Small" Href="@($"/changes/{context.Id}")" />
+                        </MudTooltip>
+                        <AuthorizeView Policy="@AuthPolicies.TeamMember" Context="authCtx">
+                            <MudTooltip Text="Edit">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" OnClick="@(() => OpenChangeDialogAsync(context.Id))" />
+                            </MudTooltip>
+                            <MudTooltip Text="Duplicate">
+                                <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy" Size="Size.Small" OnClick="@(() => DuplicateAsync(context.Id))" />
+                            </MudTooltip>
+                            <MudTooltip Text="Toggle discussion requested">
+                                <MudIconButton Icon="@Icons.Material.Outlined.PanTool" Size="Size.Small"
+                                               Color="@(context.DiscussionRequested ? Color.Warning : Color.Default)"
+                                               OnClick="@(() => ToggleDiscussionAsync(context.Id))" />
+                            </MudTooltip>
+                        </AuthorizeView>
+                    </div>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">
+                    No matching changes found. Press N to add a change.
+                </MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudTabPanel>
+
+    <MudTabPanel Text="@($"Team Drafts ({_drafts.Count})")" Icon="@Icons.Material.Outlined.EditNote">
+        <MudTable Items="_drafts" Dense="true" Hover="true" Elevation="0" Class="slimcab-card">
+            <HeaderContent>
+                <MudTh>System</MudTh>
+                <MudTh>Title</MudTh>
+                <MudTh>Team</MudTh>
+                <MudTh>Links</MudTh>
+                <MudTh>Created</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd><span class="mono-text">@context.PrimarySystemCode</span></MudTd>
+                <MudTd>
+                    <MudLink Href="@($"/changes/{context.Id}")" Typo="Typo.body2" Style="font-weight: 600;">@context.Title</MudLink>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block">@context.Summary</MudText>
+                </MudTd>
+                <MudTd>@context.SubmittingTeamName</MudTd>
+                <MudTd>
+                    @foreach (var link in context.ReferenceLinks)
+                    {
+                        <MudLink Href="@link.Url" Target="_blank" Typo="Typo.caption" Class="mr-2">@link.Label</MudLink>
+                    }
+                </MudTd>
+                <MudTd><span class="mono-text">@context.CreatedAtUtc.ToString("yyyy-MM-dd")</span></MudTd>
+                <MudTd>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                               StartIcon="@Icons.Material.Outlined.Schedule"
+                               OnClick="@(() => OpenChangeDialogAsync(context.Id))">
+                        Schedule for CAB
+                    </MudButton>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">
+                    No drafts in your team inbox. Press N to add a change.
+                </MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudTabPanel>
+
+    <MudTabPanel Text="Calendar" Icon="@Icons.Material.Outlined.CalendarMonth">
+        @if (_calendarGroups.Count == 0)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">No scheduled changes in the calendar.</MudAlert>
+        }
+        else
+        {
+            <div class="d-flex flex-column gap-4">
+                @foreach (var day in _calendarGroups)
+                {
+                    <MudPaper Class="pa-4 slimcab-card" Elevation="0">
+                        <MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="mb-2 mono-text">
+                            @day.Key.ToString("yyyy-MM-dd (ddd)")
+                        </MudText>
+                        <div class="d-flex flex-column gap-2">
+                            @foreach (var item in day)
+                            {
+                                <div class="d-flex flex-wrap align-center justify-space-between gap-2 pa-2 rounded"
+                                     style="background-color: #121820; border: 1px solid #283342;">
+                                    <div class="d-flex align-center gap-3">
+                                        <span class="mono-text" style="min-width: 110px;">
+                                            @item.PlannedStartUtc?.ToString("HH:mm") - @item.PlannedEndUtc?.ToString("HH:mm")
+                                        </span>
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@item.PrimarySystemCode</MudChip>
+                                        <MudLink Href="@($"/changes/{item.Id}")" Typo="Typo.body2" Style="font-weight: 600;">@item.Title</MudLink>
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">(@item.SubmittingTeamName)</MudText>
+                                    </div>
+                                    <div class="d-flex align-center gap-2">
+                                        <RiskImpactBadge Category="item.Category" RiskLevel="item.RiskLevel"
+                                                         ImpactLevel="item.ImpactLevel" DowntimeMinutes="item.DowntimeMinutes" />
+                                        <StatusBadge Status="item.Status" />
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </MudPaper>
+                }
+            </div>
+        }
+    </MudTabPanel>
+
+    <MudTabPanel Text="@($"Action Required ({_clarifications.Count})")" Icon="@Icons.Material.Outlined.QuestionAnswer">
+        <MudTable Items="_clarifications" Dense="true" Hover="true" Elevation="0" Class="slimcab-card">
+            <HeaderContent>
+                <MudTh>System</MudTh>
+                <MudTh>Change</MudTh>
+                <MudTh>Team</MudTh>
+                <MudTh>Planned Window</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd><span class="mono-text">@context.PrimarySystemCode</span></MudTd>
+                <MudTd>
+                    <MudLink Href="@($"/changes/{context.Id}")" Typo="Typo.body2" Style="font-weight: 600;">@context.Title</MudLink>
+                </MudTd>
+                <MudTd>@context.SubmittingTeamName</MudTd>
+                <MudTd><span class="mono-text">@context.PlannedStartUtc?.ToString("yyyy-MM-dd HH:mm")</span></MudTd>
+                <MudTd>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning"
+                               OnClick="@(() => OpenChangeDialogAsync(context.Id))">
+                        Review &amp; Update
+                    </MudButton>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">
+                    No changes currently parked for bilateral clarification.
+                </MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudTabPanel>
+</MudTabs>
+
+@code {
+    private CurrentUserInfo? _currentUser;
+    private IReadOnlyList<TeamDto> _teams = [];
+    private IReadOnlyList<SystemDto> _systems = [];
+
+    private IReadOnlyList<ChangeListItemDto> _upcomingChanges = [];
+    private IReadOnlyList<ChangeListItemDto> _drafts = [];
+    private IReadOnlyList<ChangeListItemDto> _clarifications = [];
+    private List<IGrouping<DateTime, ChangeListItemDto>> _calendarGroups = [];
+
+    private string? _searchText;
+    private Guid? _filterTeamId;
+    private Guid? _filterSystemId;
+    private ChangeCategory? _filterCategory;
+    private bool _includeCompleted;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _currentUser = await CurrentUserAccessor.GetCurrentUserAsync();
+        _teams = await CatalogService.GetTeamsAsync();
+        _systems = await CatalogService.GetSystemsAsync();
+        await LoadChangesAsync();
+    }
+
+    private async Task LoadChangesAsync()
+    {
+        var all = await ChangeQueryService.GetChangesAsync(new ChangeFilterQuery(
+            TeamId: _filterTeamId,
+            SystemId: _filterSystemId,
+            Category: _filterCategory,
+            SearchText: _searchText,
+            IncludeCompleted: _includeCompleted));
+
+        _upcomingChanges = all.Where(c => c.Status != ChangeStatus.Draft).ToList();
+
+        var draftQuery = new ChangeFilterQuery(
+            TeamId: _currentUser?.TeamId,
+            Status: ChangeStatus.Draft,
+            IncludeCompleted: true);
+        _drafts = await ChangeQueryService.GetChangesAsync(draftQuery);
+
+        _clarifications = await ChangeQueryService.GetChangesAsync(new ChangeFilterQuery(
+            Status: ChangeStatus.NeedsClarification,
+            IncludeCompleted: true));
+
+        _calendarGroups = _upcomingChanges
+            .Where(c => c.PlannedStartUtc.HasValue)
+            .OrderBy(c => c.PlannedStartUtc)
+            .GroupBy(c => c.PlannedStartUtc!.Value.Date)
+            .ToList();
+    }
+
+    private async Task OpenChangeDialogAsync(Guid? changeId)
+    {
+        var parameters = new DialogParameters<QuickAddChangeDialog>();
+        if (changeId.HasValue)
+        {
+            parameters.Add(x => x.ChangeId, changeId.Value);
+        }
+
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await DialogService.ShowAsync<QuickAddChangeDialog>(
+            changeId.HasValue ? "Edit Change" : "New Change",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            await LoadChangesAsync();
+        }
+    }
+
+    private async Task DuplicateAsync(Guid id)
+    {
+        if (_currentUser is null) return;
+        var newId = await ChangeCommandService.DuplicateAsync(id, _currentUser);
+        if (newId.HasValue)
+        {
+            Snackbar.Add("Change duplicated into Team Drafts.", Severity.Success);
+            await LoadChangesAsync();
+        }
+    }
+
+    private async Task ToggleDiscussionAsync(Guid id)
+    {
+        if (_currentUser is null) return;
+        var flagged = await ChangeCommandService.ToggleDiscussionRequestedAsync(id, _currentUser);
+        Snackbar.Add(flagged ? "Discussion requested flag set." : "Discussion requested flag cleared.", Severity.Info);
+        await LoadChangesAsync();
+    }
+}
