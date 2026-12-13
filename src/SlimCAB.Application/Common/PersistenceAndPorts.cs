@@ -1,0 +1,86 @@
+using Microsoft.EntityFrameworkCore;
+using SlimCAB.Domain.Entities;
+using SlimCAB.Domain.Enums;
+
+namespace SlimCAB.Application.Common;
+
+/// <summary>
+/// Persistence abstraction exposing entity sets for application-layer queries and commands.
+/// </summary>
+public interface IAppDbContext : IAsyncDisposable, IDisposable
+{
+    DbSet<Team> Teams { get; }
+    DbSet<Site> Sites { get; }
+    DbSet<ManagedSystem> ManagedSystems { get; }
+    DbSet<SystemSite> SystemSites { get; }
+    DbSet<SystemDependency> SystemDependencies { get; }
+    DbSet<UrlMatchRule> UrlMatchRules { get; }
+    DbSet<ChangeRequest> ChangeRequests { get; }
+    DbSet<ChangeAffectedSystem> ChangeAffectedSystems { get; }
+    DbSet<ChangeAffectedSite> ChangeAffectedSites { get; }
+    DbSet<ChangeReferenceLink> ChangeReferenceLinks { get; }
+    DbSet<ChangeTemplate> ChangeTemplates { get; }
+    DbSet<CabMeeting> CabMeetings { get; }
+    DbSet<CabMeetingItem> CabMeetingItems { get; }
+    DbSet<CabMeetingTeamAttendance> CabMeetingTeamAttendances { get; }
+    DbSet<FreezeWindow> FreezeWindows { get; }
+    DbSet<FreezeWindowSite> FreezeWindowSites { get; }
+    DbSet<FreezeWindowSystem> FreezeWindowSystems { get; }
+    DbSet<AuditEvent> AuditEvents { get; }
+    DbSet<AppUser> AppUsers { get; }
+
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Creates short-lived database context instances safe for Blazor InteractiveServer circuits.
+/// </summary>
+public interface IAppDbContextFactory
+{
+    Task<IAppDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Provides the current UTC timestamp for deterministic testing.
+/// </summary>
+public interface IDateTimeProvider
+{
+    DateTime UtcNow { get; }
+}
+
+/// <summary>
+/// Represents the authenticated user's identity and authorization context.
+/// </summary>
+public sealed record CurrentUserInfo(
+    Guid UserId,
+    string Username,
+    string DisplayName,
+    string Email,
+    UserRole Role,
+    Guid? TeamId,
+    string TeamName);
+
+/// <summary>
+/// Resolves the current user for the active HTTP request or Blazor circuit.
+/// </summary>
+public interface ICurrentUserAccessor
+{
+    Task<CurrentUserInfo?> GetCurrentUserAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Appends immutable audit trail events for governance actions.
+/// </summary>
+public interface IAuditWriter
+{
+    void Record(
+        IAppDbContext db,
+        AuditEventType eventType,
+        string entityType,
+        Guid entityId,
+        CurrentUserInfo actor,
+        string summary,
+        Guid? changeRequestId = null,
+        object? details = null,
+        Guid? cabMeetingId = null);
+}

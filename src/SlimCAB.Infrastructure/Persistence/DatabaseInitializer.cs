@@ -1,0 +1,192 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using SlimCAB.Application.Common;
+using SlimCAB.Domain.Entities;
+using SlimCAB.Domain.Enums;
+
+namespace SlimCAB.Infrastructure.Persistence;
+
+/// <summary>
+/// Provides UTC timestamps from the system clock.
+/// </summary>
+public sealed class SystemDateTimeProvider : IDateTimeProvider
+{
+    public DateTime UtcNow => DateTime.UtcNow;
+}
+
+/// <summary>
+/// Append-only audit event writer that snapshots actor identity and details.
+/// </summary>
+public sealed class AuditWriter : IAuditWriter
+{
+    private readonly IDateTimeProvider _clock;
+
+    public AuditWriter(IDateTimeProvider clock)
+    {
+        _clock = clock;
+    }
+
+    public void Record(
+        IAppDbContext db,
+        AuditEventType eventType,
+        string entityType,
+        Guid entityId,
+        CurrentUserInfo actor,
+        string summary,
+        Guid? changeRequestId = null,
+        object? details = null,
+        Guid? cabMeetingId = null)
+    {
+        var detailsJson = details is null ? string.Empty : JsonSerializer.Serialize(details);
+        db.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid(),
+            ChangeRequestId = changeRequestId,
+            EntityType = entityType,
+            EntityId = entityId,
+            OccurredAtUtc = _clock.UtcNow,
+            ActorUserId = actor.UserId,
+            ActorDisplayName = actor.DisplayName,
+            ActorTeamName = actor.TeamName,
+            EventType = eventType,
+            Summary = summary,
+            DetailsJson = detailsJson,
+            CabMeetingId = cabMeetingId
+        });
+    }
+}
+
+/// <summary>
+/// Authentication configuration options for Local and generic OpenID Connect modes.
+/// </summary>
+public sealed class AuthOptions
+{
+    public const string SectionName = "Auth";
+    public string Mode { get; set; } = "Local";
+    public OidcSettings Oidc { get; set; } = new();
+    public BootstrapAdminSettings BootstrapAdmin { get; set; } = new();
+}
+
+public sealed class OidcSettings
+{
+    public string Authority { get; set; } = string.Empty;
+    public string ClientId { get; set; } = string.Empty;
+    public string ClientSecret { get; set; } = string.Empty;
+    public string[] Scopes { get; set; } = ["openid", "profile", "email"];
+    public string NameClaimType { get; set; } = "name";
+    public string EmailClaimType { get; set; } = "email";
+    public string RoleClaimType { get; set; } = "groups";
+    public string TeamClaimType { get; set; } = "department";
+    public UserRole DefaultRole { get; set; } = UserRole.TeamMember;
+    public Dictionary<string, UserRole> GroupToRoleMapping { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class BootstrapAdminSettings
+{
+    public string Username { get; set; } = "admin";
+    public string Password { get; set; } = "SlimCabAdmin!2026";
+    public string DisplayName { get; set; } = "System Administrator";
+    public string Email { get; set; } = "admin@slimcab.local";
+}
+
+/// <summary>
+/// Applies pending database migrations, configures SQLite WAL mode, and seeds initial baseline data.
+/// </summary>
+public sealed class DatabaseInitializer
+{
+    private readonly IDbContextFactory<AppDbContext> _dbFactory;
+    private readonly IOptions<DatabaseOptions> _dbOptions;
+    private readonly IOptions<AuthOptions> _authOptions;
+
+    public DatabaseInitializer(
+        IDbContextFactory<AppDbContext> dbFactory,
+        IOptions<DatabaseOptions> dbOptions,
+        IOptions<AuthOptions> authOptions)
+    {
+        _dbFactory = dbFactory;
+        _dbOptions = dbOptions;
+        _authOptions = authOptions;
+    }
+
+    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    {
+        if (!ProviderDbContextFactory.IsPostgreSql(_dbOptions.Value.Provider))
+        {
+            var connBuilder = new SqliteConnectionStringBuilder(_dbOptions.Value.ConnectionString);
+            if (!string.IsNullOrWhiteSpace(connBuilder.DataSource) && connBuilder.DataSource != ":memory:")
+            {
+                var directory = Path.GetDirectoryName(Path.GetFullPath(connBuilder.DataSource));
+                if (!string.IsNullOrWhiteSpace(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
+            }
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        await db.Database.MigrateAsync(cancellationToken);
+
+        if (!ProviderDbContextFactory.IsPostgreSql(_dbOptions.Value.Provider))
+        {
+            await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;", cancellationToken);
+            await db.Database.ExecuteSqlRawAsync("PRAGMA busy_timeout=5000;", cancellationToken);
+        }
+
+        await SeedDefaultsAsync(db, cancellationToken);
+    }
+
+    private async Task SeedDefaultsAsync(AppDbContext db, CancellationToken ct)
+    {
+        if (!await db.Sites.AnyAsync(ct))
+        {
+            db.Sites.Add(new Site
+            {
+                Name = "All Sites (Global)",
+                Code = "GLOBAL",
+                IsGlobal = true,
+                IsActive = true
+            });
+        }
+
+        Team? defaultTeam = await db.Teams.FirstOrDefaultAsync(ct);
+        if (defaultTeam is null)
+        {
+            defaultTeam = new Team
+            {
+                Name = "General IT",
+                ShortCode = "IT",
+                ColorHex = "#3B82F6",
+                IsActive = true
+            };
+            db.Teams.Add(defaultTeam);
+        }
+
+        var mode = _authOptions.Value.Mode;
+        var allowLocal = string.Equals(mode, "Local", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mode, "Hybrid", StringComparison.OrdinalIgnoreCase);
+
+        if (allowLocal && !await db.AppUsers.AnyAsync(ct))
+        {
+            var bootstrap = _authOptions.Value.BootstrapAdmin;
+            var hasher = new PasswordHasher<AppUser>();
+            var admin = new AppUser
+            {
+                Username = bootstrap.Username,
+                DisplayName = bootstrap.DisplayName,
+                Email = bootstrap.Email,
+                Role = UserRole.Admin,
+                TeamId = defaultTeam.Id,
+                IsLocalAccount = true,
+                IsActive = true,
+                CreatedAtUtc = DateTime.UtcNow
+            };
+            admin.PasswordHash = hasher.HashPassword(admin, bootstrap.Password);
+            db.AppUsers.Add(admin);
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+}
