@@ -1,5 +1,6 @@
 using MudBlazor.Services;
 using SlimCAB.Application;
+using SlimCAB.Application.Common;
 using SlimCAB.Infrastructure;
 using SlimCAB.Infrastructure.Persistence;
 using SlimCAB.Web.Components;
@@ -20,6 +21,15 @@ using (var scope = app.Services.CreateScope())
 {
     var initializer = scope.ServiceProvider.GetRequiredService<DatabaseInitializer>();
     await initializer.InitializeAsync();
+
+    var shouldSeedSample = args.Contains("--seed-sample-data", StringComparer.OrdinalIgnoreCase)
+        || builder.Configuration.GetValue<bool>("Seed:SampleData");
+
+    if (shouldSeedSample)
+    {
+        var seeder = scope.ServiceProvider.GetRequiredService<ISampleDataSeeder>();
+        await seeder.SeedAsync();
+    }
 }
 
 if (!app.Environment.IsDevelopment())

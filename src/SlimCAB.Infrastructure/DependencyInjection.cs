@@ -29,6 +29,7 @@ public static class DependencyInjection
         services.AddSingleton<IDbContextFactory<AppDbContext>>(sp => sp.GetRequiredService<ProviderDbContextFactory>());
         services.AddSingleton<IAppDbContextFactory>(sp => sp.GetRequiredService<ProviderDbContextFactory>());
         services.AddSingleton<DatabaseInitializer>();
+        services.AddScoped<ISampleDataSeeder, SampleDataSeeder>();
 
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
         services.AddSingleton<IPasswordHasherService, PasswordHasherService>();
