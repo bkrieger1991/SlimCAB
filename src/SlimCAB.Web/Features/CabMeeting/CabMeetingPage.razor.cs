@@ -46,6 +46,7 @@ public partial class CabMeetingPage
     private IReadOnlyCollection<string> _clarificationTeams = new HashSet<string>();
     private bool _showParkingLot;
     private bool _showCloseDialog;
+    private bool _showConditionsPanel;
     private string _closingNotes = string.Empty;
 
     private int _elapsedSeconds;
@@ -316,6 +317,15 @@ public partial class CabMeetingPage
     }
 
     private void ToggleTimerPause() => _timerPaused = !_timerPaused;
+
+    private static string GetDecisionIcon(CabItemDecision decision) => decision switch
+    {
+        CabItemDecision.Approved => Icons.Material.Outlined.CheckCircle,
+        CabItemDecision.NeedsClarification => Icons.Material.Outlined.QuestionAnswer,
+        CabItemDecision.Deferred => Icons.Material.Outlined.EventRepeat,
+        CabItemDecision.Rejected => Icons.Material.Outlined.Cancel,
+        _ => Icons.Material.Outlined.Schedule
+    };
 
     [JSInvokable]
     public async Task OnMeetingKeyPressed(string key)

@@ -12,7 +12,11 @@
 {
     <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-4">
         <div>
-            <MudText Typo="Typo.h5">CAB Meeting</MudText>
+            <div class="d-flex align-center gap-1">
+                <MudText Typo="Typo.h5">CAB Meeting</MudText>
+                <HelpTip Title="CAB Meeting Spotlight"
+                         Text="Start a live meeting session to walk through changes one by one in Spotlight mode, or review saved minutes from past meetings." />
+            </div>
             <MudText Typo="Typo.body2" Color="Color.Secondary">Run focused Spotlight reviews or inspect closed meeting minutes.</MudText>
         </div>
     </div>
@@ -22,7 +26,11 @@
         {
             <MudItem xs="12" md="5">
                 <MudPaper Class="pa-5 slimcab-card" Elevation="0">
-                    <MudText Typo="Typo.h6" Class="mb-2">Start New CAB Session</MudText>
+                    <div class="d-flex align-center gap-1 mb-2">
+                        <MudText Typo="Typo.h6">Start New CAB Session</MudText>
+                        <HelpTip Title="Smart Agenda Ordering"
+                                 Text="Automatically groups overdue outcomes, emergency reviews, normal changes (sorted by risk or grouped by team), and standard changes." />
+                    </div>
                     <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
                         Builds a prioritized agenda from pending outcomes, emergency reviews, and scheduled changes.
                     </MudText>
@@ -73,16 +81,18 @@ else
 {
     <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-3">
         <div class="d-flex align-center gap-2">
-            <MudChip T="string" Color="Color.Success" Icon="@Icons.Material.Outlined.RadioButtonChecked" Variant="Variant.Outlined">
-                Live CAB Session
+            <MudChip T="string" Size="Size.Small" Color="Color.Success" Icon="@Icons.Material.Outlined.RadioButtonChecked" Variant="Variant.Outlined">
+                Live CAB
             </MudChip>
             <MudText Typo="Typo.body2" Color="Color.Secondary">
-                @($"{_reviewedCount} / {_activeMeeting.Items.Count} reviewed")
+                @($"{_reviewedCount} of {_activeMeeting.Items.Count} reviewed")
             </MudText>
             @if (!_isModerator)
             {
                 <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">Follow Mode</MudChip>
             }
+            <HelpTip Title="Spotlight Shortcuts & Live Mode"
+                     Text="Moderators can use J/K to navigate, A to approve, C to park for clarification, D to defer, F to flag discussion, and Space to pause the timer. Participants stay synced live." />
         </div>
         <div class="d-flex flex-wrap gap-2">
             @if (_isModerator && _unflaggedStandardPendingCount > 0)
@@ -90,7 +100,7 @@ else
                 <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success"
                            StartIcon="@Icons.Material.Outlined.DoneAll"
                            OnClick="ApproveRemainingStandardAsync">
-                    Approve All Remaining Standard (@_unflaggedStandardPendingCount)
+                    Approve Remaining Standard (@_unflaggedStandardPendingCount)
                 </MudButton>
             }
             @if (_isModerator)
@@ -105,74 +115,49 @@ else
     </div>
 
     <MudGrid Spacing="3">
-        <MudItem xs="12" lg="8">
+        <MudItem xs="12" lg="9">
             @if (_focusedItem is not null)
             {
                 var c = _focusedItem.Change;
                 <MudPaper Class="pa-6 mb-3 slimcab-card" Elevation="0">
-                    <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-3">
-                        <div class="d-flex align-center gap-2">
+                    @* Primary Focus Header: Team + Systems + Planned Date/Window *@
+                    <div class="d-flex flex-wrap align-center justify-space-between gap-3 mb-4">
+                        <div class="d-flex flex-wrap align-center gap-2">
                             <MudChip T="string" Size="Size.Medium" Variant="Variant.Filled"
-                                     Style="@($"background-color:{c.SubmittingTeamColor}; color:#FFFFFF;")">
+                                     Style="@($"background-color:{c.SubmittingTeamColor}; color:#FFFFFF; font-weight:600;")">
                                 @c.SubmittingTeamName
                             </MudChip>
                             @foreach (var sys in c.AffectedSystems)
                             {
-                                <MudChip T="string" Size="Size.Medium" Variant="Variant.Outlined">
-                                    <span class="mono-text">@sys.Code</span> - @sys.Name
+                                <MudChip T="string" Size="Size.Medium" Color="Color.Primary" Variant="Variant.Outlined">
+                                    <span class="mono-text" style="font-weight: 600;">@sys.Code</span>
+                                    <span class="ml-1">@sys.Name</span>
                                 </MudChip>
                             }
-                            <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">@_focusedItem.Section</MudChip>
                         </div>
-                        <div class="d-flex align-center gap-2">
-                            <RiskImpactBadge Category="c.Category" RiskLevel="c.RiskLevel"
-                                             ImpactLevel="c.ImpactLevel" DowntimeMinutes="c.DowntimeMinutes" Size="Size.Medium" />
-                            <MudButton Size="Size.Small"
-                                       Variant="@(c.DiscussionRequested ? Variant.Filled : Variant.Outlined)"
-                                       Color="Color.Warning"
-                                       StartIcon="@Icons.Material.Outlined.PanTool"
-                                       OnClick="@(() => ToggleDiscussionLiveAsync(c.Id))">
-                                @(c.DiscussionRequested ? "Discussion Requested" : "Request Discussion (F)")
-                            </MudButton>
+
+                        <div class="d-flex align-center gap-2 px-3 py-1 rounded" style="background-color: #1E2733; border: 1px solid #283342;">
+                            <MudIcon Icon="@Icons.Material.Outlined.Schedule" Size="Size.Small" Color="Color.Primary" />
+                            <MudText Typo="Typo.body1" Class="mono-text" Style="font-weight: 600;">
+                                @(c.PlannedStartUtc.HasValue
+                                    ? $"{c.PlannedStartUtc:yyyy-MM-dd HH:mm} - {c.PlannedEndUtc:HH:mm} UTC"
+                                    : "Unscheduled")
+                            </MudText>
                         </div>
                     </div>
 
+                    @* Primary Change Content: Title & Summary *@
                     <MudText Class="spotlight-title mb-2">@c.Title</MudText>
-                    <MudText Class="spotlight-summary mb-4" Color="Color.Secondary" Style="white-space: pre-wrap;">
+                    <MudText Class="spotlight-summary mb-4" Style="white-space: pre-wrap; color: #C6D3E1;">
                         @(string.IsNullOrWhiteSpace(c.Summary) ? "No summary provided." : c.Summary)
                     </MudText>
-
-                    <MudGrid Spacing="2" Class="mb-4">
-                        <MudItem xs="12" sm="4">
-                            <MudPaper Class="pa-3 slimcab-elevated" Elevation="0">
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">Planned Window (UTC)</MudText>
-                                <MudText Typo="Typo.body2" Class="mono-text">
-                                    @(c.PlannedStartUtc.HasValue ? $"{c.PlannedStartUtc:yyyy-MM-dd HH:mm} - {c.PlannedEndUtc:HH:mm}" : "Unscheduled")
-                                </MudText>
-                            </MudPaper>
-                        </MudItem>
-                        <MudItem xs="12" sm="4">
-                            <MudPaper Class="pa-3 slimcab-elevated" Elevation="0">
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">Test &amp; Rollback</MudText>
-                                <MudText Typo="Typo.body2">@c.TestStatus | @c.RollbackCapability</MudText>
-                            </MudPaper>
-                        </MudItem>
-                        <MudItem xs="12" sm="4">
-                            <MudPaper Class="pa-3 slimcab-elevated" Elevation="0">
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">Sites &amp; Decision</MudText>
-                                <MudText Typo="Typo.body2">
-                                    @(c.AffectedSiteNames.Count > 0 ? string.Join(", ", c.AffectedSiteNames) : "Unspecified") | @_focusedItem.Decision
-                                </MudText>
-                            </MudPaper>
-                        </MudItem>
-                    </MudGrid>
 
                     @if (c.ReferenceLinks.Count > 0)
                     {
                         <div class="d-flex flex-wrap gap-2 mb-4">
                             @foreach (var link in c.ReferenceLinks)
                             {
-                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info"
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Info"
                                            StartIcon="@Icons.Material.Outlined.Link" Href="@link.Url" Target="_blank">
                                     @link.Label
                                 </MudButton>
@@ -180,38 +165,84 @@ else
                         </div>
                     }
 
-                    @if (_isModerator)
-                    {
-                        <MudDivider Class="my-3" />
-                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-1 d-block">Quick Conditions</MudText>
-                        <div class="d-flex flex-wrap gap-2 mb-3">
-                            @foreach (var chip in StandardConditions)
+                    @* Subordinate Metadata Strip (visually quiet, secondary details) *@
+                    <MudDivider Class="my-3" />
+                    <div class="d-flex flex-wrap align-center gap-x-4 gap-y-1 mb-3" style="color: #9FB0C3; font-size: 0.8rem;">
+                        <span><strong>Section:</strong> @_focusedItem.Section</span>
+                        <span><strong>Category:</strong> @c.Category</span>
+                        <span><strong>Risk:</strong> @c.RiskLevel</span>
+                        <span><strong>Impact:</strong> @c.ImpactLevel @(c.DowntimeMinutes > 0 ? $"({c.DowntimeMinutes}m)" : string.Empty)</span>
+                        <span><strong>Tests:</strong> @c.TestStatus</span>
+                        <span><strong>Rollback:</strong> @c.RollbackCapability</span>
+                        <span><strong>Sites:</strong> @(c.AffectedSiteNames.Count > 0 ? string.Join(", ", c.AffectedSiteNames) : "Unspecified")</span>
+                        <span><strong>Decision:</strong> @_focusedItem.Decision</span>
+                    </div>
+
+                    @* Subtle Integrated Timebox *@
+                    <div class="mb-3">
+                        <div class="d-flex align-center justify-space-between mb-1">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                Timebox: @($"{_elapsedSeconds}s / {_activeMeeting.TimeboxSecondsPerItem}s") @(_timerPaused ? "(Paused)" : string.Empty)
+                            </MudText>
+                            @if (_isModerator)
                             {
-                                var selected = _selectedConditions.Contains(chip);
-                                <MudChip T="string" Size="Size.Small"
-                                         Color="@(selected ? Color.Primary : Color.Default)"
-                                         Variant="@(selected ? Variant.Filled : Variant.Outlined)"
-                                         OnClick="@(() => ToggleCondition(chip))">
-                                    @chip
-                                </MudChip>
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Secondary" OnClick="ToggleTimerPause" Class="pa-0">
+                                    @(_timerPaused ? "Resume (Space)" : "Pause (Space)")
+                                </MudButton>
                             }
                         </div>
+                        <MudProgressLinear Value="@TimeboxPercent" Color="@TimeboxColor" Size="Size.Small" Rounded="true" />
+                    </div>
 
-                        <MudTextField @bind-Value="_moderatorNotes" Label="Moderator Note (optional)" Variant="Variant.Outlined"
-                                      Margin="Margin.Dense" Class="mb-3" />
+                    @* Moderator Actions & Optional Conditions *@
+                    @if (_isModerator)
+                    {
+                        @if (_showConditionsPanel || _selectedConditions.Count > 0 || !string.IsNullOrWhiteSpace(_moderatorNotes))
+                        {
+                            <div class="pa-3 mb-3 rounded" style="background-color: #121820; border: 1px solid #283342;">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-1 d-block">Quick Conditions</MudText>
+                                <div class="d-flex flex-wrap gap-2 mb-2">
+                                    @foreach (var chip in StandardConditions)
+                                    {
+                                        var selected = _selectedConditions.Contains(chip);
+                                        <MudChip T="string" Size="Size.Small"
+                                                 Color="@(selected ? Color.Primary : Color.Default)"
+                                                 Variant="@(selected ? Variant.Filled : Variant.Outlined)"
+                                                 OnClick="@(() => ToggleCondition(chip))">
+                                            @chip
+                                        </MudChip>
+                                    }
+                                </div>
+                                <MudTextField @bind-Value="_moderatorNotes" Label="Moderator Note (optional)" Variant="Variant.Outlined"
+                                              Margin="Margin.Dense" />
+                            </div>
+                        }
 
-                        <div class="d-flex flex-wrap align-center justify-space-between gap-2">
-                            <div class="d-flex gap-2">
-                                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ChevronLeft"
+                        <div class="d-flex flex-wrap align-center justify-space-between gap-2 pt-1">
+                            <div class="d-flex align-center gap-2">
+                                <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ChevronLeft"
                                            OnClick="MovePreviousAsync" Disabled="@(_focusedIndex <= 0)">
-                                    Previous (K)
+                                    Prev (K)
                                 </MudButton>
-                                <MudButton Variant="Variant.Outlined" EndIcon="@Icons.Material.Outlined.ChevronRight"
+                                <MudButton Size="Size.Small" Variant="Variant.Outlined" EndIcon="@Icons.Material.Outlined.ChevronRight"
                                            OnClick="MoveNextAsync" Disabled="@(_focusedIndex >= _activeMeeting.Items.Count - 1)">
                                     Next (J)
                                 </MudButton>
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Secondary"
+                                           StartIcon="@Icons.Material.Outlined.NoteAdd"
+                                           OnClick="@(() => _showConditionsPanel = !_showConditionsPanel)">
+                                    Conditions &amp; Note
+                                </MudButton>
                             </div>
+
                             <div class="d-flex flex-wrap gap-2">
+                                <MudButton Size="Size.Small"
+                                           Variant="@(c.DiscussionRequested ? Variant.Filled : Variant.Outlined)"
+                                           Color="Color.Warning"
+                                           StartIcon="@Icons.Material.Outlined.PanTool"
+                                           OnClick="@(() => ToggleDiscussionLiveAsync(c.Id))">
+                                    @(c.DiscussionRequested ? "Flagged (F)" : "Flag (F)")
+                                </MudButton>
                                 <MudTooltip Text="@(_isSelfApprovalBlocked ? "Four-eyes policy: another moderator must approve changes you created." : "Approve change")">
                                     <MudButton Variant="Variant.Filled" Color="Color.Success"
                                                Disabled="_isSelfApprovalBlocked"
@@ -223,7 +254,7 @@ else
                                 <MudButton Variant="Variant.Outlined" Color="Color.Warning"
                                            StartIcon="@Icons.Material.Outlined.QuestionAnswer"
                                            OnClick="@(() => _showParkingLot = true)">
-                                    Park for Clarification (C)
+                                    Park (C)
                                 </MudButton>
                                 <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
                                            StartIcon="@Icons.Material.Outlined.EventRepeat"
@@ -233,50 +264,51 @@ else
                             </div>
                         </div>
                     }
-                </MudPaper>
-
-                <MudPaper Class="pa-3 mb-3 slimcab-card" Elevation="0">
-                    <div class="d-flex align-center justify-space-between mb-1">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">
-                            Timebox: @($"{_elapsedSeconds}s / {_activeMeeting.TimeboxSecondsPerItem}s") @(_timerPaused ? "(Paused)" : string.Empty)
-                        </MudText>
-                        @if (_isModerator)
-                        {
-                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="ToggleTimerPause">
-                                @(_timerPaused ? "Resume (Space)" : "Pause (Space)")
+                    else
+                    {
+                        <div class="d-flex justify-end pt-1">
+                            <MudButton Size="Size.Small"
+                                       Variant="@(c.DiscussionRequested ? Variant.Filled : Variant.Outlined)"
+                                       Color="Color.Warning"
+                                       StartIcon="@Icons.Material.Outlined.PanTool"
+                                       OnClick="@(() => ToggleDiscussionLiveAsync(c.Id))">
+                                @(c.DiscussionRequested ? "Discussion Requested" : "Request Discussion")
                             </MudButton>
-                        }
-                    </div>
-                    <MudProgressLinear Value="@TimeboxPercent" Color="@TimeboxColor" Size="Size.Medium" Rounded="true" />
+                        </div>
+                    }
                 </MudPaper>
 
                 @if (_upNextItem is not null)
                 {
-                    <MudPaper Class="pa-3 slimcab-elevated" Elevation="0">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">UP NEXT</MudText>
-                        <div class="d-flex align-center justify-space-between">
-                            <MudText Typo="Typo.body2" Style="font-weight: 600;">
+                    <MudPaper Class="px-4 py-2 slimcab-elevated d-flex align-center justify-space-between gap-2" Elevation="0">
+                        <div class="d-flex align-center gap-2 text-truncate">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">UP NEXT:</MudText>
+                            <MudText Typo="Typo.body2" Style="font-weight: 600;" Class="text-truncate">
                                 <span class="mono-text mr-2">@_upNextItem.Change.SystemCodesDisplay</span>@_upNextItem.Change.Title
                             </MudText>
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">@_upNextItem.Change.SubmittingTeamName</MudText>
                         </div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@_upNextItem.Change.SubmittingTeamName</MudText>
                     </MudPaper>
                 }
             }
             else
             {
                 <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
-                    No agenda items in this meeting. Use Team Attendance to confirm zero changes and close the meeting.
+                    No agenda items in this meeting. Confirm zero changes on the Teams tab and close the meeting.
                 </MudAlert>
             }
         </MudItem>
 
-        <MudItem xs="12" lg="4">
-            <MudPaper Class="pa-4 mb-3 slimcab-card" Elevation="0">
-                <MudText Typo="Typo.subtitle1" Class="mb-2">Context &amp; Conflicts</MudText>
+        <MudItem xs="12" lg="3">
+            <MudPaper Class="pa-3 mb-3 slimcab-card" Elevation="0">
+                <div class="d-flex align-center justify-space-between mb-1">
+                    <MudText Typo="Typo.subtitle2">Conflicts &amp; Freezes</MudText>
+                    <HelpTip Title="Conflict Context"
+                             Text="Shows overlapping changes on the same or connected systems and any active freeze windows for the currently focused change." />
+                </div>
                 @if (_focusedConflicts.Count == 0)
                 {
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">No overlapping changes or active freeze conflicts detected.</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">No overlaps or freeze conflicts.</MudText>
                 }
                 else
                 {
@@ -284,66 +316,65 @@ else
                 }
             </MudPaper>
 
-            <MudPaper Class="pa-4 mb-3 slimcab-card" Elevation="0">
-                <MudText Typo="Typo.subtitle1" Class="mb-2">Team Attendance</MudText>
-                <div class="d-flex flex-column gap-2">
-                    @foreach (var t in _activeMeeting.TeamAttendances)
-                    {
-                        <div class="d-flex align-center justify-space-between pa-2 rounded" style="background-color:#121820; border:1px solid #283342;">
-                            <div>
-                                <MudText Typo="Typo.body2">@t.TeamName</MudText>
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                    @(t.TotalItems == 0 ? "0 changes" : $"{t.TotalItems - t.PendingItems}/{t.TotalItems} reviewed")
-                                </MudText>
-                            </div>
-                            @if (t.TotalItems > 0 && t.PendingItems == 0)
+            <MudPaper Class="pa-2 slimcab-card" Elevation="0">
+                <MudTabs Elevation="0" Rounded="true" TabPanelsClass="pa-2" Color="Color.Primary">
+                    <MudTabPanel Text="@($"Agenda ({_activeMeeting.Items.Count})")">
+                        <div class="d-flex flex-column gap-1" style="max-height: 380px; overflow-y: auto;">
+                            @foreach (var item in _activeMeeting.Items)
                             {
-                                <MudChip T="string" Size="Size.Small" Color="Color.Success" Icon="@Icons.Material.Outlined.CheckCircle" Variant="Variant.Outlined">
-                                    Reviewed
-                                </MudChip>
-                            }
-                            else if (t.TotalItems > 0)
-                            {
-                                <MudChip T="string" Size="Size.Small" Color="Color.Info" Icon="@Icons.Material.Outlined.Schedule" Variant="Variant.Outlined">
-                                    Pending (@t.PendingItems)
-                                </MudChip>
-                            }
-                            else
-                            {
-                                <MudButton Size="Size.Small"
-                                           Variant="@(t.ConfirmedNoChanges ? Variant.Filled : Variant.Outlined)"
-                                           Color="@(t.ConfirmedNoChanges ? Color.Success : Color.Default)"
+                                var isFocused = item.Id == _focusedItem?.Id;
+                                <MudButton Variant="@(isFocused ? Variant.Filled : Variant.Text)"
+                                           Color="@(isFocused ? Color.Primary : Color.Default)"
+                                           Size="Size.Small"
+                                           FullWidth="true"
                                            Disabled="@(!_isModerator)"
-                                           OnClick="@(() => ConfirmTeamNoChangesAsync(t.TeamId))">
-                                    @(t.ConfirmedNoChanges ? "Confirmed: No Changes" : "Confirm 0 Changes")
+                                           OnClick="@(() => JumpToItemAsync(item.Id))"
+                                           Style="justify-content: flex-start; text-transform: none;">
+                                    <span class="mono-text mr-2" style="font-size:0.75rem;">@item.Change.SystemCodesDisplay</span>
+                                    <span class="text-truncate" style="flex:1; text-align:left;">@item.Change.Title</span>
+                                    @if (item.Decision != CabItemDecision.Pending)
+                                    {
+                                        <MudIcon Icon="@GetDecisionIcon(item.Decision)" Size="Size.Small" Class="ml-1" />
+                                    }
                                 </MudButton>
                             }
                         </div>
-                    }
-                </div>
-            </MudPaper>
+                    </MudTabPanel>
 
-            <MudPaper Class="pa-4 slimcab-card" Elevation="0">
-                <MudText Typo="Typo.subtitle1" Class="mb-2">Agenda (@_activeMeeting.Items.Count)</MudText>
-                <div class="d-flex flex-column gap-1" style="max-height: 280px; overflow-y: auto;">
-                    @foreach (var item in _activeMeeting.Items)
-                    {
-                        var isFocused = item.Id == _focusedItem?.Id;
-                        <MudButton Variant="@(isFocused ? Variant.Filled : Variant.Text)"
-                                   Color="@(isFocused ? Color.Primary : Color.Default)"
-                                   FullWidth="true"
-                                   Disabled="@(!_isModerator)"
-                                   OnClick="@(() => JumpToItemAsync(item.Id))"
-                                   Style="justify-content: flex-start; text-transform: none;">
-                            <span class="mono-text mr-2">@item.Change.SystemCodesDisplay</span>
-                            <span class="text-truncate" style="flex:1; text-align:left;">@item.Change.Title</span>
-                            @if (item.Decision != CabItemDecision.Pending)
+                    <MudTabPanel Text="@($"Teams ({_activeMeeting.TeamAttendances.Count})")">
+                        <div class="d-flex flex-column gap-2" style="max-height: 380px; overflow-y: auto;">
+                            @foreach (var t in _activeMeeting.TeamAttendances)
                             {
-                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ml-2">@item.Decision</MudChip>
+                                <div class="d-flex align-center justify-space-between pa-2 rounded" style="background-color:#121820; border:1px solid #283342;">
+                                    <div>
+                                        <MudText Typo="Typo.body2">@t.TeamName</MudText>
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                            @(t.TotalItems == 0 ? "0 changes" : $"{t.TotalItems - t.PendingItems}/{t.TotalItems} reviewed")
+                                        </MudText>
+                                    </div>
+                                    @if (t.TotalItems > 0 && t.PendingItems == 0)
+                                    {
+                                        <MudIcon Icon="@Icons.Material.Outlined.CheckCircle" Color="Color.Success" Size="Size.Small" />
+                                    }
+                                    else if (t.TotalItems > 0)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">@t.PendingItems</MudChip>
+                                    }
+                                    else
+                                    {
+                                        <MudButton Size="Size.Small"
+                                                   Variant="@(t.ConfirmedNoChanges ? Variant.Filled : Variant.Outlined)"
+                                                   Color="@(t.ConfirmedNoChanges ? Color.Success : Color.Default)"
+                                                   Disabled="@(!_isModerator)"
+                                                   OnClick="@(() => ConfirmTeamNoChangesAsync(t.TeamId))">
+                                            @(t.ConfirmedNoChanges ? "0 Confirmed" : "Confirm 0")
+                                        </MudButton>
+                                    }
+                                </div>
                             }
-                        </MudButton>
-                    }
-                </div>
+                        </div>
+                    </MudTabPanel>
+                </MudTabs>
             </MudPaper>
         </MudItem>
     </MudGrid>

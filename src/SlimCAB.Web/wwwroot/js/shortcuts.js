@@ -1,4 +1,20 @@
 window.slimCab = {
+    getPref: function (key) {
+        try {
+            return window.localStorage.getItem(key);
+        } catch {
+            return null;
+        }
+    },
+
+    setPref: function (key, value) {
+        try {
+            window.localStorage.setItem(key, value);
+        } catch {
+            // Ignore storage errors in restricted contexts.
+        }
+    },
+
     copyText: async function (text) {
         if (navigator.clipboard && navigator.clipboard.writeText) {
             await navigator.clipboard.writeText(text);

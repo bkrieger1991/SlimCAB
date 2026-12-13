@@ -13,6 +13,8 @@
         <div class="d-flex align-center gap-2">
             <MudIcon Icon="@Icons.Material.Outlined.AddCircleOutline" Color="Color.Primary" />
             <MudText Typo="Typo.h6">@(ChangeId.HasValue ? "Edit Change" : "New Change")</MudText>
+            <HelpTip Title="Quick Change Entry"
+                     Text="Paste reference links to auto-suggest affected systems. Additional risk and rollback fields expand automatically when downtime, high risk, critical systems, or freeze windows apply." />
         </div>
     </TitleContent>
     <DialogContent>

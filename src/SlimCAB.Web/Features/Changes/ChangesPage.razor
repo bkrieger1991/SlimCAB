@@ -15,7 +15,11 @@
 
 <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-4">
     <div>
-        <MudText Typo="Typo.h5">Changes</MudText>
+        <div class="d-flex align-center gap-1">
+            <MudText Typo="Typo.h5">Changes</MudText>
+            <HelpTip Title="Changes Workspace"
+                     Text="View scheduled upcoming changes, store quick unscheduled items in Team Drafts during the week, browse the Calendar, or manage Recurring Series." />
+        </div>
         <MudText Typo="Typo.body2" Color="Color.Secondary">Coordinate upcoming system changes, team drafts, and schedules.</MudText>
     </div>
     <AuthorizeView Policy="@AuthPolicies.TeamMember">

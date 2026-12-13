@@ -10,7 +10,11 @@
 <PageTitle>Incident Lookup - SlimCAB</PageTitle>
 
 <div class="mb-4">
-    <MudText Typo="Typo.h5">Incident Lookup</MudText>
+    <div class="d-flex align-center gap-1">
+        <MudText Typo="Typo.h5">Incident Lookup</MudText>
+        <HelpTip Title="Blast-Radius Reverse Search"
+                 Text="Pick an affected system to inspect recent direct changes and changes on connected upstream or downstream systems within 1 or 2 hops. You can also flag a change as an incident cause." />
+    </div>
     <MudText Typo="Typo.body2" Color="Color.Secondary">
         Quickly identify recent changes on an affected system and its connected dependencies.
     </MudText>

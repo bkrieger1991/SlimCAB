@@ -3,6 +3,7 @@
 @using SlimCAB.Web.Features.Changes
 @inject NavigationManager Navigation
 @inject ICurrentUserAccessor CurrentUserAccessor
+@inject GuidePreferenceService GuidePrefs
 @inject IDialogService DialogService
 @inject IJSRuntime JS
 
@@ -37,20 +38,21 @@
         </AuthorizeView>
         <AuthorizeView Context="authState">
             <Authorized>
-                <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
-                    <ActivatorContent>
-                        <MudButton Variant="Variant.Text"
-                                   Color="Color.Inherit"
-                                   StartIcon="@Icons.Material.Outlined.AccountCircle"
-                                   EndIcon="@Icons.Material.Outlined.ArrowDropDown">
-                            @(_currentUser?.DisplayName ?? authState.User.Identity?.Name ?? "User")
-                        </MudButton>
-                    </ActivatorContent>
+                <MudMenu Label="@(_currentUser?.DisplayName ?? authState.User.Identity?.Name ?? "User")"
+                         Variant="Variant.Text"
+                         Color="Color.Inherit"
+                         StartIcon="@Icons.Material.Outlined.AccountCircle"
+                         EndIcon="@Icons.Material.Outlined.ArrowDropDown"
+                         AnchorOrigin="Origin.BottomRight"
+                         TransformOrigin="Origin.TopRight">
                     <ChildContent>
                         <MudMenuItem Disabled="true">
                             <MudText Typo="Typo.caption">@(_currentUser?.Role.ToString() ?? "Member") - @(_currentUser?.TeamName ?? "No Team")</MudText>
                         </MudMenuItem>
                         <MudDivider />
+                        <MudMenuItem Icon="@Icons.Material.Outlined.HelpOutline" OnClick="ToggleGuideTipsAsync">
+                            @(GuidePrefs.ShowGuides ? "Hide Guide Tips" : "Show Guide Tips")
+                        </MudMenuItem>
                         @if (_currentUser?.IsLocalAccount == true)
                         {
                             <MudMenuItem Icon="@Icons.Material.Outlined.LockReset" Href="/auth/change-password">Change Password</MudMenuItem>
@@ -93,6 +95,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        GuidePrefs.OnChanged += HandleGuidePrefsChanged;
         _currentUser = await CurrentUserAccessor.GetCurrentUserAsync();
     }
 
@@ -102,8 +105,15 @@
         {
             _dotNetRef = DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("slimCab.registerShortcuts", _dotNetRef);
+            await GuidePrefs.InitializeAsync(JS, _currentUser?.UserId);
         }
     }
+
+    private Task ToggleGuideTipsAsync()
+        => GuidePrefs.SetShowGuidesAsync(JS, !GuidePrefs.ShowGuides);
+
+    private void HandleGuidePrefsChanged()
+        => _ = InvokeAsync(StateHasChanged);
 
     private async Task OpenNewChange()
     {
@@ -131,6 +141,7 @@
 
     public void Dispose()
     {
+        GuidePrefs.OnChanged -= HandleGuidePrefsChanged;
         _dotNetRef?.Dispose();
     }
 }

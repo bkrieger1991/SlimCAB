@@ -12,6 +12,7 @@ using SlimCAB.Infrastructure.Configuration;
 using SlimCAB.Infrastructure.Persistence;
 using SlimCAB.Web.Components;
 using SlimCAB.Web.Endpoints;
+using SlimCAB.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddDockerSecrets();
@@ -47,6 +48,7 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddMudServices();
+builder.Services.AddScoped<GuidePreferenceService>();
 builder.Services.AddSlimCabApplication();
 builder.Services.AddSlimCabInfrastructure(builder.Configuration);
 builder.Services.Configure<FeedOptions>(builder.Configuration.GetSection(FeedOptions.SectionName));
