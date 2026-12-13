@@ -21,6 +21,7 @@ public static class DependencyInjection
         services.AddSingleton<ChangeStateMachine>();
         services.AddSingleton<ConflictDetector>();
         services.AddSingleton<CabAgendaBuilder>();
+        services.AddSingleton<PasswordPolicyValidator>();
 
         services.AddScoped<CatalogService>();
         services.AddScoped<FreezeWindowService>();

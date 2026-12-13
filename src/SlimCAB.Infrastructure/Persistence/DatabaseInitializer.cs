@@ -1,7 +1,9 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SlimCAB.Application.Common;
 using SlimCAB.Domain.Entities;
@@ -87,9 +89,10 @@ public sealed class OidcSettings
 public sealed class BootstrapAdminSettings
 {
     public string Username { get; set; } = "admin";
-    public string Password { get; set; } = "SlimCabAdmin!2026";
+    public string Password { get; set; } = string.Empty;
     public string DisplayName { get; set; } = "System Administrator";
     public string Email { get; set; } = "admin@slimcab.local";
+    public bool SkipPasswordChange { get; set; }
 }
 
 /// <summary>
@@ -100,15 +103,18 @@ public sealed class DatabaseInitializer
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
     private readonly IOptions<DatabaseOptions> _dbOptions;
     private readonly IOptions<AuthOptions> _authOptions;
+    private readonly ILogger<DatabaseInitializer> _logger;
 
     public DatabaseInitializer(
         IDbContextFactory<AppDbContext> dbFactory,
         IOptions<DatabaseOptions> dbOptions,
-        IOptions<AuthOptions> authOptions)
+        IOptions<AuthOptions> authOptions,
+        ILogger<DatabaseInitializer> logger)
     {
         _dbFactory = dbFactory;
         _dbOptions = dbOptions;
         _authOptions = authOptions;
+        _logger = logger;
     }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
@@ -171,6 +177,11 @@ public sealed class DatabaseInitializer
         if (allowLocal && !await db.AppUsers.AnyAsync(ct))
         {
             var bootstrap = _authOptions.Value.BootstrapAdmin;
+            var hasConfiguredPassword = !string.IsNullOrWhiteSpace(bootstrap.Password);
+            var effectivePassword = hasConfiguredPassword
+                ? bootstrap.Password
+                : GenerateRandomBootstrapPassword();
+
             var hasher = new PasswordHasher<AppUser>();
             var admin = new AppUser
             {
@@ -180,13 +191,46 @@ public sealed class DatabaseInitializer
                 Role = UserRole.Admin,
                 TeamId = defaultTeam.Id,
                 IsLocalAccount = true,
+                MustChangePassword = !bootstrap.SkipPasswordChange,
+                SecurityStamp = Guid.NewGuid().ToString("N"),
                 IsActive = true,
                 CreatedAtUtc = DateTime.UtcNow
             };
-            admin.PasswordHash = hasher.HashPassword(admin, bootstrap.Password);
+            admin.PasswordHash = hasher.HashPassword(admin, effectivePassword);
             db.AppUsers.Add(admin);
+
+            if (!hasConfiguredPassword)
+            {
+                _logger.LogWarning(
+                    "Bootstrap local admin '{Username}' created with one-time generated password: {Password} (password change required on first sign-in).",
+                    admin.Username,
+                    effectivePassword);
+            }
         }
 
         await db.SaveChangesAsync(ct);
+    }
+
+    private static string GenerateRandomBootstrapPassword()
+    {
+        const string upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+        const string lower = "abcdefghijkmnopqrstuvwxyz";
+        const string digits = "23456789";
+        const string special = "!@#$%^&*-_";
+        const string all = upper + lower + digits + special;
+
+        var chars = new char[20];
+        chars[0] = upper[RandomNumberGenerator.GetInt32(upper.Length)];
+        chars[1] = lower[RandomNumberGenerator.GetInt32(lower.Length)];
+        chars[2] = digits[RandomNumberGenerator.GetInt32(digits.Length)];
+        chars[3] = special[RandomNumberGenerator.GetInt32(special.Length)];
+
+        for (var i = 4; i < chars.Length; i++)
+        {
+            chars[i] = all[RandomNumberGenerator.GetInt32(all.Length)];
+        }
+
+        RandomNumberGenerator.Shuffle(chars);
+        return new string(chars);
     }
 }

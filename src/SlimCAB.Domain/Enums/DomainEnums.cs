@@ -157,7 +157,18 @@ public enum AuditEventType
     FreezeExceptionApproved = 11,
     FlaggedAsIncidentCause = 12,
     MeetingStarted = 13,
-    MeetingClosed = 14
+    MeetingClosed = 14,
+    LoginSucceeded = 15,
+    LoginFailed = 16,
+    AccountLockedOut = 17,
+    Logout = 18,
+    PasswordChanged = 19,
+    UserCreated = 20,
+    UserUpdated = 21,
+    RoleChanged = 22,
+    ReportExported = 23,
+    CatalogUpdated = 24,
+    FreezeWindowUpdated = 25
 }
 
 /// <summary>

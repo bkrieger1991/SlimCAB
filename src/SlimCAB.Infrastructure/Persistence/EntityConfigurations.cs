@@ -347,6 +347,7 @@ internal sealed class AppUserConfiguration : IEntityTypeConfiguration<AppUser>
         builder.Property(x => x.Email).HasMaxLength(200);
         builder.Property(x => x.Role).HasConversion<string>().HasMaxLength(24);
         builder.Property(x => x.PasswordHash).HasMaxLength(500);
+        builder.Property(x => x.SecurityStamp).HasMaxLength(64).IsRequired();
         builder.HasIndex(x => x.Username).IsUnique();
 
         builder.HasOne(x => x.Team)

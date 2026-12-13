@@ -131,6 +131,10 @@ public class AppUser
     public Team? Team { get; set; }
     public bool IsLocalAccount { get; set; }
     public string PasswordHash { get; set; } = string.Empty;
+    public bool MustChangePassword { get; set; }
+    public int FailedLoginAttempts { get; set; }
+    public DateTime? LockoutEndUtc { get; set; }
+    public string SecurityStamp { get; set; } = Guid.NewGuid().ToString("N");
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 }
