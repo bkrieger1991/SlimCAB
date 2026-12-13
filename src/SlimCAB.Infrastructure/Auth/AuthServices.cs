@@ -2,7 +2,6 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -15,6 +14,7 @@ using SlimCAB.Application.Common;
 using SlimCAB.Application.Features.Admin;
 using SlimCAB.Domain.Entities;
 using SlimCAB.Domain.Enums;
+using SlimCAB.Domain.Services;
 using SlimCAB.Infrastructure.Persistence;
 
 namespace SlimCAB.Infrastructure.Auth;
@@ -27,6 +27,8 @@ public static class SlimCabClaimTypes
     public const string UserId = "slimcab:user_id";
     public const string TeamId = "slimcab:team_id";
     public const string TeamName = "slimcab:team_name";
+    public const string SecurityStamp = "slimcab:security_stamp";
+    public const string MustChangePassword = "slimcab:must_change_password";
 }
 
 /// <summary>
@@ -51,47 +53,169 @@ public sealed class PasswordHasherService : IPasswordHasherService
         => _hasher.HashPassword(user, password);
 }
 
+public sealed record LocalAuthResult(
+    ClaimsPrincipal? Principal,
+    bool IsLockedOut,
+    bool MustChangePassword,
+    string? Error);
+
+public sealed record ChangePasswordResult(
+    bool Success,
+    ClaimsPrincipal? RefreshedPrincipal,
+    IReadOnlyList<string> Errors);
+
 /// <summary>
-/// Validates local user credentials using salted password hashing.
+/// Validates local user credentials with brute-force lockout, password policy, and security audit logging.
 /// </summary>
 public sealed class LocalAuthService
 {
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
+    private readonly IOptions<SecurityOptions> _securityOptions;
+    private readonly IAuditWriter _auditWriter;
+    private readonly IDateTimeProvider _clock;
+    private readonly PasswordPolicyValidator _passwordValidator;
     private readonly PasswordHasher<AppUser> _hasher = new();
 
-    public LocalAuthService(IDbContextFactory<AppDbContext> dbFactory)
+    public LocalAuthService(
+        IDbContextFactory<AppDbContext> dbFactory,
+        IOptions<SecurityOptions> securityOptions,
+        IAuditWriter auditWriter,
+        IDateTimeProvider clock,
+        PasswordPolicyValidator passwordValidator)
     {
         _dbFactory = dbFactory;
+        _securityOptions = securityOptions;
+        _auditWriter = auditWriter;
+        _clock = clock;
+        _passwordValidator = passwordValidator;
     }
 
     public async Task<ClaimsPrincipal?> AuthenticateAsync(
         string username,
         string password,
         CancellationToken cancellationToken = default)
+        => (await AuthenticateWithDetailsAsync(username, password, cancellationToken)).Principal;
+
+    public async Task<LocalAuthResult> AuthenticateWithDetailsAsync(
+        string username,
+        string password,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
         {
-            return null;
+            return new LocalAuthResult(null, false, false, "Username and password are required.");
         }
 
         await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
         var normalized = username.Trim();
+        var now = _clock.UtcNow;
+        var sec = _securityOptions.Value;
+
         var user = await db.AppUsers
             .Include(u => u.Team)
-            .FirstOrDefaultAsync(u => u.Username == normalized && u.IsLocalAccount && u.IsActive, cancellationToken);
+            .FirstOrDefaultAsync(u => u.Username == normalized && u.IsLocalAccount, cancellationToken);
 
-        if (user is null || string.IsNullOrWhiteSpace(user.PasswordHash))
+        if (user is null || !user.IsActive || string.IsNullOrWhiteSpace(user.PasswordHash))
         {
-            return null;
+            var unknownActor = new CurrentUserInfo(Guid.Empty, normalized, normalized, string.Empty, UserRole.Viewer, null, string.Empty);
+            _auditWriter.Record(db, AuditEventType.LoginFailed, nameof(AppUser), Guid.Empty, unknownActor,
+                $"Failed local login attempt for unknown or inactive user '{normalized}'");
+            await db.SaveChangesAsync(cancellationToken);
+            return new LocalAuthResult(null, false, false, "Invalid username or password.");
         }
 
-        var result = _hasher.VerifyHashedPassword(user, user.PasswordHash, password);
-        if (result == PasswordVerificationResult.Failed)
+        var actor = ToCurrentUserInfo(user);
+
+        if (user.LockoutEndUtc.HasValue && user.LockoutEndUtc.Value > now)
         {
-            return null;
+            _auditWriter.Record(db, AuditEventType.LoginFailed, nameof(AppUser), user.Id, actor,
+                $"Login attempt blocked while account is locked until {user.LockoutEndUtc:yyyy-MM-dd HH:mm} UTC");
+            await db.SaveChangesAsync(cancellationToken);
+            return new LocalAuthResult(null, true, false, "Account is temporarily locked due to multiple failed sign-in attempts.");
         }
 
-        return BuildPrincipal(user, CookieAuthenticationDefaults.AuthenticationScheme);
+        var verifyResult = _hasher.VerifyHashedPassword(user, user.PasswordHash, password);
+        if (verifyResult == PasswordVerificationResult.Failed)
+        {
+            user.FailedLoginAttempts++;
+            var maxAttempts = Math.Max(1, sec.MaxFailedLoginAttempts);
+            if (user.FailedLoginAttempts >= maxAttempts)
+            {
+                user.LockoutEndUtc = now.AddMinutes(Math.Max(1, sec.LockoutMinutes));
+                user.FailedLoginAttempts = 0;
+                _auditWriter.Record(db, AuditEventType.AccountLockedOut, nameof(AppUser), user.Id, actor,
+                    $"Account locked for {sec.LockoutMinutes} minutes after {maxAttempts} failed login attempts");
+                await db.SaveChangesAsync(cancellationToken);
+                return new LocalAuthResult(null, true, false, "Account is temporarily locked due to multiple failed sign-in attempts.");
+            }
+
+            _auditWriter.Record(db, AuditEventType.LoginFailed, nameof(AppUser), user.Id, actor,
+                $"Failed local login attempt ({user.FailedLoginAttempts}/{maxAttempts})");
+            await db.SaveChangesAsync(cancellationToken);
+            return new LocalAuthResult(null, false, false, "Invalid username or password.");
+        }
+
+        user.FailedLoginAttempts = 0;
+        user.LockoutEndUtc = null;
+        if (string.IsNullOrWhiteSpace(user.SecurityStamp))
+        {
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
+        }
+
+        _auditWriter.Record(db, AuditEventType.LoginSucceeded, nameof(AppUser), user.Id, actor,
+            "Local login succeeded");
+        await db.SaveChangesAsync(cancellationToken);
+
+        var principal = BuildPrincipal(user, CookieAuthenticationDefaults.AuthenticationScheme);
+        return new LocalAuthResult(principal, false, user.MustChangePassword, null);
+    }
+
+    public async Task<ChangePasswordResult> ChangePasswordAsync(
+        Guid userId,
+        string currentPassword,
+        string newPassword,
+        CancellationToken cancellationToken = default)
+    {
+        var (policyValid, policyErrors) = _passwordValidator.Validate(newPassword);
+        if (!policyValid)
+        {
+            return new ChangePasswordResult(false, null, policyErrors);
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        var user = await db.AppUsers
+            .Include(u => u.Team)
+            .FirstOrDefaultAsync(u => u.Id == userId && u.IsLocalAccount && u.IsActive, cancellationToken);
+
+        if (user is null)
+        {
+            return new ChangePasswordResult(false, null, ["Local account not found."]);
+        }
+
+        var currentCheck = _hasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword);
+        if (currentCheck == PasswordVerificationResult.Failed)
+        {
+            return new ChangePasswordResult(false, null, ["Current password is incorrect."]);
+        }
+
+        user.PasswordHash = _hasher.HashPassword(user, newPassword);
+        user.MustChangePassword = false;
+        user.FailedLoginAttempts = 0;
+        user.LockoutEndUtc = null;
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+
+        _auditWriter.Record(db, AuditEventType.PasswordChanged, nameof(AppUser), user.Id, ToCurrentUserInfo(user),
+            "Password changed and security stamp rotated");
+        await db.SaveChangesAsync(cancellationToken);
+
+        return new ChangePasswordResult(true, BuildPrincipal(user, CookieAuthenticationDefaults.AuthenticationScheme), []);
+    }
+
+    public async Task RecordLogoutAsync(CurrentUserInfo actor, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        _auditWriter.Record(db, AuditEventType.Logout, nameof(AppUser), actor.UserId, actor, "User signed out");
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     public static ClaimsPrincipal BuildPrincipal(AppUser user, string authenticationType)
@@ -104,11 +228,24 @@ public sealed class LocalAuthService
             new(ClaimTypes.Email, user.Email),
             new(ClaimTypes.Role, user.Role.ToString()),
             new(SlimCabClaimTypes.TeamId, user.TeamId?.ToString() ?? string.Empty),
-            new(SlimCabClaimTypes.TeamName, user.Team?.Name ?? string.Empty)
+            new(SlimCabClaimTypes.TeamName, user.Team?.Name ?? string.Empty),
+            new(SlimCabClaimTypes.SecurityStamp, user.SecurityStamp),
+            new(SlimCabClaimTypes.MustChangePassword, user.MustChangePassword ? "true" : "false")
         };
 
         return new ClaimsPrincipal(new ClaimsIdentity(claims, authenticationType));
     }
+
+    private static CurrentUserInfo ToCurrentUserInfo(AppUser user)
+        => new(
+            user.Id,
+            user.Username,
+            user.DisplayName,
+            user.Email,
+            user.Role,
+            user.TeamId,
+            user.Team?.Name ?? string.Empty,
+            user.IsLocalAccount);
 }
 
 /// <summary>
@@ -176,7 +313,8 @@ public sealed class CurrentUserAccessor : ICurrentUserAccessor
             user.Email,
             user.Role,
             user.TeamId,
-            user.Team?.Name ?? string.Empty);
+            user.Team?.Name ?? string.Empty,
+            user.IsLocalAccount);
     }
 }
 
@@ -188,6 +326,7 @@ public static class AuthRegistrationExtensions
     public static IServiceCollection AddSlimCabAuth(this IServiceCollection services, IConfiguration configuration)
     {
         var authOptions = configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
+        var securityOptions = configuration.GetSection(SecurityOptions.SectionName).Get<SecurityOptions>() ?? new SecurityOptions();
         var useOidc = (string.Equals(authOptions.Mode, "Oidc", StringComparison.OrdinalIgnoreCase)
             || string.Equals(authOptions.Mode, "Hybrid", StringComparison.OrdinalIgnoreCase))
             && !string.IsNullOrWhiteSpace(authOptions.Oidc.Authority)
@@ -205,10 +344,40 @@ public static class AuthRegistrationExtensions
         {
             options.LoginPath = "/auth/login";
             options.AccessDeniedPath = "/auth/access-denied";
-            options.ExpireTimeSpan = TimeSpan.FromHours(12);
+            options.ExpireTimeSpan = TimeSpan.FromMinutes(Math.Max(5, securityOptions.SessionTimeoutMinutes));
             options.SlidingExpiration = true;
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Lax;
+            options.Cookie.SecurePolicy = securityOptions.RequireSecureCookies
+                ? CookieSecurePolicy.Always
+                : CookieSecurePolicy.SameAsRequest;
+            options.Events = new CookieAuthenticationEvents
+            {
+                OnValidatePrincipal = async context =>
+                {
+                    var userIdRaw = context.Principal?.FindFirstValue(SlimCabClaimTypes.UserId);
+                    var claimStamp = context.Principal?.FindFirstValue(SlimCabClaimTypes.SecurityStamp);
+                    if (!Guid.TryParse(userIdRaw, out var userId) || string.IsNullOrWhiteSpace(claimStamp))
+                    {
+                        context.RejectPrincipal();
+                        await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                        return;
+                    }
+
+                    var dbFactory = context.HttpContext.RequestServices.GetRequiredService<IDbContextFactory<AppDbContext>>();
+                    await using var db = await dbFactory.CreateDbContextAsync(context.HttpContext.RequestAborted);
+                    var userState = await db.AppUsers.AsNoTracking()
+                        .Where(u => u.Id == userId)
+                        .Select(u => new { u.IsActive, u.SecurityStamp })
+                        .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+
+                    if (userState is null || !userState.IsActive || !string.Equals(userState.SecurityStamp, claimStamp, StringComparison.Ordinal))
+                    {
+                        context.RejectPrincipal();
+                        await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                    }
+                }
+            };
         });
 
         if (useOidc)
@@ -243,6 +412,8 @@ public static class AuthRegistrationExtensions
                             .GetRequiredService<IOptions<AuthOptions>>().Value.Oidc;
                         var dbFactory = context.HttpContext.RequestServices
                             .GetRequiredService<IDbContextFactory<AppDbContext>>();
+                        var auditWriter = context.HttpContext.RequestServices
+                            .GetRequiredService<IAuditWriter>();
 
                         var subject = context.Principal.FindFirstValue("sub")
                             ?? context.Principal.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -289,6 +460,7 @@ public static class AuthRegistrationExtensions
                                 Role = role,
                                 TeamId = resolvedTeamId,
                                 IsLocalAccount = false,
+                                SecurityStamp = Guid.NewGuid().ToString("N"),
                                 IsActive = true,
                                 CreatedAtUtc = DateTime.UtcNow
                             };
@@ -306,11 +478,22 @@ public static class AuthRegistrationExtensions
                             {
                                 user.TeamId = resolvedTeamId;
                             }
+                            if (string.IsNullOrWhiteSpace(user.SecurityStamp))
+                            {
+                                user.SecurityStamp = Guid.NewGuid().ToString("N");
+                            }
                         }
 
                         await db.SaveChangesAsync(context.HttpContext.RequestAborted);
-
                         user = await db.AppUsers.Include(u => u.Team).FirstAsync(u => u.Id == user.Id);
+
+                        var actor = new CurrentUserInfo(
+                            user.Id, user.Username, user.DisplayName, user.Email,
+                            user.Role, user.TeamId, user.Team?.Name ?? string.Empty, false);
+                        auditWriter.Record(db, AuditEventType.LoginSucceeded, nameof(AppUser), user.Id, actor,
+                            "OIDC login succeeded");
+                        await db.SaveChangesAsync(context.HttpContext.RequestAborted);
+
                         context.Principal = LocalAuthService.BuildPrincipal(user, OpenIdConnectDefaults.AuthenticationScheme);
                     }
                 };

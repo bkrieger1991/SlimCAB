@@ -212,11 +212,14 @@ else
                                 </MudButton>
                             </div>
                             <div class="d-flex flex-wrap gap-2">
-                                <MudButton Variant="Variant.Filled" Color="Color.Success"
-                                           StartIcon="@Icons.Material.Outlined.ThumbUpOffAlt"
-                                           OnClick="@(() => RecordDecisionAsync(CabItemDecision.Approved))">
-                                    Approve (A)
-                                </MudButton>
+                                <MudTooltip Text="@(_isSelfApprovalBlocked ? "Four-eyes policy: another moderator must approve changes you created." : "Approve change")">
+                                    <MudButton Variant="Variant.Filled" Color="Color.Success"
+                                               Disabled="_isSelfApprovalBlocked"
+                                               StartIcon="@Icons.Material.Outlined.ThumbUpOffAlt"
+                                               OnClick="@(() => RecordDecisionAsync(CabItemDecision.Approved))">
+                                        Approve (A)
+                                    </MudButton>
+                                </MudTooltip>
                                 <MudButton Variant="Variant.Outlined" Color="Color.Warning"
                                            StartIcon="@Icons.Material.Outlined.QuestionAnswer"
                                            OnClick="@(() => _showParkingLot = true)">

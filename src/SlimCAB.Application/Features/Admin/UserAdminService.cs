@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SlimCAB.Application.Common;
 using SlimCAB.Domain.Entities;
 using SlimCAB.Domain.Enums;
+using SlimCAB.Domain.Services;
 
 namespace SlimCAB.Application.Features.Admin;
 
@@ -37,18 +38,34 @@ public sealed record UpdateUserRequest(
     Guid? TeamId,
     bool IsActive);
 
+public sealed record SecurityAuditEntryDto(
+    Guid Id,
+    DateTime OccurredAtUtc,
+    string ActorDisplayName,
+    AuditEventType EventType,
+    string EntityType,
+    string Summary);
+
 /// <summary>
-/// Provides administrative management of users, roles, and team assignments.
+/// Provides administrative management of users, roles, and team assignments with security audit logging.
 /// </summary>
 public sealed class UserAdminService
 {
     private readonly IAppDbContextFactory _dbFactory;
     private readonly IPasswordHasherService _passwordHasher;
+    private readonly PasswordPolicyValidator _passwordValidator;
+    private readonly IAuditWriter _auditWriter;
 
-    public UserAdminService(IAppDbContextFactory dbFactory, IPasswordHasherService passwordHasher)
+    public UserAdminService(
+        IAppDbContextFactory dbFactory,
+        IPasswordHasherService passwordHasher,
+        PasswordPolicyValidator passwordValidator,
+        IAuditWriter auditWriter)
     {
         _dbFactory = dbFactory;
         _passwordHasher = passwordHasher;
+        _passwordValidator = passwordValidator;
+        _auditWriter = auditWriter;
     }
 
     public async Task<IReadOnlyList<AppUserDto>> GetUsersAsync(CancellationToken ct = default)
@@ -70,8 +87,17 @@ public sealed class UserAdminService
             .ToListAsync(ct);
     }
 
-    public async Task<(bool Success, string? Error)> CreateLocalUserAsync(CreateLocalUserRequest request, CancellationToken ct = default)
+    public async Task<(bool Success, string? Error)> CreateLocalUserAsync(
+        CreateLocalUserRequest request,
+        CurrentUserInfo? actor = null,
+        CancellationToken ct = default)
     {
+        var (validPassword, errors) = _passwordValidator.Validate(request.Password);
+        if (!validPassword)
+        {
+            return (false, string.Join(" ", errors));
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var normalized = request.Username.Trim();
         if (await db.AppUsers.AnyAsync(u => u.Username == normalized, ct))
@@ -87,26 +113,99 @@ public sealed class UserAdminService
             Role = request.Role,
             TeamId = request.TeamId,
             IsLocalAccount = true,
+            MustChangePassword = true,
+            SecurityStamp = Guid.NewGuid().ToString("N"),
             IsActive = true,
             CreatedAtUtc = DateTime.UtcNow
         };
         user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
         db.AppUsers.Add(user);
+
+        if (actor is not null)
+        {
+            _auditWriter.Record(db, AuditEventType.UserCreated, nameof(AppUser), user.Id, actor,
+                $"Created local user '{user.Username}' with role {user.Role}");
+        }
+
         await db.SaveChangesAsync(ct);
         return (true, null);
     }
 
-    public async Task UpdateUserAsync(UpdateUserRequest request, CancellationToken ct = default)
+    public async Task UpdateUserAsync(
+        UpdateUserRequest request,
+        CurrentUserInfo? actor = null,
+        CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var user = await db.AppUsers.FirstOrDefaultAsync(u => u.Id == request.UserId, ct);
         if (user is null) return;
+
+        var previousRole = user.Role;
+        var previousActive = user.IsActive;
 
         user.DisplayName = request.DisplayName.Trim();
         user.Email = request.Email.Trim();
         user.Role = request.Role;
         user.TeamId = request.TeamId;
         user.IsActive = request.IsActive;
+
+        if (previousRole != request.Role || previousActive != request.IsActive)
+        {
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
+        }
+
+        if (actor is not null)
+        {
+            var eventType = previousRole != request.Role ? AuditEventType.RoleChanged : AuditEventType.UserUpdated;
+            _auditWriter.Record(db, eventType, nameof(AppUser), user.Id, actor,
+                $"Updated user '{user.Username}' (Role: {user.Role}, Active: {user.IsActive})");
+        }
+
         await db.SaveChangesAsync(ct);
+    }
+}
+
+/// <summary>
+/// Queries recent security, authentication, admin, and export audit events.
+/// </summary>
+public sealed class SecurityAuditQueryService
+{
+    private static readonly AuditEventType[] SecurityEventTypes =
+    [
+        AuditEventType.LoginSucceeded,
+        AuditEventType.LoginFailed,
+        AuditEventType.AccountLockedOut,
+        AuditEventType.Logout,
+        AuditEventType.PasswordChanged,
+        AuditEventType.UserCreated,
+        AuditEventType.UserUpdated,
+        AuditEventType.RoleChanged,
+        AuditEventType.ReportExported,
+        AuditEventType.CatalogUpdated,
+        AuditEventType.FreezeWindowUpdated
+    ];
+
+    private readonly IAppDbContextFactory _dbFactory;
+
+    public SecurityAuditQueryService(IAppDbContextFactory dbFactory)
+    {
+        _dbFactory = dbFactory;
+    }
+
+    public async Task<IReadOnlyList<SecurityAuditEntryDto>> GetRecentAsync(int limit = 50, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        return await db.AuditEvents.AsNoTracking()
+            .Where(a => SecurityEventTypes.Contains(a.EventType))
+            .OrderByDescending(a => a.OccurredAtUtc)
+            .Take(limit)
+            .Select(a => new SecurityAuditEntryDto(
+                a.Id,
+                a.OccurredAtUtc,
+                a.ActorDisplayName,
+                a.EventType,
+                a.EntityType,
+                a.Summary))
+            .ToListAsync(ct);
     }
 }

@@ -53,6 +53,11 @@ public sealed record RecordCabDecisionRequest(
     string ModeratorNotes,
     IReadOnlyList<string> ClarificationTeams);
 
+public sealed record RecordCabDecisionResult(
+    bool Success,
+    Guid? NextItemId,
+    string? Error = null);
+
 public sealed record MeetingSyncEvent(
     Guid MeetingId,
     string EventKind,

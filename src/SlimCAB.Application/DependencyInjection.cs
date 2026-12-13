@@ -26,6 +26,7 @@ public static class DependencyInjection
         services.AddScoped<CatalogService>();
         services.AddScoped<FreezeWindowService>();
         services.AddScoped<UserAdminService>();
+        services.AddScoped<SecurityAuditQueryService>();
         services.AddScoped<ChangeQueryService>();
         services.AddScoped<ChangeCommandService>();
         services.AddScoped<ChangeTemplateService>();

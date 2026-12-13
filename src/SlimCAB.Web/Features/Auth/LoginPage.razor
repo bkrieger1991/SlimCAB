@@ -14,7 +14,9 @@
         @if (Error is not null)
         {
             <div style="margin-bottom: 16px; padding: 10px 12px; border: 1px solid #EF4444; background-color: rgba(239,68,68,0.12); border-radius: 6px; color: #FCA5A5; font-size: 0.85rem;">
-                Invalid username or password. Please check your credentials and try again.
+                @(string.Equals(Error, "locked", StringComparison.OrdinalIgnoreCase)
+                    ? "Account is temporarily locked due to repeated failed sign-in attempts. Please wait and try again."
+                    : "Invalid username or password. Please check your credentials and try again.")
             </div>
         }
 

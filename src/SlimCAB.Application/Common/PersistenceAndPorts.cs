@@ -59,7 +59,8 @@ public sealed record CurrentUserInfo(
     string Email,
     UserRole Role,
     Guid? TeamId,
-    string TeamName);
+    string TeamName,
+    bool IsLocalAccount = false);
 
 /// <summary>
 /// Resolves the current user for the active HTTP request or Blazor circuit.

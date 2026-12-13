@@ -20,15 +20,17 @@ public sealed class SystemDateTimeProvider : IDateTimeProvider
 }
 
 /// <summary>
-/// Append-only audit event writer that snapshots actor identity and details.
+/// Append-only audit event writer that snapshots actor identity and emits structured SIEM logs.
 /// </summary>
 public sealed class AuditWriter : IAuditWriter
 {
     private readonly IDateTimeProvider _clock;
+    private readonly ILogger<AuditWriter>? _logger;
 
-    public AuditWriter(IDateTimeProvider clock)
+    public AuditWriter(IDateTimeProvider clock, ILogger<AuditWriter>? logger = null)
     {
         _clock = clock;
+        _logger = logger;
     }
 
     public void Record(
@@ -42,6 +44,7 @@ public sealed class AuditWriter : IAuditWriter
         object? details = null,
         Guid? cabMeetingId = null)
     {
+        var occurredAt = _clock.UtcNow;
         var detailsJson = details is null ? string.Empty : JsonSerializer.Serialize(details);
         db.AuditEvents.Add(new AuditEvent
         {
@@ -49,7 +52,7 @@ public sealed class AuditWriter : IAuditWriter
             ChangeRequestId = changeRequestId,
             EntityType = entityType,
             EntityId = entityId,
-            OccurredAtUtc = _clock.UtcNow,
+            OccurredAtUtc = occurredAt,
             ActorUserId = actor.UserId,
             ActorDisplayName = actor.DisplayName,
             ActorTeamName = actor.TeamName,
@@ -58,6 +61,15 @@ public sealed class AuditWriter : IAuditWriter
             DetailsJson = detailsJson,
             CabMeetingId = cabMeetingId
         });
+
+        _logger?.LogInformation(
+            "AUDIT {EventType} Entity={EntityType}:{EntityId} Actor={Actor} Team={Team} Summary={Summary}",
+            eventType,
+            entityType,
+            entityId,
+            actor.Username,
+            actor.TeamName,
+            summary);
     }
 }
 

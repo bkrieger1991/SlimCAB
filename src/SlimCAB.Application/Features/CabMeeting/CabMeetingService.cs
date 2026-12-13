@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using SlimCAB.Application.Common;
 using SlimCAB.Application.Features.Changes;
 using SlimCAB.Domain.Entities;
@@ -20,6 +21,7 @@ public sealed class CabMeetingService
     private readonly IAuditWriter _auditWriter;
     private readonly IMeetingSyncService _syncService;
     private readonly IDateTimeProvider _clock;
+    private readonly SecurityOptions _securityOptions;
 
     public CabMeetingService(
         IAppDbContextFactory dbFactory,
@@ -27,7 +29,8 @@ public sealed class CabMeetingService
         ChangeQueryService changeQueryService,
         IAuditWriter auditWriter,
         IMeetingSyncService syncService,
-        IDateTimeProvider clock)
+        IDateTimeProvider clock,
+        IOptions<SecurityOptions>? securityOptions = null)
     {
         _dbFactory = dbFactory;
         _agendaBuilder = agendaBuilder;
@@ -35,6 +38,7 @@ public sealed class CabMeetingService
         _auditWriter = auditWriter;
         _syncService = syncService;
         _clock = clock;
+        _securityOptions = securityOptions?.Value ?? new SecurityOptions();
     }
 
     public async Task<CabMeetingDetailDto?> GetActiveMeetingAsync(CancellationToken ct = default)
@@ -252,7 +256,7 @@ public sealed class CabMeetingService
         _syncService.Publish(new MeetingSyncEvent(meetingId, "FocusChanged", itemId));
     }
 
-    public async Task<Guid?> RecordDecisionAsync(
+    public async Task<RecordCabDecisionResult> RecordDecisionAsync(
         RecordCabDecisionRequest request,
         CurrentUserInfo actor,
         CancellationToken ct = default)
@@ -263,10 +267,22 @@ public sealed class CabMeetingService
             .FirstOrDefaultAsync(m => m.Id == request.MeetingId && m.Status == CabMeetingStatus.InProgress, ct);
 
         var item = meeting?.Items.FirstOrDefault(i => i.Id == request.ItemId);
-        if (meeting is null || item is null) return null;
+        if (meeting is null || item is null) return new RecordCabDecisionResult(false, null, "Meeting item not found.");
 
         var change = await db.ChangeRequests.FirstOrDefaultAsync(c => c.Id == item.ChangeRequestId, ct);
-        if (change is null) return null;
+        if (change is null) return new RecordCabDecisionResult(false, null, "Change request not found.");
+
+        if (_securityOptions.EnforceFourEyesPrinciple
+            && request.Decision == CabItemDecision.Approved
+            && change.Category != ChangeCategory.Standard
+            && item.Section != CabAgendaSections.PendingOutcomes
+            && change.CreatedByUserId == actor.UserId)
+        {
+            return new RecordCabDecisionResult(
+                false,
+                null,
+                "Four-eyes policy is active: another moderator must approve changes you created.");
+        }
 
         var now = _clock.UtcNow;
         item.Decision = request.Decision;
@@ -324,7 +340,7 @@ public sealed class CabMeetingService
 
         await db.SaveChangesAsync(ct);
         _syncService.Publish(new MeetingSyncEvent(meeting.Id, "ItemDecided", meeting.CurrentItemId));
-        return meeting.CurrentItemId;
+        return new RecordCabDecisionResult(true, meeting.CurrentItemId);
     }
 
     public async Task<int> ApproveRemainingStandardAsync(

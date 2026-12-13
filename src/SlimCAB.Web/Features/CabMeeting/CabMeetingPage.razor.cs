@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Options;
 using Microsoft.JSInterop;
 using MudBlazor;
 using SlimCAB.Application.Common;
@@ -25,6 +26,7 @@ public partial class CabMeetingPage
     [Inject] private CatalogService CatalogService { get; set; } = default!;
     [Inject] private IMeetingSyncService SyncService { get; set; } = default!;
     [Inject] private ICurrentUserAccessor CurrentUserAccessor { get; set; } = default!;
+    [Inject] private IOptions<SecurityOptions> SecurityOptionsAccessor { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
@@ -74,6 +76,14 @@ public partial class CabMeetingPage
             i.Section == CabAgendaSections.ForInformationOnly
             && i.Decision == CabItemDecision.Pending
             && !i.Change.DiscussionRequested) ?? 0;
+
+    private bool _isSelfApprovalBlocked =>
+        SecurityOptionsAccessor.Value.EnforceFourEyesPrinciple
+        && _focusedItem is not null
+        && _currentUser is not null
+        && _focusedItem.Change.Category != ChangeCategory.Standard
+        && _focusedItem.Section != CabAgendaSections.PendingOutcomes
+        && _focusedItem.Change.CreatedByUserId == _currentUser.UserId;
 
     private double TimeboxPercent =>
         _activeMeeting is null || _activeMeeting.TimeboxSecondsPerItem <= 0
@@ -208,7 +218,7 @@ public partial class CabMeetingPage
     {
         if (_activeMeeting is null || _focusedItem is null || _currentUser is null) return;
 
-        await CabMeetingService.RecordDecisionAsync(
+        var result = await CabMeetingService.RecordDecisionAsync(
             new RecordCabDecisionRequest(
                 _activeMeeting.Id,
                 _focusedItem.Id,
@@ -217,6 +227,12 @@ public partial class CabMeetingPage
                 _moderatorNotes,
                 []),
             _currentUser);
+
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Error ?? "Could not record decision.", Severity.Warning);
+            return;
+        }
 
         _elapsedSeconds = 0;
         _selectedConditions.Clear();

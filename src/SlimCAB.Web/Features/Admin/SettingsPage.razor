@@ -1,9 +1,17 @@
 @page "/settings"
 @attribute [Authorize(Policy = AuthPolicies.Admin)]
+@using Microsoft.Extensions.Options
 @using SlimCAB.Application.Features.Admin
 @using SlimCAB.Application.Features.Catalog
+@using SlimCAB.Infrastructure.Persistence
+@using SlimCAB.Web.Endpoints
 @inject CatalogService CatalogService
 @inject UserAdminService UserAdminService
+@inject SecurityAuditQueryService SecurityAuditQueryService
+@inject ICurrentUserAccessor CurrentUserAccessor
+@inject IOptions<AuthOptions> AuthOptionsAccessor
+@inject IOptions<SecurityOptions> SecurityOptionsAccessor
+@inject IOptions<FeedOptions> FeedOptionsAccessor
 @inject ISampleDataSeeder SampleDataSeeder
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -178,11 +186,60 @@
             }
         </MudPaper>
     </MudTabPanel>
+
+    <MudTabPanel Text="Security" Icon="@Icons.Material.Outlined.Security">
+        <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+            <MudText Typo="Typo.subtitle1" Class="mb-3">Security Posture</MudText>
+            <MudGrid Spacing="2">
+                <MudItem xs="6" md="3">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Auth Mode</MudText>
+                    <MudText Typo="Typo.body2">@AuthOptionsAccessor.Value.Mode</MudText>
+                </MudItem>
+                <MudItem xs="6" md="3">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Session Timeout</MudText>
+                    <MudText Typo="Typo.body2">@SecurityOptionsAccessor.Value.SessionTimeoutMinutes min</MudText>
+                </MudItem>
+                <MudItem xs="6" md="3">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Four-Eyes Principle</MudText>
+                    <MudText Typo="Typo.body2">@(SecurityOptionsAccessor.Value.EnforceFourEyesPrinciple ? "Enforced" : "Off")</MudText>
+                </MudItem>
+                <MudItem xs="6" md="3">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Anonymous Feeds</MudText>
+                    <MudText Typo="Typo.body2" Color="@(FeedOptionsAccessor.Value.AllowAnonymous ? Color.Warning : Color.Success)">
+                        @(FeedOptionsAccessor.Value.AllowAnonymous ? "Enabled" : "Disabled (Protected)")
+                    </MudText>
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+
+        <MudPaper Class="pa-4 slimcab-card" Elevation="0">
+            <MudText Typo="Typo.subtitle1" Class="mb-3">Recent Security &amp; Admin Events</MudText>
+            <MudTable Items="_securityEvents" Dense="true" Hover="true" Elevation="0">
+                <HeaderContent>
+                    <MudTh>Timestamp (UTC)</MudTh>
+                    <MudTh>Event</MudTh>
+                    <MudTh>Actor</MudTh>
+                    <MudTh>Summary</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd><span class="mono-text">@context.OccurredAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</span></MudTd>
+                    <MudTd><span class="mono-text">@context.EventType</span></MudTd>
+                    <MudTd>@context.ActorDisplayName</MudTd>
+                    <MudTd>@context.Summary</MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">No security events logged yet.</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        </MudPaper>
+    </MudTabPanel>
 </MudTabs>
 
 @code {
+    private CurrentUserInfo? _currentUser;
     private IReadOnlyList<TeamDto> _teams = [];
     private IReadOnlyList<AppUserDto> _users = [];
+    private IReadOnlyList<SecurityAuditEntryDto> _securityEvents = [];
 
     private string _teamCode = string.Empty;
     private string _teamName = string.Empty;
@@ -217,6 +274,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _currentUser = await CurrentUserAccessor.GetCurrentUserAsync();
         await LoadAllAsync();
     }
 
@@ -224,6 +282,7 @@
     {
         _teams = await CatalogService.GetTeamsAsync();
         _users = await UserAdminService.GetUsersAsync();
+        _securityEvents = await SecurityAuditQueryService.GetRecentAsync(50);
         if (_newTeamId is null && _teams.Count > 0)
         {
             _newTeamId = _teams[0].Id;
@@ -259,8 +318,9 @@
             return;
         }
 
-        var (ok, error) = await UserAdminService.CreateLocalUserAsync(new CreateLocalUserRequest(
-            _newUsername, _newDisplayName, _newEmail, _newRole, _newTeamId, _newPassword));
+        var (ok, error) = await UserAdminService.CreateLocalUserAsync(
+            new CreateLocalUserRequest(_newUsername, _newDisplayName, _newEmail, _newRole, _newTeamId, _newPassword),
+            _currentUser);
 
         if (!ok)
         {
@@ -278,14 +338,14 @@
 
     private async Task UpdateUserRoleAsync(AppUserDto user, UserRole role)
     {
-        await UserAdminService.UpdateUserAsync(new UpdateUserRequest(user.Id, user.DisplayName, user.Email, role, user.TeamId, user.IsActive));
+        await UserAdminService.UpdateUserAsync(new UpdateUserRequest(user.Id, user.DisplayName, user.Email, role, user.TeamId, user.IsActive), _currentUser);
         await LoadAllAsync();
         Snackbar.Add("Role updated.", Severity.Success);
     }
 
     private async Task ToggleUserActiveAsync(AppUserDto user, bool isActive)
     {
-        await UserAdminService.UpdateUserAsync(new UpdateUserRequest(user.Id, user.DisplayName, user.Email, user.Role, user.TeamId, isActive));
+        await UserAdminService.UpdateUserAsync(new UpdateUserRequest(user.Id, user.DisplayName, user.Email, user.Role, user.TeamId, isActive), _currentUser);
         await LoadAllAsync();
     }
 

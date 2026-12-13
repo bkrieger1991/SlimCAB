@@ -1,12 +1,48 @@
+using System.Security.Claims;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 using MudBlazor.Services;
 using SlimCAB.Application;
 using SlimCAB.Application.Common;
 using SlimCAB.Infrastructure;
+using SlimCAB.Infrastructure.Auth;
+using SlimCAB.Infrastructure.Configuration;
 using SlimCAB.Infrastructure.Persistence;
 using SlimCAB.Web.Components;
 using SlimCAB.Web.Endpoints;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Configuration.AddDockerSecrets();
+
+var securityOptions = builder.Configuration.GetSection(SecurityOptions.SectionName).Get<SecurityOptions>()
+    ?? new SecurityOptions();
+var keysPath = Path.GetFullPath(securityOptions.DataProtectionKeysPath);
+Directory.CreateDirectory(keysPath);
+
+builder.Services.AddDataProtection()
+    .PersistKeysToFileSystem(new DirectoryInfo(keysPath))
+    .SetApplicationName("SlimCAB");
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+});
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("login", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+});
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -32,14 +68,51 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
+app.UseForwardedHeaders();
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
+    app.UseHsts();
 }
 
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    await next();
+});
+
 app.UseStaticFiles();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true
+        && string.Equals(context.User.FindFirstValue(SlimCabClaimTypes.MustChangePassword), "true", StringComparison.OrdinalIgnoreCase))
+    {
+        var path = context.Request.Path;
+        var allowed = path.StartsWithSegments("/auth/change-password")
+            || path.StartsWithSegments("/auth/logout")
+            || path.StartsWithSegments("/health")
+            || path.StartsWithSegments("/css")
+            || path.StartsWithSegments("/_content")
+            || path.StartsWithSegments("/_framework");
+
+        if (!allowed)
+        {
+            context.Response.Redirect("/auth/change-password");
+            return;
+        }
+    }
+
+    await next();
+});
+
 app.UseAntiforgery();
 
 app.MapAuthAndHealthEndpoints();

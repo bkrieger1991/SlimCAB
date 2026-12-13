@@ -295,7 +295,8 @@ public sealed class ChangeQueryService
             c.ReferenceLinks.Select(l => new ReferenceLinkDto(
                 l.Url,
                 string.IsNullOrWhiteSpace(l.Label) ? UrlPatternMatcher.BuildFallbackLabel(l.Url) : l.Label)).ToList(),
-            c.AffectedSites.Select(s => s.Site?.Name ?? string.Empty).Where(n => n.Length > 0).ToList());
+            c.AffectedSites.Select(s => s.Site?.Name ?? string.Empty).Where(n => n.Length > 0).ToList(),
+            c.CreatedByUserId);
     }
 }
 

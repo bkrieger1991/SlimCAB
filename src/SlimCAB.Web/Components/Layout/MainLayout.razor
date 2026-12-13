@@ -51,6 +51,10 @@
                             <MudText Typo="Typo.caption">@(_currentUser?.Role.ToString() ?? "Member") - @(_currentUser?.TeamName ?? "No Team")</MudText>
                         </MudMenuItem>
                         <MudDivider />
+                        @if (_currentUser?.IsLocalAccount == true)
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Outlined.LockReset" Href="/auth/change-password">Change Password</MudMenuItem>
+                        }
                         <MudMenuItem Icon="@Icons.Material.Outlined.Logout" Href="/auth/logout">Sign out</MudMenuItem>
                     </ChildContent>
                 </MudMenu>

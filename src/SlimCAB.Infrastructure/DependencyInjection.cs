@@ -24,6 +24,7 @@ public static class DependencyInjection
     {
         services.Configure<DatabaseOptions>(configuration.GetSection(DatabaseOptions.SectionName));
         services.Configure<AuthOptions>(configuration.GetSection(AuthOptions.SectionName));
+        services.Configure<SecurityOptions>(configuration.GetSection(SecurityOptions.SectionName));
 
         services.AddSingleton<ProviderDbContextFactory>();
         services.AddSingleton<IDbContextFactory<AppDbContext>>(sp => sp.GetRequiredService<ProviderDbContextFactory>());

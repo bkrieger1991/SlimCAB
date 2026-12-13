@@ -37,7 +37,8 @@ public sealed record ChangeListItemDto(
     string CreatedByDisplayName,
     DateTime CreatedAtUtc,
     IReadOnlyList<ReferenceLinkDto> ReferenceLinks,
-    IReadOnlyList<string> AffectedSiteNames)
+    IReadOnlyList<string> AffectedSiteNames,
+    Guid CreatedByUserId = default)
 {
     public string SystemCodesDisplay => AffectedSystems.Count == 0
         ? "-"
