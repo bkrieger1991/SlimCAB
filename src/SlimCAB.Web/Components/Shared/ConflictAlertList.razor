@@ -1,0 +1,33 @@
+@using SlimCAB.Domain.Services
+
+@if (Conflicts.Count > 0)
+{
+    <div class="d-flex flex-column gap-2 my-2">
+        @foreach (var conflict in Conflicts)
+        {
+            <MudAlert Severity="@GetSeverity(conflict)" Variant="Variant.Outlined" Dense="true"
+                      Icon="@GetIcon(conflict)">
+                <MudText Typo="Typo.body2"><strong>@conflict.Title:</strong> @conflict.Description</MudText>
+            </MudAlert>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<DetectedConflict> Conflicts { get; set; } = [];
+
+    private static Severity GetSeverity(DetectedConflict c) => c.Kind switch
+    {
+        ConflictKind.FreezeWindow when c.IsHardFreeze => Severity.Error,
+        ConflictKind.FreezeWindow => Severity.Warning,
+        ConflictKind.SameSystemOverlap => Severity.Warning,
+        _ => Severity.Info
+    };
+
+    private static string GetIcon(DetectedConflict c) => c.Kind switch
+    {
+        ConflictKind.FreezeWindow => Icons.Material.Outlined.AcUnit,
+        ConflictKind.RelatedSystemOverlap => Icons.Material.Outlined.AccountTree,
+        _ => Icons.Material.Outlined.Schedule
+    };
+}

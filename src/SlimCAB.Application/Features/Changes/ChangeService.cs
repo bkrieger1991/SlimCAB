@@ -1,0 +1,686 @@
+using Microsoft.EntityFrameworkCore;
+using SlimCAB.Application.Common;
+using SlimCAB.Domain.Entities;
+using SlimCAB.Domain.Enums;
+using SlimCAB.Domain.Services;
+
+namespace SlimCAB.Application.Features.Changes;
+
+/// <summary>
+/// Queries change requests, pending team feedback, conflicts, and URL rule matches.
+/// </summary>
+public sealed class ChangeQueryService
+{
+    private readonly IAppDbContextFactory _dbFactory;
+    private readonly ConflictDetector _conflictDetector;
+    private readonly UrlPatternMatcher _urlMatcher;
+    private readonly IDateTimeProvider _clock;
+
+    public ChangeQueryService(
+        IAppDbContextFactory dbFactory,
+        ConflictDetector conflictDetector,
+        UrlPatternMatcher urlMatcher,
+        IDateTimeProvider clock)
+    {
+        _dbFactory = dbFactory;
+        _conflictDetector = conflictDetector;
+        _urlMatcher = urlMatcher;
+        _clock = clock;
+    }
+
+    public async Task<IReadOnlyList<ChangeListItemDto>> GetChangesAsync(
+        ChangeFilterQuery filter,
+        CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var query = db.ChangeRequests.AsNoTracking()
+            .Include(c => c.SubmittingTeam)
+            .Include(c => c.PrimarySystem)
+            .Include(c => c.CreatedByUser)
+            .Include(c => c.ReferenceLinks)
+            .Include(c => c.AffectedSites).ThenInclude(s => s.Site)
+            .AsQueryable();
+
+        if (filter.TeamId.HasValue)
+        {
+            query = query.Where(c => c.SubmittingTeamId == filter.TeamId.Value);
+        }
+
+        if (filter.SystemId.HasValue)
+        {
+            var sysId = filter.SystemId.Value;
+            query = query.Where(c => c.PrimarySystemId == sysId
+                || c.SecondarySystems.Any(s => s.ManagedSystemId == sysId));
+        }
+
+        if (filter.SiteId.HasValue)
+        {
+            var siteId = filter.SiteId.Value;
+            query = query.Where(c => c.AffectedSites.Any(s => s.SiteId == siteId));
+        }
+
+        if (filter.Category.HasValue)
+        {
+            query = query.Where(c => c.Category == filter.Category.Value);
+        }
+
+        if (filter.Status.HasValue)
+        {
+            query = query.Where(c => c.Status == filter.Status.Value);
+        }
+        else if (!filter.IncludeCompleted)
+        {
+            query = query.Where(c => c.Status != ChangeStatus.Completed
+                && c.Status != ChangeStatus.RolledBack
+                && c.Status != ChangeStatus.Canceled);
+        }
+
+        var items = await query
+            .OrderBy(c => c.PlannedStartUtc ?? DateTime.MaxValue)
+            .ThenByDescending(c => c.CreatedAtUtc)
+            .Take(250)
+            .ToListAsync(ct);
+
+        if (!string.IsNullOrWhiteSpace(filter.SearchText))
+        {
+            var term = filter.SearchText.Trim();
+            items = items.Where(c =>
+                c.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || c.Summary.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (c.PrimarySystem?.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (c.PrimarySystem?.Code.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                || c.ReferenceLinks.Any(l => l.Url.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+        }
+
+        return items.Select(MapListItem).ToList();
+    }
+
+    public async Task<IReadOnlyList<ChangeListItemDto>> GetPendingFeedbackForTeamAsync(
+        Guid teamId,
+        CancellationToken ct = default)
+    {
+        var now = _clock.UtcNow;
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var items = await db.ChangeRequests.AsNoTracking()
+            .Include(c => c.SubmittingTeam)
+            .Include(c => c.PrimarySystem)
+            .Include(c => c.CreatedByUser)
+            .Include(c => c.ReferenceLinks)
+            .Include(c => c.AffectedSites).ThenInclude(s => s.Site)
+            .Where(c => c.SubmittingTeamId == teamId
+                && (c.Status == ChangeStatus.Approved || c.Status == ChangeStatus.Scheduled || c.Status == ChangeStatus.InReview)
+                && c.PlannedEndUtc.HasValue
+                && c.PlannedEndUtc.Value < now)
+            .OrderBy(c => c.PlannedEndUtc)
+            .ToListAsync(ct);
+
+        return items.Select(MapListItem).ToList();
+    }
+
+    public async Task<ChangeDetailDto?> GetDetailAsync(Guid changeId, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var entity = await db.ChangeRequests.AsNoTracking()
+            .Include(c => c.SubmittingTeam)
+            .Include(c => c.PrimarySystem)
+            .Include(c => c.CreatedByUser)
+            .Include(c => c.ReferenceLinks)
+            .Include(c => c.SecondarySystems).ThenInclude(s => s.ManagedSystem)
+            .Include(c => c.AffectedSites).ThenInclude(s => s.Site)
+            .Include(c => c.AuditEvents)
+            .FirstOrDefaultAsync(c => c.Id == changeId, ct);
+
+        if (entity is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<DetectedConflict> conflicts = [];
+        if (entity.PlannedStartUtc.HasValue && entity.PlannedEndUtc.HasValue)
+        {
+            conflicts = await CheckConflictsInternalAsync(
+                db,
+                entity.Id,
+                entity.PrimarySystemId,
+                entity.SecondarySystems.Select(s => s.ManagedSystemId).ToList(),
+                entity.AffectedSites.Select(s => s.SiteId).ToList(),
+                entity.PlannedStartUtc.Value,
+                entity.PlannedEndUtc.Value,
+                ct);
+        }
+
+        var audit = entity.AuditEvents
+            .OrderByDescending(a => a.OccurredAtUtc)
+            .Select(a => new AuditEventDto(
+                a.Id,
+                a.OccurredAtUtc,
+                a.ActorDisplayName,
+                a.ActorTeamName,
+                a.EventType,
+                a.Summary,
+                a.DetailsJson))
+            .ToList();
+
+        return new ChangeDetailDto(
+            MapListItem(entity),
+            entity.StakeholdersToNotify,
+            entity.FreezeExceptionReason,
+            entity.IncidentReferenceUrl,
+            entity.IncidentNotes,
+            entity.SecondarySystems.Select(s => s.ManagedSystemId).ToList(),
+            entity.SecondarySystems.Select(s => s.ManagedSystem?.Code ?? string.Empty).Where(c => c.Length > 0).ToList(),
+            entity.AffectedSites.Select(s => s.SiteId).ToList(),
+            audit,
+            conflicts);
+    }
+
+    public async Task<IReadOnlyList<DetectedConflict>> CheckConflictsAsync(
+        Guid? selfChangeId,
+        Guid primarySystemId,
+        IReadOnlyCollection<Guid> secondarySystemIds,
+        IReadOnlyCollection<Guid> affectedSiteIds,
+        DateTime plannedStartUtc,
+        DateTime plannedEndUtc,
+        CancellationToken ct = default)
+    {
+        if (primarySystemId == Guid.Empty || plannedEndUtc <= plannedStartUtc)
+        {
+            return [];
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        return await CheckConflictsInternalAsync(
+            db, selfChangeId, primarySystemId, secondarySystemIds, affectedSiteIds,
+            plannedStartUtc, plannedEndUtc, ct);
+    }
+
+    public async Task<UrlMatchResult?> MatchReferenceUrlAsync(string url, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return null;
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var rules = await db.UrlMatchRules.AsNoTracking()
+            .Where(r => r.IsActive)
+            .ToListAsync(ct);
+
+        return _urlMatcher.Match(url, rules);
+    }
+
+    internal async Task<IReadOnlyList<DetectedConflict>> CheckConflictsInternalAsync(
+        IAppDbContext db,
+        Guid? selfChangeId,
+        Guid primarySystemId,
+        IReadOnlyCollection<Guid> secondarySystemIds,
+        IReadOnlyCollection<Guid> affectedSiteIds,
+        DateTime plannedStartUtc,
+        DateTime plannedEndUtc,
+        CancellationToken ct)
+    {
+        var windowBufferStart = plannedStartUtc.AddHours(-12);
+        var windowBufferEnd = plannedEndUtc.AddHours(12);
+
+        var otherEntities = await db.ChangeRequests.AsNoTracking()
+            .Include(c => c.SubmittingTeam)
+            .Include(c => c.PrimarySystem)
+            .Include(c => c.SecondarySystems)
+            .Where(c => c.PlannedStartUtc.HasValue && c.PlannedEndUtc.HasValue
+                && c.PlannedStartUtc.Value < windowBufferEnd
+                && c.PlannedEndUtc.Value > windowBufferStart
+                && c.Status != ChangeStatus.Draft
+                && c.Status != ChangeStatus.Canceled
+                && c.Status != ChangeStatus.Deferred)
+            .ToListAsync(ct);
+
+        var candidates = otherEntities.Select(c => new ConflictCandidateChange(
+            c.Id,
+            c.Title,
+            c.SubmittingTeam?.Name ?? string.Empty,
+            c.PrimarySystemId,
+            c.PrimarySystem?.Code ?? string.Empty,
+            c.SecondarySystems.Select(s => s.ManagedSystemId).ToList(),
+            c.PlannedStartUtc!.Value,
+            c.PlannedEndUtc!.Value,
+            c.Status)).ToList();
+
+        var deps = await db.SystemDependencies.AsNoTracking().ToListAsync(ct);
+        var codes = await db.ManagedSystems.AsNoTracking()
+            .ToDictionaryAsync(s => s.Id, s => s.Code, ct);
+
+        var freezes = await db.FreezeWindows.AsNoTracking()
+            .Include(f => f.TargetSites)
+            .Include(f => f.TargetSystems)
+            .Where(f => f.IsActive && f.StartUtc < plannedEndUtc && f.EndUtc > plannedStartUtc)
+            .ToListAsync(ct);
+
+        return _conflictDetector.Detect(
+            selfChangeId, primarySystemId, secondarySystemIds, affectedSiteIds,
+            plannedStartUtc, plannedEndUtc, candidates, deps, codes, freezes);
+    }
+
+    internal static ChangeListItemDto MapListItem(ChangeRequest c) => new(
+        c.Id,
+        c.Title,
+        c.Summary,
+        c.SubmittingTeamId,
+        c.SubmittingTeam?.Name ?? string.Empty,
+        c.SubmittingTeam?.ShortCode ?? string.Empty,
+        c.SubmittingTeam?.ColorHex ?? "#3B82F6",
+        c.PrimarySystemId,
+        c.PrimarySystem?.Code ?? string.Empty,
+        c.PrimarySystem?.Name ?? string.Empty,
+        c.PrimarySystem?.Criticality ?? SystemCriticality.Medium,
+        c.Category,
+        c.Status,
+        c.PlannedStartUtc,
+        c.PlannedEndUtc,
+        c.ActualCompletedAtUtc,
+        c.ImpactLevel,
+        c.DowntimeMinutes,
+        c.RiskLevel,
+        c.TestStatus,
+        c.RollbackCapability,
+        c.RollbackNotes,
+        c.DiscussionRequested,
+        c.NeedsPostReview,
+        c.CausedIncident,
+        c.CreatedByUser?.DisplayName ?? string.Empty,
+        c.CreatedAtUtc,
+        c.ReferenceLinks.Select(l => new ReferenceLinkDto(
+            l.Url,
+            string.IsNullOrWhiteSpace(l.Label) ? UrlPatternMatcher.BuildFallbackLabel(l.Url) : l.Label)).ToList(),
+        c.AffectedSites.Select(s => s.Site?.Name ?? string.Empty).Where(n => n.Length > 0).ToList());
+}
+
+/// <summary>
+/// Executes change lifecycle commands and writes append-only audit trail records.
+/// </summary>
+public sealed class ChangeCommandService
+{
+    private readonly IAppDbContextFactory _dbFactory;
+    private readonly ChangeQueryService _queryService;
+    private readonly ChangeStateMachine _stateMachine;
+    private readonly IAuditWriter _auditWriter;
+    private readonly IDateTimeProvider _clock;
+
+    public ChangeCommandService(
+        IAppDbContextFactory dbFactory,
+        ChangeQueryService queryService,
+        ChangeStateMachine stateMachine,
+        IAuditWriter auditWriter,
+        IDateTimeProvider clock)
+    {
+        _dbFactory = dbFactory;
+        _queryService = queryService;
+        _stateMachine = stateMachine;
+        _auditWriter = auditWriter;
+        _clock = clock;
+    }
+
+    public async Task<SaveChangeResult> SaveAsync(
+        SaveChangeRequest request,
+        CurrentUserInfo actor,
+        CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var system = await db.ManagedSystems.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == request.PrimarySystemId, ct);
+        if (system is null)
+        {
+            return new SaveChangeResult(false, null, ["Selected primary system was not found."], []);
+        }
+
+        IReadOnlyList<DetectedConflict> conflicts = [];
+        if (request.PlannedStartUtc.HasValue && request.PlannedEndUtc.HasValue)
+        {
+            conflicts = await _queryService.CheckConflictsInternalAsync(
+                db,
+                request.Id,
+                request.PrimarySystemId,
+                request.SecondarySystemIds,
+                request.AffectedSiteIds,
+                request.PlannedStartUtc.Value,
+                request.PlannedEndUtc.Value,
+                ct);
+        }
+
+        var hasHardFreeze = conflicts.Any(c => c.IsHardFreeze);
+        var validation = _stateMachine.Validate(new ChangeValidationInput(
+            request.Title,
+            request.Summary,
+            request.PrimarySystemId,
+            request.Category,
+            request.SaveAsDraft,
+            request.PlannedStartUtc,
+            request.PlannedEndUtc,
+            request.ImpactLevel,
+            request.DowntimeMinutes,
+            request.RiskLevel,
+            request.RollbackCapability,
+            request.RollbackNotes,
+            request.FreezeExceptionReason),
+            system.Criticality,
+            hasHardFreeze);
+
+        if (!validation.IsValid)
+        {
+            return new SaveChangeResult(false, null, validation.Errors, conflicts);
+        }
+
+        var now = _clock.UtcNow;
+        var isNew = !request.Id.HasValue;
+        ChangeRequest entity;
+        if (isNew)
+        {
+            entity = new ChangeRequest
+            {
+                Id = Guid.NewGuid(),
+                CreatedByUserId = actor.UserId,
+                CreatedAtUtc = now
+            };
+            db.ChangeRequests.Add(entity);
+        }
+        else
+        {
+            entity = await db.ChangeRequests
+                .Include(c => c.SecondarySystems)
+                .Include(c => c.AffectedSites)
+                .Include(c => c.ReferenceLinks)
+                .FirstAsync(c => c.Id == request.Id!.Value, ct);
+
+            db.ChangeAffectedSystems.RemoveRange(entity.SecondarySystems);
+            db.ChangeAffectedSites.RemoveRange(entity.AffectedSites);
+            db.ChangeReferenceLinks.RemoveRange(entity.ReferenceLinks);
+        }
+
+        var targetStatus = request.SaveAsDraft ? ChangeStatus.Draft : ChangeStatus.Scheduled;
+        var previousStatus = entity.Status;
+
+        entity.Title = request.Title.Trim();
+        entity.Summary = request.Summary.Trim();
+        entity.SubmittingTeamId = request.SubmittingTeamId;
+        entity.PrimarySystemId = request.PrimarySystemId;
+        entity.Category = request.Category;
+        entity.Status = targetStatus;
+        entity.PlannedStartUtc = request.PlannedStartUtc.HasValue
+            ? DateTime.SpecifyKind(request.PlannedStartUtc.Value, DateTimeKind.Utc)
+            : null;
+        entity.PlannedEndUtc = request.PlannedEndUtc.HasValue
+            ? DateTime.SpecifyKind(request.PlannedEndUtc.Value, DateTimeKind.Utc)
+            : null;
+        entity.ImpactLevel = request.ImpactLevel;
+        entity.DowntimeMinutes = request.ImpactLevel == ImpactLevel.None ? 0 : request.DowntimeMinutes;
+        entity.RiskLevel = request.RiskLevel;
+        entity.TestStatus = request.TestStatus;
+        entity.RollbackCapability = request.RollbackCapability;
+        entity.RollbackNotes = request.RollbackNotes.Trim();
+        entity.StakeholdersToNotify = request.StakeholdersToNotify.Trim();
+        entity.FreezeExceptionReason = request.FreezeExceptionReason.Trim();
+        entity.UpdatedAtUtc = now;
+
+        if (request.Category == ChangeCategory.Emergency)
+        {
+            entity.NeedsPostReview = true;
+        }
+
+        foreach (var secId in request.SecondarySystemIds.Where(id => id != request.PrimarySystemId).Distinct())
+        {
+            entity.SecondarySystems.Add(new ChangeAffectedSystem
+            {
+                ChangeRequestId = entity.Id,
+                ManagedSystemId = secId
+            });
+        }
+
+        foreach (var siteId in request.AffectedSiteIds.Distinct())
+        {
+            entity.AffectedSites.Add(new ChangeAffectedSite
+            {
+                ChangeRequestId = entity.Id,
+                SiteId = siteId
+            });
+        }
+
+        foreach (var link in request.ReferenceLinks.Where(l => !string.IsNullOrWhiteSpace(l.Url)))
+        {
+            var cleanUrl = link.Url.Trim();
+            var label = string.IsNullOrWhiteSpace(link.Label)
+                ? UrlPatternMatcher.BuildFallbackLabel(cleanUrl)
+                : link.Label.Trim();
+
+            entity.ReferenceLinks.Add(new ChangeReferenceLink
+            {
+                ChangeRequestId = entity.Id,
+                Url = cleanUrl,
+                Label = label
+            });
+        }
+
+        if (isNew)
+        {
+            _auditWriter.Record(
+                db,
+                AuditEventType.Created,
+                nameof(ChangeRequest),
+                entity.Id,
+                actor,
+                $"Change created in status {entity.Status} for {system.Code}",
+                changeRequestId: entity.Id,
+                details: new { entity.Title, Category = entity.Category.ToString(), Status = entity.Status.ToString() });
+        }
+        else
+        {
+            var eventType = previousStatus != entity.Status ? AuditEventType.StatusChanged : AuditEventType.Updated;
+            var summary = previousStatus != entity.Status
+                ? $"Status changed from {previousStatus} to {entity.Status}"
+                : $"Change details updated for {system.Code}";
+
+            _auditWriter.Record(
+                db,
+                eventType,
+                nameof(ChangeRequest),
+                entity.Id,
+                actor,
+                summary,
+                changeRequestId: entity.Id,
+                details: new { PreviousStatus = previousStatus.ToString(), NewStatus = entity.Status.ToString() });
+        }
+
+        if (!request.SaveAsDraft && hasHardFreeze && !string.IsNullOrWhiteSpace(entity.FreezeExceptionReason))
+        {
+            _auditWriter.Record(
+                db,
+                AuditEventType.FreezeExceptionRequested,
+                nameof(ChangeRequest),
+                entity.Id,
+                actor,
+                $"Freeze exception requested: {entity.FreezeExceptionReason}",
+                changeRequestId: entity.Id);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return new SaveChangeResult(true, entity.Id, [], conflicts);
+    }
+
+    public async Task<Guid?> DuplicateAsync(Guid sourceChangeId, CurrentUserInfo actor, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var source = await db.ChangeRequests.AsNoTracking()
+            .Include(c => c.SecondarySystems)
+            .Include(c => c.AffectedSites)
+            .FirstOrDefaultAsync(c => c.Id == sourceChangeId, ct);
+
+        if (source is null)
+        {
+            return null;
+        }
+
+        var clone = new ChangeRequest
+        {
+            Id = Guid.NewGuid(),
+            Title = $"{source.Title} (Copy)",
+            Summary = source.Summary,
+            SubmittingTeamId = actor.TeamId ?? source.SubmittingTeamId,
+            PrimarySystemId = source.PrimarySystemId,
+            Category = source.Category,
+            Status = ChangeStatus.Draft,
+            ImpactLevel = source.ImpactLevel,
+            DowntimeMinutes = source.DowntimeMinutes,
+            RiskLevel = source.RiskLevel,
+            TestStatus = source.TestStatus,
+            RollbackCapability = source.RollbackCapability,
+            RollbackNotes = source.RollbackNotes,
+            StakeholdersToNotify = source.StakeholdersToNotify,
+            CreatedByUserId = actor.UserId,
+            CreatedAtUtc = _clock.UtcNow,
+            UpdatedAtUtc = _clock.UtcNow
+        };
+
+        foreach (var sec in source.SecondarySystems)
+        {
+            clone.SecondarySystems.Add(new ChangeAffectedSystem { ChangeRequestId = clone.Id, ManagedSystemId = sec.ManagedSystemId });
+        }
+
+        foreach (var site in source.AffectedSites)
+        {
+            clone.AffectedSites.Add(new ChangeAffectedSite { ChangeRequestId = clone.Id, SiteId = site.SiteId });
+        }
+
+        db.ChangeRequests.Add(clone);
+        _auditWriter.Record(
+            db,
+            AuditEventType.Created,
+            nameof(ChangeRequest),
+            clone.Id,
+            actor,
+            $"Duplicated from change {source.Id:D}",
+            changeRequestId: clone.Id);
+
+        await db.SaveChangesAsync(ct);
+        return clone.Id;
+    }
+
+    public async Task<(bool Success, string? Error)> SubmitOutcomeAsync(
+        SubmitOutcomeRequest request,
+        CurrentUserInfo actor,
+        CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var entity = await db.ChangeRequests.FirstOrDefaultAsync(c => c.Id == request.ChangeId, ct);
+        if (entity is null)
+        {
+            return (false, "Change not found.");
+        }
+
+        var now = _clock.UtcNow;
+        var previousStatus = entity.Status;
+
+        if (request.Outcome == ChangeStatus.Scheduled)
+        {
+            if (!request.NewPlannedStartUtc.HasValue || !request.NewPlannedEndUtc.HasValue
+                || request.NewPlannedEndUtc <= request.NewPlannedStartUtc)
+            {
+                return (false, "Provide a valid new planned start and end window.");
+            }
+
+            entity.PlannedStartUtc = DateTime.SpecifyKind(request.NewPlannedStartUtc.Value, DateTimeKind.Utc);
+            entity.PlannedEndUtc = DateTime.SpecifyKind(request.NewPlannedEndUtc.Value, DateTimeKind.Utc);
+            entity.Status = ChangeStatus.Scheduled;
+            entity.UpdatedAtUtc = now;
+
+            _auditWriter.Record(
+                db,
+                AuditEventType.StatusChanged,
+                nameof(ChangeRequest),
+                entity.Id,
+                actor,
+                $"Rescheduled from {previousStatus} to {entity.PlannedStartUtc:yyyy-MM-dd HH:mm} UTC",
+                changeRequestId: entity.Id);
+        }
+        else if (request.Outcome == ChangeStatus.Completed)
+        {
+            entity.Status = ChangeStatus.Completed;
+            entity.ActualCompletedAtUtc = now;
+            entity.UpdatedAtUtc = now;
+            _auditWriter.Record(
+                db,
+                AuditEventType.Completed,
+                nameof(ChangeRequest),
+                entity.Id,
+                actor,
+                "Marked as completed",
+                changeRequestId: entity.Id);
+        }
+        else if (request.Outcome == ChangeStatus.RolledBack)
+        {
+            if (string.IsNullOrWhiteSpace(request.Reason))
+            {
+                return (false, "A short rollback reason is required.");
+            }
+
+            entity.Status = ChangeStatus.RolledBack;
+            entity.ActualCompletedAtUtc = now;
+            entity.NeedsPostReview = true;
+            entity.UpdatedAtUtc = now;
+            _auditWriter.Record(
+                db,
+                AuditEventType.RolledBack,
+                nameof(ChangeRequest),
+                entity.Id,
+                actor,
+                $"Rolled back: {request.Reason.Trim()}",
+                changeRequestId: entity.Id);
+        }
+        else if (request.Outcome == ChangeStatus.Canceled)
+        {
+            entity.Status = ChangeStatus.Canceled;
+            entity.UpdatedAtUtc = now;
+            _auditWriter.Record(
+                db,
+                AuditEventType.Canceled,
+                nameof(ChangeRequest),
+                entity.Id,
+                actor,
+                string.IsNullOrWhiteSpace(request.Reason) ? "Change canceled" : $"Canceled: {request.Reason.Trim()}",
+                changeRequestId: entity.Id);
+        }
+        else
+        {
+            return (false, "Unsupported outcome transition.");
+        }
+
+        await db.SaveChangesAsync(ct);
+        return (true, null);
+    }
+
+    public async Task<bool> ToggleDiscussionRequestedAsync(
+        Guid changeId,
+        CurrentUserInfo actor,
+        CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var entity = await db.ChangeRequests.FirstOrDefaultAsync(c => c.Id == changeId, ct);
+        if (entity is null) return false;
+
+        entity.DiscussionRequested = !entity.DiscussionRequested;
+        entity.UpdatedAtUtc = _clock.UtcNow;
+
+        _auditWriter.Record(
+            db,
+            AuditEventType.Updated,
+            nameof(ChangeRequest),
+            entity.Id,
+            actor,
+            entity.DiscussionRequested ? "Discussion requested" : "Discussion request cleared",
+            changeRequestId: entity.Id);
+
+        await db.SaveChangesAsync(ct);
+        return entity.DiscussionRequested;
+    }
+}

@@ -1,0 +1,103 @@
+@using SlimCAB.Application.Features.Changes
+@inject ChangeQueryService ChangeQueryService
+
+<div>
+    <div class="d-flex gap-2 align-center">
+        <MudTextField @bind-Value="_pendingUrl"
+                      Label="Reference Link"
+                      Placeholder="Paste ticket, pull request, or documentation URL"
+                      Variant="Variant.Outlined"
+                      Margin="Margin.Dense"
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Outlined.Link"
+                      Immediate="true"
+                      OnKeyDown="HandleKeyDownAsync"
+                      Style="flex: 1;" />
+        <MudTextField @bind-Value="_pendingLabel"
+                      Label="Label (optional)"
+                      Placeholder="Auto-generated"
+                      Variant="Variant.Outlined"
+                      Margin="Margin.Dense"
+                      Style="max-width: 190px;" />
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Primary"
+                   OnClick="AddCurrentLinkAsync"
+                   StartIcon="@Icons.Material.Outlined.Add">
+            Add Link
+        </MudButton>
+    </div>
+
+    @if (Links.Count > 0)
+    {
+        <div class="d-flex flex-wrap gap-2 mt-2">
+            @for (var i = 0; i < Links.Count; i++)
+            {
+                var idx = i;
+                var link = Links[idx];
+                <MudChip T="string"
+                         Size="Size.Small"
+                         Color="Color.Info"
+                         Variant="Variant.Outlined"
+                         Icon="@Icons.Material.Outlined.Link"
+                         OnClose="@(() => RemoveLinkAsync(idx))">
+                    @link.Label
+                </MudChip>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public List<ReferenceLinkDto> Links { get; set; } = [];
+    [Parameter] public EventCallback<List<ReferenceLinkDto>> LinksChanged { get; set; }
+    [Parameter] public EventCallback<Guid> OnSystemSuggested { get; set; }
+
+    private string _pendingUrl = string.Empty;
+    private string _pendingLabel = string.Empty;
+
+    private async Task HandleKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await AddCurrentLinkAsync();
+        }
+    }
+
+    private async Task AddCurrentLinkAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_pendingUrl))
+        {
+            return;
+        }
+
+        var url = _pendingUrl.Trim();
+        var match = await ChangeQueryService.MatchReferenceUrlAsync(url);
+
+        var label = !string.IsNullOrWhiteSpace(_pendingLabel)
+            ? _pendingLabel.Trim()
+            : match?.SuggestedLabel ?? SlimCAB.Domain.Services.UrlPatternMatcher.BuildFallbackLabel(url);
+
+        if (!Links.Any(l => string.Equals(l.Url, url, StringComparison.OrdinalIgnoreCase)))
+        {
+            Links.Add(new ReferenceLinkDto(url, label));
+            await LinksChanged.InvokeAsync(Links);
+        }
+
+        if (match is not null)
+        {
+            await OnSystemSuggested.InvokeAsync(match.ManagedSystemId);
+        }
+
+        _pendingUrl = string.Empty;
+        _pendingLabel = string.Empty;
+    }
+
+    private async Task RemoveLinkAsync(int index)
+    {
+        if (index >= 0 && index < Links.Count)
+        {
+            Links.RemoveAt(index);
+            await LinksChanged.InvokeAsync(Links);
+        }
+    }
+}

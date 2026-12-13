@@ -1,0 +1,41 @@
+<div class="d-flex flex-wrap align-center gap-1">
+    <MudChip T="string" Size="@Size" Color="@GetCategoryColor()" Icon="@GetCategoryIcon()" Variant="Variant.Outlined">
+        @Category
+    </MudChip>
+    @if (RiskLevel >= RiskLevel.Medium)
+    {
+        <MudChip T="string" Size="@Size" Color="@(RiskLevel == RiskLevel.High ? Color.Error : Color.Warning)"
+                 Icon="@Icons.Material.Outlined.Shield" Variant="Variant.Outlined">
+            @($"{RiskLevel} Risk")
+        </MudChip>
+    }
+    @if (ImpactLevel != ImpactLevel.None)
+    {
+        <MudChip T="string" Size="@Size" Color="@(ImpactLevel == ImpactLevel.MaintenanceWindow ? Color.Warning : Color.Info)"
+                 Icon="@Icons.Material.Outlined.Build" Variant="Variant.Outlined">
+            @(DowntimeMinutes > 0 ? $"{ImpactLevel} ({DowntimeMinutes}m)" : ImpactLevel.ToString())
+        </MudChip>
+    }
+</div>
+
+@code {
+    [Parameter] public ChangeCategory Category { get; set; }
+    [Parameter] public RiskLevel RiskLevel { get; set; }
+    [Parameter] public ImpactLevel ImpactLevel { get; set; }
+    [Parameter] public int DowntimeMinutes { get; set; }
+    [Parameter] public Size Size { get; set; } = Size.Small;
+
+    private Color GetCategoryColor() => Category switch
+    {
+        ChangeCategory.Emergency => Color.Error,
+        ChangeCategory.Normal => Color.Primary,
+        _ => Color.Info
+    };
+
+    private string GetCategoryIcon() => Category switch
+    {
+        ChangeCategory.Emergency => Icons.Material.Outlined.ReportProblem,
+        ChangeCategory.Normal => Icons.Material.Outlined.Tune,
+        _ => Icons.Material.Outlined.PlaylistAddCheck
+    };
+}

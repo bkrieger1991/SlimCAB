@@ -1,0 +1,464 @@
+@using SlimCAB.Application.Features.Catalog
+@using SlimCAB.Application.Features.Changes
+@using SlimCAB.Domain.Services
+@inject CatalogService CatalogService
+@inject ChangeQueryService ChangeQueryService
+@inject ChangeCommandService ChangeCommandService
+@inject ChangeStateMachine StateMachine
+@inject ICurrentUserAccessor CurrentUserAccessor
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center gap-2">
+            <MudIcon Icon="@Icons.Material.Outlined.AddCircleOutline" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">@(ChangeId.HasValue ? "Edit Change" : "New Change")</MudText>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        }
+        else
+        {
+            <MudGrid Spacing="2">
+                <MudItem xs="12">
+                    <ReferenceLinkEditor Links="_links"
+                                         LinksChanged="@(l => _links = l)"
+                                         OnSystemSuggested="HandleSuggestedSystemAsync" />
+                    @if (!string.IsNullOrWhiteSpace(_suggestedHint))
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Info" Class="mt-1">@_suggestedHint</MudText>
+                    }
+                </MudItem>
+
+                <MudItem xs="12" md="7">
+                    <SystemPicker Systems="_systems"
+                                  Value="_primarySystemId"
+                                  ValueChanged="OnPrimarySystemChangedAsync"
+                                  PreferredTeamId="_currentUser?.TeamId"
+                                  Label="Primary System"
+                                  Required="true"
+                                  Clearable="false" />
+                </MudItem>
+
+                <MudItem xs="12" md="5">
+                    <MudSelect T="Guid" @bind-Value="_submittingTeamId" Label="Submitting Team" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var team in _teams)
+                        {
+                            <MudSelectItem T="Guid" Value="team.Id">@team.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                <MudItem xs="12" md="8">
+                    <MudTextField @bind-Value="_title"
+                                  Label="Title"
+                                  Placeholder="Short summary of what is changing"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  Required="true" />
+                </MudItem>
+
+                <MudItem xs="12" md="4">
+                    <MudSelect T="ChangeCategory" Value="_category" ValueChanged="OnCategoryChanged" Label="Category" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var cat in Enum.GetValues<ChangeCategory>())
+                        {
+                            <MudSelectItem T="ChangeCategory" Value="cat">@cat</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_summary"
+                                  Label="Summary (What and Why)"
+                                  Placeholder="Describe what is changing and why it is needed"
+                                  Variant="Variant.Outlined"
+                                  Lines="2"
+                                  Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-1 d-block">Quick Window Selection (UTC)</MudText>
+                    <div class="d-flex flex-wrap gap-2 mb-2">
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyWindowPresetAsync("tomorrow6"))">Tomorrow 06:00</MudChip>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyWindowPresetAsync("maint"))">Next Maintenance Window</MudChip>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyWindowPresetAsync("tuesday"))">Next Tuesday 07:00</MudChip>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyWindowPresetAsync("nextweek"))">Next Week</MudChip>
+                    </div>
+                </MudItem>
+
+                <MudItem xs="12" md="6">
+                    <MudTextField Value="_plannedStartText"
+                                  ValueChanged="@(async (string v) => { _plannedStartText = v; await RefreshConflictsAsync(); })"
+                                  Label="Planned Start (UTC, yyyy-MM-dd HH:mm)"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="12" md="6">
+                    <MudTextField Value="_plannedEndText"
+                                  ValueChanged="@(async (string v) => { _plannedEndText = v; await RefreshConflictsAsync(); })"
+                                  Label="Planned End (UTC, yyyy-MM-dd HH:mm)"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="12">
+                    <ConflictAlertList Conflicts="_conflicts" />
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudExpansionPanels Elevation="0">
+                        <MudExpansionPanel Text="Additional Details (Risk, Downtime, Rollback, Sites)"
+                                           @bind-Expanded="_detailsExpanded"
+                                           Style="border: 1px solid #283342; background-color: #121820;">
+                            <MudGrid Spacing="2">
+                                <MudItem xs="12" md="4">
+                                    <MudSelect T="ImpactLevel" Value="_impactLevel" ValueChanged="OnImpactChanged" Label="Expected Impact" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                        @foreach (var imp in Enum.GetValues<ImpactLevel>())
+                                        {
+                                            <MudSelectItem T="ImpactLevel" Value="imp">@imp</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudItem>
+                                <MudItem xs="12" md="4">
+                                    <MudNumericField T="int" @bind-Value="_downtimeMinutes" Label="Downtime (minutes)" Min="0"
+                                                     Disabled="@(_impactLevel == ImpactLevel.None)"
+                                                     Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                </MudItem>
+                                <MudItem xs="12" md="4">
+                                    <MudSelect T="RiskLevel" Value="_riskLevel" ValueChanged="OnRiskChanged" Label="Risk Level" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                        @foreach (var r in Enum.GetValues<RiskLevel>())
+                                        {
+                                            <MudSelectItem T="RiskLevel" Value="r">@r</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudItem>
+
+                                <MudItem xs="12" md="6">
+                                    <MudSelect T="TestStatus" @bind-Value="_testStatus" Label="Test Status" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                        @foreach (var ts in Enum.GetValues<TestStatus>())
+                                        {
+                                            <MudSelectItem T="TestStatus" Value="ts">@ts</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudItem>
+                                <MudItem xs="12" md="6">
+                                    <MudSelect T="RollbackCapability" @bind-Value="_rollbackCapability" Label="Rollback Capability" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                        @foreach (var rc in Enum.GetValues<RollbackCapability>())
+                                        {
+                                            <MudSelectItem T="RollbackCapability" Value="rc">@rc</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudItem>
+
+                                <MudItem xs="12" md="6">
+                                    <MudSelect T="Guid" MultiSelection="true" @bind-SelectedValues="_secondarySystemIds" Label="Secondary Systems" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                        @foreach (var sys in _systems)
+                                        {
+                                            <MudSelectItem T="Guid" Value="sys.Id">@sys.Code - @sys.Name</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudItem>
+                                <MudItem xs="12" md="6">
+                                    <MudSelect T="Guid" MultiSelection="true"
+                                               SelectedValues="_affectedSiteIds"
+                                               SelectedValuesChanged="OnSitesChangedAsync"
+                                               Label="Affected Sites" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                        @foreach (var site in _sites)
+                                        {
+                                            <MudSelectItem T="Guid" Value="site.Id">@site.Name</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudItem>
+
+                                <MudItem xs="12">
+                                    <MudTextField @bind-Value="_rollbackNotes" Label="Rollback Plan" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                </MudItem>
+                                <MudItem xs="12">
+                                    <MudTextField @bind-Value="_stakeholdersToNotify" Label="Stakeholders / Shifts to Notify" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                </MudItem>
+                                @if (_conflicts.Any(c => c.IsHardFreeze))
+                                {
+                                    <MudItem xs="12">
+                                        <MudTextField @bind-Value="_freezeExceptionReason" Label="Freeze Exception Reason (Required)" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" />
+                                    </MudItem>
+                                }
+                            </MudGrid>
+                        </MudExpansionPanel>
+                    </MudExpansionPanels>
+                </MudItem>
+
+                @if (_errors.Count > 0)
+                {
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Dense="true">
+                            @foreach (var err in _errors)
+                            {
+                                <div>@err</div>
+                            }
+                        </MudAlert>
+                    </MudItem>
+                }
+            </MudGrid>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="@(() => MudDialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="@(() => SaveAsync(asDraft: true))" Disabled="_saving">
+            Save as Draft
+        </MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => SaveAsync(asDraft: false))" Disabled="_saving">
+            Schedule Change
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Guid? ChangeId { get; set; }
+
+    private bool _loading = true;
+    private bool _saving;
+    private bool _detailsExpanded;
+    private CurrentUserInfo? _currentUser;
+
+    private IReadOnlyList<TeamDto> _teams = [];
+    private IReadOnlyList<SystemDto> _systems = [];
+    private IReadOnlyList<SiteDto> _sites = [];
+
+    private Guid? _primarySystemId;
+    private Guid _submittingTeamId;
+    private string _title = string.Empty;
+    private string _summary = string.Empty;
+    private ChangeCategory _category = ChangeCategory.Normal;
+    private string _plannedStartText = string.Empty;
+    private string _plannedEndText = string.Empty;
+
+    private ImpactLevel _impactLevel = ImpactLevel.None;
+    private int _downtimeMinutes;
+    private RiskLevel _riskLevel = RiskLevel.Low;
+    private TestStatus _testStatus = TestStatus.TestedOnStaging;
+    private RollbackCapability _rollbackCapability = RollbackCapability.AutomatedOrSimple;
+    private string _rollbackNotes = string.Empty;
+    private string _stakeholdersToNotify = string.Empty;
+    private string _freezeExceptionReason = string.Empty;
+
+    private IReadOnlyCollection<Guid> _secondarySystemIds = new HashSet<Guid>();
+    private IReadOnlyCollection<Guid> _affectedSiteIds = new HashSet<Guid>();
+    private List<ReferenceLinkDto> _links = [];
+    private IReadOnlyList<DetectedConflict> _conflicts = [];
+    private IReadOnlyList<string> _errors = [];
+    private string _suggestedHint = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _currentUser = await CurrentUserAccessor.GetCurrentUserAsync();
+        _teams = await CatalogService.GetTeamsAsync();
+        _systems = await CatalogService.GetSystemsAsync();
+        _sites = await CatalogService.GetSitesAsync();
+
+        if (ChangeId.HasValue)
+        {
+            var detail = await ChangeQueryService.GetDetailAsync(ChangeId.Value);
+            if (detail is not null)
+            {
+                var c = detail.Change;
+                _title = c.Title;
+                _summary = c.Summary;
+                _submittingTeamId = c.SubmittingTeamId;
+                _primarySystemId = c.PrimarySystemId;
+                _category = c.Category;
+                _plannedStartText = c.PlannedStartUtc?.ToString("yyyy-MM-dd HH:mm") ?? string.Empty;
+                _plannedEndText = c.PlannedEndUtc?.ToString("yyyy-MM-dd HH:mm") ?? string.Empty;
+                _impactLevel = c.ImpactLevel;
+                _downtimeMinutes = c.DowntimeMinutes;
+                _riskLevel = c.RiskLevel;
+                _testStatus = c.TestStatus;
+                _rollbackCapability = c.RollbackCapability;
+                _rollbackNotes = c.RollbackNotes;
+                _stakeholdersToNotify = detail.StakeholdersToNotify;
+                _freezeExceptionReason = detail.FreezeExceptionReason;
+                _secondarySystemIds = detail.SecondarySystemIds.ToHashSet();
+                _affectedSiteIds = detail.AffectedSiteIds.ToHashSet();
+                _links = c.ReferenceLinks.ToList();
+                _conflicts = detail.CurrentConflicts;
+                EvaluateProgressiveDisclosure();
+            }
+        }
+        else
+        {
+            _submittingTeamId = _currentUser?.TeamId ?? _teams.FirstOrDefault()?.Id ?? Guid.Empty;
+            var defaultStart = DateTime.UtcNow.Date.AddDays(1).AddHours(6);
+            _plannedStartText = defaultStart.ToString("yyyy-MM-dd HH:mm");
+            _plannedEndText = defaultStart.AddMinutes(30).ToString("yyyy-MM-dd HH:mm");
+        }
+
+        _loading = false;
+    }
+
+    private async Task HandleSuggestedSystemAsync(Guid systemId)
+    {
+        if (!_primarySystemId.HasValue || _primarySystemId == Guid.Empty)
+        {
+            _primarySystemId = systemId;
+            var sys = _systems.FirstOrDefault(s => s.Id == systemId);
+            if (sys is not null)
+            {
+                _suggestedHint = $"System \"{sys.Code} - {sys.Name}\" pre-selected from pasted link.";
+            }
+            EvaluateProgressiveDisclosure();
+            await RefreshConflictsAsync();
+        }
+    }
+
+    private async Task OnPrimarySystemChangedAsync(Guid? sysId)
+    {
+        _primarySystemId = sysId;
+        EvaluateProgressiveDisclosure();
+        await RefreshConflictsAsync();
+    }
+
+    private void OnCategoryChanged(ChangeCategory category)
+    {
+        _category = category;
+        EvaluateProgressiveDisclosure();
+    }
+
+    private void OnImpactChanged(ImpactLevel impact)
+    {
+        _impactLevel = impact;
+        if (impact != ImpactLevel.None && _downtimeMinutes <= 0)
+        {
+            _downtimeMinutes = 15;
+        }
+        EvaluateProgressiveDisclosure();
+    }
+
+    private void OnRiskChanged(RiskLevel risk)
+    {
+        _riskLevel = risk;
+        EvaluateProgressiveDisclosure();
+    }
+
+    private async Task OnSitesChangedAsync(IReadOnlyCollection<Guid> sites)
+    {
+        _affectedSiteIds = sites;
+        await RefreshConflictsAsync();
+    }
+
+    private async Task ApplyWindowPresetAsync(string preset)
+    {
+        var today = DateTime.UtcNow.Date;
+        DateTime start = preset switch
+        {
+            "tomorrow6" => today.AddDays(1).AddHours(6),
+            "maint" => NextWeekday(today, DayOfWeek.Thursday).AddHours(17),
+            "tuesday" => NextWeekday(today, DayOfWeek.Tuesday).AddHours(7),
+            _ => NextWeekday(today, DayOfWeek.Monday).AddHours(8)
+        };
+
+        _plannedStartText = start.ToString("yyyy-MM-dd HH:mm");
+        _plannedEndText = start.AddMinutes(30).ToString("yyyy-MM-dd HH:mm");
+        await RefreshConflictsAsync();
+    }
+
+    private static DateTime NextWeekday(DateTime fromDate, DayOfWeek target)
+    {
+        var daysUntil = ((int)target - (int)fromDate.DayOfWeek + 7) % 7;
+        if (daysUntil == 0) daysUntil = 7;
+        return fromDate.AddDays(daysUntil);
+    }
+
+    private async Task RefreshConflictsAsync()
+    {
+        if (!_primarySystemId.HasValue
+            || !DateTime.TryParse(_plannedStartText, out var start)
+            || !DateTime.TryParse(_plannedEndText, out var end)
+            || end <= start)
+        {
+            _conflicts = [];
+            return;
+        }
+
+        _conflicts = await ChangeQueryService.CheckConflictsAsync(
+            ChangeId,
+            _primarySystemId.Value,
+            _secondarySystemIds.ToList(),
+            _affectedSiteIds.ToList(),
+            DateTime.SpecifyKind(start, DateTimeKind.Utc),
+            DateTime.SpecifyKind(end, DateTimeKind.Utc));
+
+        EvaluateProgressiveDisclosure();
+    }
+
+    private void EvaluateProgressiveDisclosure()
+    {
+        var sysCrit = _systems.FirstOrDefault(s => s.Id == _primarySystemId)?.Criticality ?? SystemCriticality.Medium;
+        var hasHardFreeze = _conflicts.Any(c => c.IsHardFreeze);
+
+        if (StateMachine.RequiresExtendedDetails(_category, _impactLevel, _riskLevel, sysCrit, hasHardFreeze))
+        {
+            _detailsExpanded = true;
+        }
+    }
+
+    private async Task SaveAsync(bool asDraft)
+    {
+        if (_currentUser is null) return;
+        _errors = [];
+
+        DateTime? startUtc = DateTime.TryParse(_plannedStartText, out var s)
+            ? DateTime.SpecifyKind(s, DateTimeKind.Utc)
+            : null;
+        DateTime? endUtc = DateTime.TryParse(_plannedEndText, out var e)
+            ? DateTime.SpecifyKind(e, DateTimeKind.Utc)
+            : null;
+
+        _saving = true;
+        try
+        {
+            var result = await ChangeCommandService.SaveAsync(new SaveChangeRequest(
+                ChangeId,
+                _title,
+                _summary,
+                _submittingTeamId,
+                _primarySystemId ?? Guid.Empty,
+                _secondarySystemIds.ToList(),
+                _affectedSiteIds.ToList(),
+                _category,
+                asDraft,
+                startUtc,
+                endUtc,
+                _impactLevel,
+                _downtimeMinutes,
+                _riskLevel,
+                _testStatus,
+                _rollbackCapability,
+                _rollbackNotes,
+                _stakeholdersToNotify,
+                _freezeExceptionReason,
+                _links), _currentUser);
+
+            _conflicts = result.Conflicts;
+            if (!result.Success)
+            {
+                _errors = result.Errors;
+                if (_conflicts.Any(c => c.IsHardFreeze))
+                {
+                    _detailsExpanded = true;
+                }
+                return;
+            }
+
+            Snackbar.Add(asDraft ? "Saved to team drafts." : "Change scheduled.", Severity.Success);
+            MudDialog.Close(DialogResult.Ok(result.ChangeId));
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

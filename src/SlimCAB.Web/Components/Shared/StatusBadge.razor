@@ -1,0 +1,45 @@
+<MudChip T="string"
+         Size="@Size"
+         Color="@GetColor()"
+         Icon="@GetIcon()"
+         Variant="Variant.Outlined">
+    @GetLabel()
+</MudChip>
+
+@code {
+    [Parameter] public ChangeStatus Status { get; set; }
+    [Parameter] public Size Size { get; set; } = Size.Small;
+
+    private Color GetColor() => Status switch
+    {
+        ChangeStatus.Draft => Color.Default,
+        ChangeStatus.Scheduled or ChangeStatus.InReview => Color.Info,
+        ChangeStatus.NeedsClarification => Color.Warning,
+        ChangeStatus.Approved or ChangeStatus.Completed => Color.Success,
+        ChangeStatus.RolledBack => Color.Error,
+        ChangeStatus.Deferred => Color.Warning,
+        ChangeStatus.Canceled => Color.Secondary,
+        _ => Color.Default
+    };
+
+    private string GetIcon() => Status switch
+    {
+        ChangeStatus.Draft => Icons.Material.Outlined.EditNote,
+        ChangeStatus.Scheduled or ChangeStatus.InReview => Icons.Material.Outlined.Schedule,
+        ChangeStatus.NeedsClarification => Icons.Material.Outlined.QuestionAnswer,
+        ChangeStatus.Approved => Icons.Material.Outlined.ThumbUpOffAlt,
+        ChangeStatus.Completed => Icons.Material.Outlined.CheckCircle,
+        ChangeStatus.RolledBack => Icons.Material.Outlined.Undo,
+        ChangeStatus.Deferred => Icons.Material.Outlined.EventRepeat,
+        ChangeStatus.Canceled => Icons.Material.Outlined.Cancel,
+        _ => Icons.Material.Outlined.Info
+    };
+
+    private string GetLabel() => Status switch
+    {
+        ChangeStatus.InReview => "In Review",
+        ChangeStatus.NeedsClarification => "Needs Clarification",
+        ChangeStatus.RolledBack => "Rolled Back",
+        _ => Status.ToString()
+    };
+}

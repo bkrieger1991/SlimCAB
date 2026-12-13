@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using SlimCAB.Application.Features.Admin;
 using SlimCAB.Application.Features.Catalog;
+using SlimCAB.Application.Features.Changes;
 using SlimCAB.Domain.Services;
 
 namespace SlimCAB.Application;
@@ -20,6 +21,8 @@ public static class DependencyInjection
         services.AddScoped<CatalogService>();
         services.AddScoped<FreezeWindowService>();
         services.AddScoped<UserAdminService>();
+        services.AddScoped<ChangeQueryService>();
+        services.AddScoped<ChangeCommandService>();
 
         return services;
     }

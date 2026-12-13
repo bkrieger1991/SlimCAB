@@ -1,7 +1,9 @@
 @inherits LayoutComponentBase
 @implements IDisposable
+@using SlimCAB.Web.Features.Changes
 @inject NavigationManager Navigation
 @inject ICurrentUserAccessor CurrentUserAccessor
+@inject IDialogService DialogService
 @inject IJSRuntime JS
 
 <MudThemeProvider Theme="SlimCabTheme.DarkTheme" IsDarkMode="true" />
@@ -92,13 +94,19 @@
         }
     }
 
-    private void OpenNewChange()
+    private async Task OpenNewChange()
     {
-        Navigation.NavigateTo("/?quickAdd=true");
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await DialogService.ShowAsync<QuickAddChangeDialog>("New Change", options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            Navigation.NavigateTo(Navigation.Uri, forceLoad: false);
+        }
     }
 
     [JSInvokable]
-    public void OnGlobalKeyPressed(string key)
+    public async Task OnGlobalKeyPressed(string key)
     {
         if (key == "/")
         {
@@ -106,7 +114,7 @@
         }
         else if (string.Equals(key, "n", StringComparison.OrdinalIgnoreCase))
         {
-            Navigation.NavigateTo("/?quickAdd=true");
+            await OpenNewChange();
         }
     }
 
