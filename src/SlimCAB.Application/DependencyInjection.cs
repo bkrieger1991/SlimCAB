@@ -14,6 +14,8 @@ public static class DependencyInjection
     {
         services.AddSingleton<DependencyGraphResolver>();
         services.AddSingleton<UrlPatternMatcher>();
+        services.AddSingleton<ChangeStateMachine>();
+        services.AddSingleton<ConflictDetector>();
 
         services.AddScoped<CatalogService>();
         services.AddScoped<FreezeWindowService>();
