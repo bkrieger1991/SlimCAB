@@ -70,13 +70,15 @@
         </MudNavMenu>
     </MudDrawer>
 
-    <MudMainContent Class="pa-4 pa-md-6">
-        <AuthorizeView>
-            <Authorized>
-                <PendingFeedbackBanner />
-            </Authorized>
-        </AuthorizeView>
-        @Body
+    <MudMainContent>
+        <div class="pa-4 pa-md-6">
+            <AuthorizeView>
+                <Authorized>
+                    <PendingFeedbackBanner />
+                </Authorized>
+            </AuthorizeView>
+            @Body
+        </div>
     </MudMainContent>
 </MudLayout>
 
