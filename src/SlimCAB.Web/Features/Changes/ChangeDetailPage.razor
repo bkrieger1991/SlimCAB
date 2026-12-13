@@ -24,7 +24,7 @@ else
             </MudButton>
             <MudText Typo="Typo.h5">@c.Title</MudText>
             <MudText Typo="Typo.body2" Color="Color.Secondary">
-                <span class="mono-text">@c.PrimarySystemCode</span> - @c.PrimarySystemName | Team: @c.SubmittingTeamName | Created by @c.CreatedByDisplayName
+                <span class="mono-text">@c.SystemCodesDisplay</span> | Team: @c.SubmittingTeamName | Created by @c.CreatedByDisplayName
             </MudText>
         </div>
         <div class="d-flex flex-wrap gap-2">
@@ -122,12 +122,9 @@ else
                     <MudListItem Icon="@Icons.Material.Outlined.Factory">
                         Sites: @(c.AffectedSiteNames.Count > 0 ? string.Join(", ", c.AffectedSiteNames) : "Unspecified")
                     </MudListItem>
-                    @if (_detail.SecondarySystemCodes.Count > 0)
-                    {
-                        <MudListItem Icon="@Icons.Material.Outlined.AccountTree">
-                            Secondary: @string.Join(", ", _detail.SecondarySystemCodes)
-                        </MudListItem>
-                    }
+                    <MudListItem Icon="@Icons.Material.Outlined.Dns">
+                        Systems: @string.Join(", ", c.AffectedSystems.Select(s => $"{s.Code} ({s.Name})"))
+                    </MudListItem>
                     @if (!string.IsNullOrWhiteSpace(_detail.StakeholdersToNotify))
                     {
                         <MudListItem Icon="@Icons.Material.Outlined.NotificationsNone">

@@ -119,17 +119,12 @@ internal sealed class ChangeRequestConfiguration : IEntityTypeConfiguration<Chan
 
         builder.HasIndex(x => new { x.PlannedStartUtc, x.PlannedEndUtc });
         builder.HasIndex(x => x.ActualCompletedAtUtc);
-        builder.HasIndex(x => new { x.PrimarySystemId, x.Status });
+        builder.HasIndex(x => x.Status);
         builder.HasIndex(x => new { x.SubmittingTeamId, x.Status });
 
         builder.HasOne(x => x.SubmittingTeam)
             .WithMany()
             .HasForeignKey(x => x.SubmittingTeamId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        builder.HasOne(x => x.PrimarySystem)
-            .WithMany()
-            .HasForeignKey(x => x.PrimarySystemId)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(x => x.CreatedByUser)
@@ -144,8 +139,9 @@ internal sealed class ChangeAffectedSystemConfiguration : IEntityTypeConfigurati
     public void Configure(EntityTypeBuilder<ChangeAffectedSystem> builder)
     {
         builder.HasKey(x => new { x.ChangeRequestId, x.ManagedSystemId });
+        builder.HasIndex(x => x.ManagedSystemId);
         builder.HasOne(x => x.ChangeRequest)
-            .WithMany(x => x.SecondarySystems)
+            .WithMany(x => x.AffectedSystems)
             .HasForeignKey(x => x.ChangeRequestId)
             .OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(x => x.ManagedSystem)
@@ -205,10 +201,21 @@ internal sealed class ChangeTemplateConfiguration : IEntityTypeConfiguration<Cha
             .WithMany()
             .HasForeignKey(x => x.TeamId)
             .OnDelete(DeleteBehavior.Restrict);
+    }
+}
 
-        builder.HasOne(x => x.PrimarySystem)
+internal sealed class ChangeTemplateAffectedSystemConfiguration : IEntityTypeConfiguration<ChangeTemplateAffectedSystem>
+{
+    public void Configure(EntityTypeBuilder<ChangeTemplateAffectedSystem> builder)
+    {
+        builder.HasKey(x => new { x.ChangeTemplateId, x.ManagedSystemId });
+        builder.HasOne(x => x.ChangeTemplate)
+            .WithMany(x => x.AffectedSystems)
+            .HasForeignKey(x => x.ChangeTemplateId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.ManagedSystem)
             .WithMany()
-            .HasForeignKey(x => x.PrimarySystemId)
+            .HasForeignKey(x => x.ManagedSystemId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

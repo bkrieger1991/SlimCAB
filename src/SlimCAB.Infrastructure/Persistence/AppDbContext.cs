@@ -24,6 +24,7 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<ChangeAffectedSite> ChangeAffectedSites => Set<ChangeAffectedSite>();
     public DbSet<ChangeReferenceLink> ChangeReferenceLinks => Set<ChangeReferenceLink>();
     public DbSet<ChangeTemplate> ChangeTemplates => Set<ChangeTemplate>();
+    public DbSet<ChangeTemplateAffectedSystem> ChangeTemplateAffectedSystems => Set<ChangeTemplateAffectedSystem>();
     public DbSet<CabMeeting> CabMeetings => Set<CabMeeting>();
     public DbSet<CabMeetingItem> CabMeetingItems => Set<CabMeetingItem>();
     public DbSet<CabMeetingTeamAttendance> CabMeetingTeamAttendances => Set<CabMeetingTeamAttendance>();

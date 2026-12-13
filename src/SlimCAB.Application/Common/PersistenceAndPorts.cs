@@ -20,6 +20,7 @@ public interface IAppDbContext : IAsyncDisposable, IDisposable
     DbSet<ChangeAffectedSite> ChangeAffectedSites { get; }
     DbSet<ChangeReferenceLink> ChangeReferenceLinks { get; }
     DbSet<ChangeTemplate> ChangeTemplates { get; }
+    DbSet<ChangeTemplateAffectedSystem> ChangeTemplateAffectedSystems { get; }
     DbSet<CabMeeting> CabMeetings { get; }
     DbSet<CabMeetingItem> CabMeetingItems { get; }
     DbSet<CabMeetingTeamAttendance> CabMeetingTeamAttendances { get; }

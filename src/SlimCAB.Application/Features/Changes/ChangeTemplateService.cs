@@ -10,9 +10,7 @@ public sealed record ChangeTemplateDto(
     string Name,
     Guid TeamId,
     string TeamName,
-    Guid PrimarySystemId,
-    string PrimarySystemCode,
-    string PrimarySystemName,
+    IReadOnlyList<AffectedSystemRefDto> AffectedSystems,
     ChangeCategory DefaultCategory,
     ImpactLevel DefaultImpactLevel,
     int DefaultDowntimeMinutes,
@@ -25,12 +23,17 @@ public sealed record ChangeTemplateDto(
     int StartHourUtc,
     int StartMinuteUtc,
     int DurationMinutes,
-    DateTime? NextOccurrenceUtc);
+    DateTime? NextOccurrenceUtc)
+{
+    public string SystemCodesDisplay => AffectedSystems.Count == 0
+        ? "-"
+        : string.Join(", ", AffectedSystems.Select(s => s.Code));
+}
 
 public sealed record CreateChangeTemplateRequest(
     string Name,
     Guid TeamId,
-    Guid PrimarySystemId,
+    IReadOnlyList<Guid> AffectedSystemIds,
     ChangeCategory DefaultCategory,
     ImpactLevel DefaultImpactLevel,
     int DefaultDowntimeMinutes,
@@ -68,7 +71,7 @@ public sealed class ChangeTemplateService
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var query = db.ChangeTemplates.AsNoTracking()
             .Include(t => t.Team)
-            .Include(t => t.PrimarySystem)
+            .Include(t => t.AffectedSystems).ThenInclude(s => s.ManagedSystem)
             .Where(t => t.IsActive);
 
         if (teamId.HasValue)
@@ -82,14 +85,22 @@ public sealed class ChangeTemplateService
         return list.Select(t =>
         {
             var next = CalculateUpcomingOccurrences(t, now, 45).FirstOrDefault();
+            var systems = t.AffectedSystems
+                .Where(s => s.ManagedSystem is not null)
+                .OrderBy(s => s.ManagedSystem!.Code)
+                .Select(s => new AffectedSystemRefDto(
+                    s.ManagedSystemId,
+                    s.ManagedSystem!.Code,
+                    s.ManagedSystem.Name,
+                    s.ManagedSystem.Criticality))
+                .ToList();
+
             return new ChangeTemplateDto(
                 t.Id,
                 t.Name,
                 t.TeamId,
                 t.Team?.Name ?? string.Empty,
-                t.PrimarySystemId,
-                t.PrimarySystem?.Code ?? string.Empty,
-                t.PrimarySystem?.Name ?? string.Empty,
+                systems,
                 t.DefaultCategory,
                 t.DefaultImpactLevel,
                 t.DefaultDowntimeMinutes,
@@ -114,7 +125,6 @@ public sealed class ChangeTemplateService
             Id = Guid.NewGuid(),
             Name = request.Name.Trim(),
             TeamId = request.TeamId,
-            PrimarySystemId = request.PrimarySystemId,
             DefaultCategory = request.DefaultCategory,
             DefaultImpactLevel = request.DefaultImpactLevel,
             DefaultDowntimeMinutes = request.DefaultDowntimeMinutes,
@@ -131,6 +141,15 @@ public sealed class ChangeTemplateService
             IsActive = true
         };
 
+        foreach (var sysId in request.AffectedSystemIds.Where(id => id != Guid.Empty).Distinct())
+        {
+            entity.AffectedSystems.Add(new ChangeTemplateAffectedSystem
+            {
+                ChangeTemplateId = entity.Id,
+                ManagedSystemId = sysId
+            });
+        }
+
         db.ChangeTemplates.Add(entity);
         await db.SaveChangesAsync(ct);
         return entity.Id;
@@ -143,7 +162,9 @@ public sealed class ChangeTemplateService
         CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
-        var template = await db.ChangeTemplates.FirstOrDefaultAsync(t => t.Id == templateId && t.IsActive, ct);
+        var template = await db.ChangeTemplates
+            .Include(t => t.AffectedSystems)
+            .FirstOrDefaultAsync(t => t.Id == templateId && t.IsActive, ct);
         if (template is null) return 0;
 
         var now = _clock.UtcNow;
@@ -170,7 +191,6 @@ public sealed class ChangeTemplateService
                 Title = $"{template.DefaultTitle} ({occStart:yyyy-MM-dd})",
                 Summary = template.DefaultSummary,
                 SubmittingTeamId = template.TeamId,
-                PrimarySystemId = template.PrimarySystemId,
                 Category = template.DefaultCategory,
                 Status = ChangeStatus.Draft,
                 PlannedStartUtc = occStart,
@@ -187,6 +207,15 @@ public sealed class ChangeTemplateService
                 CreatedAtUtc = now,
                 UpdatedAtUtc = now
             };
+
+            foreach (var sys in template.AffectedSystems)
+            {
+                draft.AffectedSystems.Add(new ChangeAffectedSystem
+                {
+                    ChangeRequestId = draft.Id,
+                    ManagedSystemId = sys.ManagedSystemId
+                });
+            }
 
             db.ChangeRequests.Add(draft);
             _auditWriter.Record(

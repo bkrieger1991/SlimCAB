@@ -33,12 +33,12 @@ public sealed class IcsFeedGenerator : IIcsFeedGenerator
             AppendLine(sb, $"DTSTAMP:{stamp}");
             AppendLine(sb, $"DTSTART:{c.PlannedStartUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}");
             AppendLine(sb, $"DTEND:{c.PlannedEndUtc.Value.ToUniversalTime():yyyyMMdd'T'HHmmss'Z'}");
-            AppendLine(sb, $"SUMMARY:{EscapeText($"[{c.PrimarySystemCode}] {c.Title}")}");
+            AppendLine(sb, $"SUMMARY:{EscapeText($"[{c.SystemCodesDisplay}] {c.Title}")}");
 
             var descParts = new List<string>
             {
                 $"Team: {c.SubmittingTeamName}",
-                $"System: {c.PrimarySystemCode} - {c.PrimarySystemName}",
+                $"Systems: {c.SystemCodesDisplay}",
                 $"Category: {c.Category}",
                 $"Impact: {c.ImpactLevel}" + (c.DowntimeMinutes > 0 ? $" ({c.DowntimeMinutes} min)" : string.Empty),
                 $"Status: {c.Status}"

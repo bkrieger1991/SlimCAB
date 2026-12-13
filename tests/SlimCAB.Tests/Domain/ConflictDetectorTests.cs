@@ -20,24 +20,28 @@ public class ConflictDetectorTests
     }
 
     [Fact]
-    public void Detect_FindsSameSystemRelatedSystemAndScopedHardFreeze()
+    public void Detect_FindsDirectAndRelatedOverlapsAcrossMultipleAffectedSystems()
     {
-        var erp = Guid.NewGuid();
-        var edi = Guid.NewGuid();
+        var auth = Guid.NewGuid();
+        var orders = Guid.NewGuid();
+        var billing = Guid.NewGuid();
+        var warehouse = Guid.NewGuid();
         var site1 = Guid.NewGuid();
         var start = new DateTime(2026, 12, 16, 6, 0, 0, DateTimeKind.Utc);
         var end = start.AddHours(1);
 
+        // Candidate 1 shares 2nd system (orders). Candidate 2 touches warehouse, which depends on orders (2nd system).
         var otherChanges = new List<ConflictCandidateChange>
         {
-            new(Guid.NewGuid(), "ERP Patch", "ERP Team", erp, "ERP", [], start.AddMinutes(15), end, ChangeStatus.Approved),
-            new(Guid.NewGuid(), "EDI Restart", "EDI Team", edi, "EDI", [], start, end, ChangeStatus.Scheduled),
-            new(Guid.NewGuid(), "Draft Ignored", "ERP Team", erp, "ERP", [], start, end, ChangeStatus.Draft)
+            new(Guid.NewGuid(), "Orders Schema Update", "Orders Team", [orders], ["ORDERS"], start.AddMinutes(15), end, ChangeStatus.Approved),
+            new(Guid.NewGuid(), "WMS Sync", "WMS Team", [warehouse], ["WMS"], start, end, ChangeStatus.Scheduled),
+            new(Guid.NewGuid(), "Draft Ignored", "Auth Team", [auth], ["AUTH"], start, end, ChangeStatus.Draft)
         };
 
         var deps = new List<SystemDependency>
         {
-            new() { SourceSystemId = erp, TargetSystemId = edi, DependencyType = DependencyType.DependsOn }
+            new() { SourceSystemId = orders, TargetSystemId = warehouse, DependencyType = DependencyType.Impacts },
+            new() { SourceSystemId = auth, TargetSystemId = billing, DependencyType = DependencyType.DependsOn }
         };
 
         var freezes = new List<FreezeWindow>
@@ -58,18 +62,23 @@ public class ConflictDetectorTests
 
         var conflicts = _detector.Detect(
             selfChangeId: null,
-            primarySystemId: erp,
-            secondarySystemIds: [],
+            affectedSystemIds: [auth, orders],
             affectedSiteIds: [site1],
             plannedStartUtc: start,
             plannedEndUtc: end,
             otherChanges: otherChanges,
             dependencies: deps,
-            systemCodeLookup: new Dictionary<Guid, string> { [erp] = "ERP", [edi] = "EDI" },
+            systemCodeLookup: new Dictionary<Guid, string>
+            {
+                [auth] = "AUTH",
+                [orders] = "ORDERS",
+                [billing] = "BILLING",
+                [warehouse] = "WMS"
+            },
             freezeWindows: freezes);
 
-        Assert.Contains(conflicts, c => c.Kind == ConflictKind.SameSystemOverlap);
-        Assert.Contains(conflicts, c => c.Kind == ConflictKind.RelatedSystemOverlap);
+        Assert.Contains(conflicts, c => c.Kind == ConflictKind.SameSystemOverlap && c.Title.Contains("ORDERS"));
+        Assert.Contains(conflicts, c => c.Kind == ConflictKind.RelatedSystemOverlap && c.Title.Contains("WMS"));
         Assert.Contains(conflicts, c => c.Kind == ConflictKind.FreezeWindow && c.IsHardFreeze);
         Assert.Equal(3, conflicts.Count);
     }

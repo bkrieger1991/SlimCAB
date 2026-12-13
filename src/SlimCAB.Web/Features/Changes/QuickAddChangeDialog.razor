@@ -34,13 +34,12 @@
                 </MudItem>
 
                 <MudItem xs="12" md="7">
-                    <SystemPicker Systems="_systems"
-                                  Value="_primarySystemId"
-                                  ValueChanged="OnPrimarySystemChangedAsync"
-                                  PreferredTeamId="_currentUser?.TeamId"
-                                  Label="Primary System"
-                                  Required="true"
-                                  Clearable="false" />
+                    <MultiSystemPicker Systems="_systems"
+                                       Values="_affectedSystemIds"
+                                       ValuesChanged="OnAffectedSystemsChangedAsync"
+                                       PreferredTeamId="_currentUser?.TeamId"
+                                       Label="Affected Systems (1 or more)"
+                                       Required="true" />
                 </MudItem>
 
                 <MudItem xs="12" md="5">
@@ -154,15 +153,7 @@
                                     </MudSelect>
                                 </MudItem>
 
-                                <MudItem xs="12" md="6">
-                                    <MudSelect T="Guid" MultiSelection="true" @bind-SelectedValues="_secondarySystemIds" Label="Secondary Systems" Variant="Variant.Outlined" Margin="Margin.Dense">
-                                        @foreach (var sys in _systems)
-                                        {
-                                            <MudSelectItem T="Guid" Value="sys.Id">@sys.Code - @sys.Name</MudSelectItem>
-                                        }
-                                    </MudSelect>
-                                </MudItem>
-                                <MudItem xs="12" md="6">
+                                <MudItem xs="12">
                                     <MudSelect T="Guid" MultiSelection="true"
                                                SelectedValues="_affectedSiteIds"
                                                SelectedValuesChanged="OnSitesChangedAsync"
@@ -229,7 +220,7 @@
     private IReadOnlyList<SystemDto> _systems = [];
     private IReadOnlyList<SiteDto> _sites = [];
 
-    private Guid? _primarySystemId;
+    private List<Guid> _affectedSystemIds = [];
     private Guid _submittingTeamId;
     private string _title = string.Empty;
     private string _summary = string.Empty;
@@ -246,7 +237,6 @@
     private string _stakeholdersToNotify = string.Empty;
     private string _freezeExceptionReason = string.Empty;
 
-    private IReadOnlyCollection<Guid> _secondarySystemIds = new HashSet<Guid>();
     private IReadOnlyCollection<Guid> _affectedSiteIds = new HashSet<Guid>();
     private List<ReferenceLinkDto> _links = [];
     private IReadOnlyList<DetectedConflict> _conflicts = [];
@@ -269,7 +259,7 @@
                 _title = c.Title;
                 _summary = c.Summary;
                 _submittingTeamId = c.SubmittingTeamId;
-                _primarySystemId = c.PrimarySystemId;
+                _affectedSystemIds = c.AffectedSystems.Select(s => s.Id).ToList();
                 _category = c.Category;
                 _plannedStartText = c.PlannedStartUtc?.ToString("yyyy-MM-dd HH:mm") ?? string.Empty;
                 _plannedEndText = c.PlannedEndUtc?.ToString("yyyy-MM-dd HH:mm") ?? string.Empty;
@@ -281,7 +271,6 @@
                 _rollbackNotes = c.RollbackNotes;
                 _stakeholdersToNotify = detail.StakeholdersToNotify;
                 _freezeExceptionReason = detail.FreezeExceptionReason;
-                _secondarySystemIds = detail.SecondarySystemIds.ToHashSet();
                 _affectedSiteIds = detail.AffectedSiteIds.ToHashSet();
                 _links = c.ReferenceLinks.ToList();
                 _conflicts = detail.CurrentConflicts;
@@ -301,22 +290,22 @@
 
     private async Task HandleSuggestedSystemAsync(Guid systemId)
     {
-        if (!_primarySystemId.HasValue || _primarySystemId == Guid.Empty)
+        if (!_affectedSystemIds.Contains(systemId))
         {
-            _primarySystemId = systemId;
+            _affectedSystemIds = new List<Guid>(_affectedSystemIds) { systemId };
             var sys = _systems.FirstOrDefault(s => s.Id == systemId);
             if (sys is not null)
             {
-                _suggestedHint = $"System \"{sys.Code} - {sys.Name}\" pre-selected from pasted link.";
+                _suggestedHint = $"System \"{sys.Code} - {sys.Name}\" added from pasted link.";
             }
             EvaluateProgressiveDisclosure();
             await RefreshConflictsAsync();
         }
     }
 
-    private async Task OnPrimarySystemChangedAsync(Guid? sysId)
+    private async Task OnAffectedSystemsChangedAsync(List<Guid> systemIds)
     {
-        _primarySystemId = sysId;
+        _affectedSystemIds = systemIds;
         EvaluateProgressiveDisclosure();
         await RefreshConflictsAsync();
     }
@@ -374,7 +363,7 @@
 
     private async Task RefreshConflictsAsync()
     {
-        if (!_primarySystemId.HasValue
+        if (_affectedSystemIds.Count == 0
             || !DateTime.TryParse(_plannedStartText, out var start)
             || !DateTime.TryParse(_plannedEndText, out var end)
             || end <= start)
@@ -385,8 +374,7 @@
 
         _conflicts = await ChangeQueryService.CheckConflictsAsync(
             ChangeId,
-            _primarySystemId.Value,
-            _secondarySystemIds.ToList(),
+            _affectedSystemIds,
             _affectedSiteIds.ToList(),
             DateTime.SpecifyKind(start, DateTimeKind.Utc),
             DateTime.SpecifyKind(end, DateTimeKind.Utc));
@@ -396,10 +384,11 @@
 
     private void EvaluateProgressiveDisclosure()
     {
-        var sysCrit = _systems.FirstOrDefault(s => s.Id == _primarySystemId)?.Criticality ?? SystemCriticality.Medium;
+        var selectedSystems = _systems.Where(s => _affectedSystemIds.Contains(s.Id)).ToList();
+        var highestCrit = selectedSystems.Count > 0 ? selectedSystems.Max(s => s.Criticality) : SystemCriticality.Medium;
         var hasHardFreeze = _conflicts.Any(c => c.IsHardFreeze);
 
-        if (StateMachine.RequiresExtendedDetails(_category, _impactLevel, _riskLevel, sysCrit, hasHardFreeze))
+        if (StateMachine.RequiresExtendedDetails(_category, _impactLevel, _riskLevel, highestCrit, hasHardFreeze))
         {
             _detailsExpanded = true;
         }
@@ -425,8 +414,7 @@
                 _title,
                 _summary,
                 _submittingTeamId,
-                _primarySystemId ?? Guid.Empty,
-                _secondarySystemIds.ToList(),
+                _affectedSystemIds,
                 _affectedSiteIds.ToList(),
                 _category,
                 asDraft,

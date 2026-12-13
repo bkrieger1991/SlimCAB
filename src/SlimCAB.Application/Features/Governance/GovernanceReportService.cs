@@ -76,9 +76,9 @@ public sealed class GovernanceReportService
 
         var query = db.ChangeRequests.AsNoTracking()
             .Include(c => c.SubmittingTeam)
-            .Include(c => c.PrimarySystem)
             .Include(c => c.CreatedByUser)
             .Include(c => c.ReferenceLinks)
+            .Include(c => c.AffectedSystems).ThenInclude(s => s.ManagedSystem)
             .Include(c => c.AffectedSites).ThenInclude(s => s.Site)
             .Where(c => c.Status != ChangeStatus.Draft && c.Status != ChangeStatus.Canceled)
             .Where(c => (c.PlannedStartUtc ?? c.CreatedAtUtc) >= fromUtc
@@ -92,8 +92,7 @@ public sealed class GovernanceReportService
         if (filter.SystemId.HasValue)
         {
             var sysId = filter.SystemId.Value;
-            query = query.Where(c => c.PrimarySystemId == sysId
-                || c.SecondarySystems.Any(s => s.ManagedSystemId == sysId));
+            query = query.Where(c => c.AffectedSystems.Any(s => s.ManagedSystemId == sysId));
         }
 
         if (filter.SiteId.HasValue)
@@ -154,7 +153,7 @@ public sealed class GovernanceReportService
             .Select(c => new FreezeExceptionSummaryDto(
                 c.Id,
                 c.Title,
-                c.PrimarySystem?.Code ?? string.Empty,
+                string.Join(", ", c.AffectedSystems.Select(s => s.ManagedSystem?.Code ?? string.Empty).Where(x => x.Length > 0)),
                 c.SubmittingTeam?.Name ?? string.Empty,
                 c.PlannedStartUtc,
                 c.FreezeExceptionReason))

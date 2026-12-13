@@ -1,0 +1,116 @@
+@using SlimCAB.Application.Features.Catalog
+
+<div>
+    <MudAutocomplete T="SystemDto"
+                     @ref="_autocomplete"
+                     Label="@Label"
+                     Value="null"
+                     ValueChanged="OnSystemAddedAsync"
+                     SearchFunc="SearchSystemsAsync"
+                     ToStringFunc="@(s => s is null ? string.Empty : $"{s.Code} - {s.Name}")"
+                     Placeholder="Search and add affected systems..."
+                     Variant="Variant.Outlined"
+                     Margin="Margin.Dense"
+                     Clearable="true"
+                     ResetValueOnEmptyText="true"
+                     Required="@(Required && Values.Count == 0)"
+                     AdornmentIcon="@Icons.Material.Outlined.Dns"
+                     Adornment="Adornment.Start">
+        <ItemTemplate Context="sys">
+            <div class="d-flex align-center justify-space-between" style="width: 100%;">
+                <div>
+                    <MudText Typo="Typo.body2">
+                        <span class="mono-text mr-1">@sys.Code</span> @sys.Name
+                    </MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        Owner: @sys.OwnerTeamName (@sys.Criticality)
+                    </MudText>
+                </div>
+                @if (PreferredTeamId.HasValue && sys.OwnerTeamId == PreferredTeamId.Value)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">Your Team</MudChip>
+                }
+            </div>
+        </ItemTemplate>
+    </MudAutocomplete>
+
+    @if (SelectedSystems.Count > 0)
+    {
+        <div class="d-flex flex-wrap gap-1 mt-2">
+            @foreach (var sys in SelectedSystems)
+            {
+                <MudChip T="string"
+                         Size="Size.Small"
+                         Color="@(sys.Criticality == SystemCriticality.Critical ? Color.Error : Color.Primary)"
+                         Variant="Variant.Outlined"
+                         Icon="@Icons.Material.Outlined.Dns"
+                         OnClose="@(() => RemoveSystemAsync(sys.Id))">
+                    @($"{sys.Code} - {sys.Name}")
+                </MudChip>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<SystemDto> Systems { get; set; } = [];
+    [Parameter] public List<Guid> Values { get; set; } = [];
+    [Parameter] public EventCallback<List<Guid>> ValuesChanged { get; set; }
+    [Parameter] public Guid? PreferredTeamId { get; set; }
+    [Parameter] public string Label { get; set; } = "Affected Systems";
+    [Parameter] public bool Required { get; set; }
+
+    private MudAutocomplete<SystemDto>? _autocomplete;
+
+    private IReadOnlyList<SystemDto> SelectedSystems =>
+        Systems.Where(s => Values.Contains(s.Id)).OrderBy(s => s.Code).ToList();
+
+    private async Task OnSystemAddedAsync(SystemDto? system)
+    {
+        if (system is null)
+        {
+            return;
+        }
+
+        if (!Values.Contains(system.Id))
+        {
+            var updated = new List<Guid>(Values) { system.Id };
+            await ValuesChanged.InvokeAsync(updated);
+        }
+
+        if (_autocomplete is not null)
+        {
+            await _autocomplete.ClearAsync();
+        }
+    }
+
+    private async Task RemoveSystemAsync(Guid systemId)
+    {
+        if (Values.Contains(systemId))
+        {
+            var updated = Values.Where(id => id != systemId).ToList();
+            await ValuesChanged.InvokeAsync(updated);
+        }
+    }
+
+    private Task<IEnumerable<SystemDto>> SearchSystemsAsync(string? query, CancellationToken ct)
+    {
+        var available = Systems
+            .Where(s => !Values.Contains(s.Id))
+            .OrderByDescending(s => PreferredTeamId.HasValue && s.OwnerTeamId == PreferredTeamId.Value)
+            .ThenBy(s => s.Name);
+
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return Task.FromResult<IEnumerable<SystemDto>>(available);
+        }
+
+        var term = query.Trim();
+        var filtered = available.Where(s =>
+            s.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || s.Code.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || s.OwnerTeamName.Contains(term, StringComparison.OrdinalIgnoreCase));
+
+        return Task.FromResult<IEnumerable<SystemDto>>(filtered);
+    }
+}

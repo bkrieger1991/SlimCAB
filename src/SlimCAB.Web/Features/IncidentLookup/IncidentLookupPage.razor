@@ -232,9 +232,12 @@
                     <MudChip T="string" Size="Size.Small" Color="@(item.IsDirect ? Color.Primary : Color.Info)" Variant="Variant.Outlined">
                         @item.RelationshipLabel
                     </MudChip>
-                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">
-                        <span class="mono-text">@c.PrimarySystemCode</span>
-                    </MudChip>
+                    @foreach (var sys in c.AffectedSystems)
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">
+                            <span class="mono-text">@sys.Code</span>
+                        </MudChip>
+                    }
                     <StatusBadge Status="c.Status" />
                     <RiskImpactBadge Category="c.Category" RiskLevel="c.RiskLevel" ImpactLevel="c.ImpactLevel" DowntimeMinutes="c.DowntimeMinutes" />
                     @if (c.CausedIncident)

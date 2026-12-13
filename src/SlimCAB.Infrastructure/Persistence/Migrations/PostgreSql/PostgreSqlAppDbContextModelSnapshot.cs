@@ -380,9 +380,6 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
                     b.Property<DateTime?>("PlannedStartUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("PrimarySystemId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("RiskLevel")
                         .IsRequired()
                         .HasMaxLength(24)
@@ -441,9 +438,9 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
 
                     b.HasIndex("CreatedByUserId");
 
-                    b.HasIndex("PlannedStartUtc", "PlannedEndUtc");
+                    b.HasIndex("Status");
 
-                    b.HasIndex("PrimarySystemId", "Status");
+                    b.HasIndex("PlannedStartUtc", "PlannedEndUtc");
 
                     b.HasIndex("SubmittingTeamId", "Status");
 
@@ -508,9 +505,6 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
-                    b.Property<Guid>("PrimarySystemId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("RecurrencePattern")
                         .IsRequired()
                         .HasMaxLength(24)
@@ -532,11 +526,24 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PrimarySystemId");
-
                     b.HasIndex("TeamId");
 
                     b.ToTable("ChangeTemplates");
+                });
+
+            modelBuilder.Entity("SlimCAB.Domain.Entities.ChangeTemplateAffectedSystem", b =>
+                {
+                    b.Property<Guid>("ChangeTemplateId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ManagedSystemId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ChangeTemplateId", "ManagedSystemId");
+
+                    b.HasIndex("ManagedSystemId");
+
+                    b.ToTable("ChangeTemplateAffectedSystems");
                 });
 
             modelBuilder.Entity("SlimCAB.Domain.Entities.FreezeWindow", b =>
@@ -877,7 +884,7 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
             modelBuilder.Entity("SlimCAB.Domain.Entities.ChangeAffectedSystem", b =>
                 {
                     b.HasOne("SlimCAB.Domain.Entities.ChangeRequest", "ChangeRequest")
-                        .WithMany("SecondarySystems")
+                        .WithMany("AffectedSystems")
                         .HasForeignKey("ChangeRequestId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -912,12 +919,6 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("SlimCAB.Domain.Entities.ManagedSystem", "PrimarySystem")
-                        .WithMany()
-                        .HasForeignKey("PrimarySystemId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("SlimCAB.Domain.Entities.Team", "SubmittingTeam")
                         .WithMany()
                         .HasForeignKey("SubmittingTeamId")
@@ -926,28 +927,37 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
 
                     b.Navigation("CreatedByUser");
 
-                    b.Navigation("PrimarySystem");
-
                     b.Navigation("SubmittingTeam");
                 });
 
             modelBuilder.Entity("SlimCAB.Domain.Entities.ChangeTemplate", b =>
                 {
-                    b.HasOne("SlimCAB.Domain.Entities.ManagedSystem", "PrimarySystem")
-                        .WithMany()
-                        .HasForeignKey("PrimarySystemId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("SlimCAB.Domain.Entities.Team", "Team")
                         .WithMany()
                         .HasForeignKey("TeamId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.Navigation("PrimarySystem");
-
                     b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("SlimCAB.Domain.Entities.ChangeTemplateAffectedSystem", b =>
+                {
+                    b.HasOne("SlimCAB.Domain.Entities.ChangeTemplate", "ChangeTemplate")
+                        .WithMany("AffectedSystems")
+                        .HasForeignKey("ChangeTemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SlimCAB.Domain.Entities.ManagedSystem", "ManagedSystem")
+                        .WithMany()
+                        .HasForeignKey("ManagedSystemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ChangeTemplate");
+
+                    b.Navigation("ManagedSystem");
                 });
 
             modelBuilder.Entity("SlimCAB.Domain.Entities.FreezeWindowSite", b =>
@@ -1059,11 +1069,16 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
                 {
                     b.Navigation("AffectedSites");
 
+                    b.Navigation("AffectedSystems");
+
                     b.Navigation("AuditEvents");
 
                     b.Navigation("ReferenceLinks");
+                });
 
-                    b.Navigation("SecondarySystems");
+            modelBuilder.Entity("SlimCAB.Domain.Entities.ChangeTemplate", b =>
+                {
+                    b.Navigation("AffectedSystems");
                 });
 
             modelBuilder.Entity("SlimCAB.Domain.Entities.FreezeWindow", b =>

@@ -19,12 +19,12 @@ public class ChangeStateMachineTests
     }
 
     [Fact]
-    public void Validate_AllowsMinimalFieldsForDraft()
+    public void Validate_AllowsMinimalFieldsForDraft_AndRequiresAtLeastOneSystem()
     {
-        var input = new ChangeValidationInput(
+        var validDraft = new ChangeValidationInput(
             Title: "WIP database index",
             Summary: "",
-            PrimarySystemId: Guid.NewGuid(),
+            AffectedSystemIds: [Guid.NewGuid(), Guid.NewGuid()],
             Category: ChangeCategory.Normal,
             IsDraft: true,
             PlannedStartUtc: null,
@@ -36,30 +36,35 @@ public class ChangeStateMachineTests
             RollbackNotes: "",
             FreezeExceptionReason: "");
 
-        var result = _sm.Validate(input, SystemCriticality.Medium, hasHardFreezeConflict: false);
-        Assert.True(result.IsValid);
+        Assert.True(_sm.Validate(validDraft, SystemCriticality.Medium, hasHardFreezeConflict: false).IsValid);
+
+        var noSystemDraft = validDraft with { AffectedSystemIds = [] };
+        var result = _sm.Validate(noSystemDraft, SystemCriticality.Medium, hasHardFreezeConflict: false);
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.Contains("At least one affected system", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
-    public void Validate_EnforcesRollbackAndFreezeException_WhenScheduledUnderRiskOrFreeze()
+    public void Validate_EnforcesRollbackAndFreezeException_WhenScheduledUnderCriticalSystemOrFreeze()
     {
         var now = DateTime.UtcNow;
         var input = new ChangeValidationInput(
-            Title: "Schema migration",
-            Summary: "Add new index",
-            PrimarySystemId: Guid.NewGuid(),
+            Title: "Multi-service schema migration",
+            Summary: "Add new index across billing and orders",
+            AffectedSystemIds: [Guid.NewGuid(), Guid.NewGuid()],
             Category: ChangeCategory.Normal,
             IsDraft: false,
             PlannedStartUtc: now.AddHours(1),
             PlannedEndUtc: now.AddHours(2),
             ImpactLevel: ImpactLevel.MaintenanceWindow,
             DowntimeMinutes: 0,
-            RiskLevel: RiskLevel.High,
-            RollbackCapability: RollbackCapability.NoDirectRollback,
+            RiskLevel: RiskLevel.Low,
+            RollbackCapability: RollbackCapability.AutomatedOrSimple,
             RollbackNotes: "",
             FreezeExceptionReason: "");
 
-        var result = _sm.Validate(input, SystemCriticality.High, hasHardFreezeConflict: true);
+        // Even with Low risk, highestSystemCriticality == Critical enforces rollback notes.
+        var result = _sm.Validate(input, SystemCriticality.Critical, hasHardFreezeConflict: true);
 
         Assert.False(result.IsValid);
         Assert.Equal(3, result.Errors.Count);

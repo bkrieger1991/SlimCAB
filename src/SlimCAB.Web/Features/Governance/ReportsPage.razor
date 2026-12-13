@@ -120,7 +120,7 @@
                 <MudTable Items="_report.EmergencyChanges" Dense="true" Elevation="0">
                     <HeaderContent><MudTh>System</MudTh><MudTh>Title</MudTh><MudTh>Team</MudTh><MudTh>Status</MudTh></HeaderContent>
                     <RowTemplate>
-                        <MudTd><span class="mono-text">@context.PrimarySystemCode</span></MudTd>
+                        <MudTd><span class="mono-text">@context.SystemCodesDisplay</span></MudTd>
                         <MudTd><MudLink Href="@($"/changes/{context.Id}")">@context.Title</MudLink></MudTd>
                         <MudTd>@context.SubmittingTeamName</MudTd>
                         <MudTd><StatusBadge Status="context.Status" /></MudTd>
@@ -136,7 +136,7 @@
                 <MudTable Items="_report.FailedOrIncidentChanges" Dense="true" Elevation="0">
                     <HeaderContent><MudTh>System</MudTh><MudTh>Title</MudTh><MudTh>Team</MudTh><MudTh>Status</MudTh></HeaderContent>
                     <RowTemplate>
-                        <MudTd><span class="mono-text">@context.PrimarySystemCode</span></MudTd>
+                        <MudTd><span class="mono-text">@context.SystemCodesDisplay</span></MudTd>
                         <MudTd><MudLink Href="@($"/changes/{context.Id}")">@context.Title</MudLink></MudTd>
                         <MudTd>@context.SubmittingTeamName</MudTd>
                         <MudTd><StatusBadge Status="context.Status" /></MudTd>

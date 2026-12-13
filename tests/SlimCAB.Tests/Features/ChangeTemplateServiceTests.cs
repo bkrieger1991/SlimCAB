@@ -61,7 +61,7 @@ public class ChangeTemplateServiceTests
         var actor = new CurrentUserInfo(user.Id, user.Username, user.DisplayName, "", UserRole.TeamMember, team.Id, team.Name);
 
         var tplId = await service.CreateAsync(new CreateChangeTemplateRequest(
-            "WMS Weekly", team.Id, sys.Id, ChangeCategory.Standard,
+            "WMS Weekly", team.Id, [sys.Id], ChangeCategory.Standard,
             ImpactLevel.None, 0, RiskLevel.Low, "WMS Routine", "Weekly release", "",
             RecurrencePattern.Weekly, DayOfWeek.Thursday, 17, 0, 30));
 

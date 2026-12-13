@@ -93,8 +93,12 @@
                     }
                 </MudTd>
                 <MudTd>
-                    <span class="mono-text">@context.PrimarySystemCode</span>
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">@context.PrimarySystemName</MudText>
+                    <div class="d-flex flex-wrap gap-1">
+                        @foreach (var sys in context.AffectedSystems)
+                        {
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@sys.Code</MudChip>
+                        }
+                    </div>
                 </MudTd>
                 <MudTd>
                     <MudLink Href="@($"/changes/{context.Id}")" Typo="Typo.body2" Style="font-weight: 600;">@context.Title</MudLink>
@@ -158,7 +162,7 @@
                 <MudTh>Actions</MudTh>
             </HeaderContent>
             <RowTemplate>
-                <MudTd><span class="mono-text">@context.PrimarySystemCode</span></MudTd>
+                <MudTd><span class="mono-text">@context.SystemCodesDisplay</span></MudTd>
                 <MudTd>
                     <MudLink Href="@($"/changes/{context.Id}")" Typo="Typo.body2" Style="font-weight: 600;">@context.Title</MudLink>
                     <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block">@context.Summary</MudText>
@@ -210,7 +214,7 @@
                                         <span class="mono-text" style="min-width: 110px;">
                                             @item.PlannedStartUtc?.ToString("HH:mm") - @item.PlannedEndUtc?.ToString("HH:mm")
                                         </span>
-                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@item.PrimarySystemCode</MudChip>
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@item.SystemCodesDisplay</MudChip>
                                         <MudLink Href="@($"/changes/{item.Id}")" Typo="Typo.body2" Style="font-weight: 600;">@item.Title</MudLink>
                                         <MudText Typo="Typo.caption" Color="Color.Secondary">(@item.SubmittingTeamName)</MudText>
                                     </div>
@@ -238,7 +242,7 @@
                 <MudTh>Actions</MudTh>
             </HeaderContent>
             <RowTemplate>
-                <MudTd><span class="mono-text">@context.PrimarySystemCode</span></MudTd>
+                <MudTd><span class="mono-text">@context.SystemCodesDisplay</span></MudTd>
                 <MudTd>
                     <MudLink Href="@($"/changes/{context.Id}")" Typo="Typo.body2" Style="font-weight: 600;">@context.Title</MudLink>
                 </MudTd>
@@ -268,7 +272,7 @@
                         <MudTextField @bind-Value="_tplName" Label="Series Name" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="WMS Sprint Release" />
                     </MudItem>
                     <MudItem xs="12" md="3">
-                        <SystemPicker Systems="_systems" @bind-Value="_tplSystemId" PreferredTeamId="_currentUser?.TeamId" Label="System" Clearable="false" />
+                        <MultiSystemPicker Systems="_systems" @bind-Values="_tplSystemIds" PreferredTeamId="_currentUser?.TeamId" Label="Affected Systems" />
                     </MudItem>
                     <MudItem xs="12" md="2">
                         <MudSelect T="RecurrencePattern" @bind-Value="_tplPattern" Label="Cadence" Variant="Variant.Outlined" Margin="Margin.Dense">
@@ -320,7 +324,7 @@
                     <MudText Typo="Typo.body2" Style="font-weight:600;">@context.Name</MudText>
                     <MudText Typo="Typo.caption" Color="Color.Secondary">@context.TeamName</MudText>
                 </MudTd>
-                <MudTd><span class="mono-text">@context.PrimarySystemCode</span></MudTd>
+                <MudTd><span class="mono-text">@context.SystemCodesDisplay</span></MudTd>
                 <MudTd>@($"{context.RecurrencePattern}, {context.DayOfWeek} {context.StartHourUtc:00}:{context.StartMinuteUtc:00} UTC ({context.DurationMinutes}m)")</MudTd>
                 <MudTd><span class="mono-text">@(context.NextOccurrenceUtc?.ToString("yyyy-MM-dd HH:mm") ?? "None")</span></MudTd>
                 <MudTd>
@@ -356,7 +360,7 @@
     private List<IGrouping<DateTime, ChangeListItemDto>> _calendarGroups = [];
 
     private string _tplName = string.Empty;
-    private Guid? _tplSystemId;
+    private List<Guid> _tplSystemIds = [];
     private RecurrencePattern _tplPattern = RecurrencePattern.BiWeekly;
     private DayOfWeek _tplDay = DayOfWeek.Thursday;
     private int _tplHour = 17;
@@ -410,19 +414,20 @@
 
     private async Task CreateTemplateAsync()
     {
-        if (_currentUser is null || string.IsNullOrWhiteSpace(_tplName) || !_tplSystemId.HasValue || string.IsNullOrWhiteSpace(_tplTitle))
+        if (_currentUser is null || string.IsNullOrWhiteSpace(_tplName) || _tplSystemIds.Count == 0 || string.IsNullOrWhiteSpace(_tplTitle))
         {
-            Snackbar.Add("Series name, system, and default title are required.", Severity.Warning);
+            Snackbar.Add("Series name, at least one system, and default title are required.", Severity.Warning);
             return;
         }
 
         var teamId = _currentUser.TeamId ?? _teams.FirstOrDefault()?.Id ?? Guid.Empty;
         await ChangeTemplateService.CreateAsync(new CreateChangeTemplateRequest(
-            _tplName, teamId, _tplSystemId.Value, ChangeCategory.Standard,
+            _tplName, teamId, _tplSystemIds, ChangeCategory.Standard,
             ImpactLevel.None, 0, RiskLevel.Low, _tplTitle, _tplSummary, string.Empty,
             _tplPattern, _tplDay, _tplHour, 0, _tplDuration));
 
         _tplName = string.Empty;
+        _tplSystemIds = [];
         _tplTitle = string.Empty;
         _tplSummary = string.Empty;
         await LoadChangesAsync();

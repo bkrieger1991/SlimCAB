@@ -23,8 +23,8 @@ public sealed class CsvAuditExporter : ICsvAuditExporter
             sb.AppendLine(string.Join(",",
                 Escape(c.Id.ToString()),
                 Escape(c.Title),
-                Escape(c.PrimarySystemCode),
-                Escape(c.PrimarySystemName),
+                Escape(c.SystemCodesDisplay),
+                Escape(string.Join(", ", c.AffectedSystems.Select(s => s.Name))),
                 Escape(c.SubmittingTeamName),
                 Escape(c.Category.ToString()),
                 Escape(c.Status.ToString()),
@@ -240,11 +240,11 @@ public sealed class PdfManagementReportExporter : IPdfManagementReportExporter
 
         DrawSection(
             $"Emergency Changes ({report.EmergencyChanges.Count})",
-            report.EmergencyChanges.Select(c => $"[{c.PrimarySystemCode}] {c.Title} ({c.SubmittingTeamName}, {c.Status})"));
+            report.EmergencyChanges.Select(c => $"[{c.SystemCodesDisplay}] {c.Title} ({c.SubmittingTeamName}, {c.Status})"));
 
         DrawSection(
-            $"Failed & Incident-Causing Changes ({report.FailedOrIncidentChanges.Count})",
-            report.FailedOrIncidentChanges.Select(c => $"[{c.PrimarySystemCode}] {c.Title} ({c.SubmittingTeamName}, {c.Status})"));
+            $"Failed & Incident Changes ({report.FailedOrIncidentChanges.Count})",
+            report.FailedOrIncidentChanges.Select(c => $"[{c.SystemCodesDisplay}] {c.Title} ({c.SubmittingTeamName}, {c.Status})"));
 
         DrawSection(
             $"Freeze Exceptions ({report.FreezeExceptions.Count})",

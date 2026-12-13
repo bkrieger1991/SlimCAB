@@ -14,9 +14,6 @@ public class ChangeRequest
     public Guid SubmittingTeamId { get; set; }
     public Team? SubmittingTeam { get; set; }
 
-    public Guid PrimarySystemId { get; set; }
-    public ManagedSystem? PrimarySystem { get; set; }
-
     public ChangeCategory Category { get; set; } = ChangeCategory.Normal;
     public ChangeStatus Status { get; set; } = ChangeStatus.Draft;
 
@@ -47,14 +44,14 @@ public class ChangeRequest
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 
-    public ICollection<ChangeAffectedSystem> SecondarySystems { get; set; } = new List<ChangeAffectedSystem>();
+    public ICollection<ChangeAffectedSystem> AffectedSystems { get; set; } = new List<ChangeAffectedSystem>();
     public ICollection<ChangeAffectedSite> AffectedSites { get; set; } = new List<ChangeAffectedSite>();
     public ICollection<ChangeReferenceLink> ReferenceLinks { get; set; } = new List<ChangeReferenceLink>();
     public ICollection<AuditEvent> AuditEvents { get; set; } = new List<AuditEvent>();
 }
 
 /// <summary>
-/// Secondary system impacted by a change request.
+/// Managed system impacted by a change request.
 /// </summary>
 public class ChangeAffectedSystem
 {
@@ -96,8 +93,6 @@ public class ChangeTemplate
     public string Name { get; set; } = string.Empty;
     public Guid TeamId { get; set; }
     public Team? Team { get; set; }
-    public Guid PrimarySystemId { get; set; }
-    public ManagedSystem? PrimarySystem { get; set; }
 
     public ChangeCategory DefaultCategory { get; set; } = ChangeCategory.Standard;
     public ImpactLevel DefaultImpactLevel { get; set; } = ImpactLevel.None;
@@ -115,4 +110,17 @@ public class ChangeTemplate
     public DateTime AnchorDateUtc { get; set; } = DateTime.UtcNow.Date;
     public string SkippedDatesCsv { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
+
+    public ICollection<ChangeTemplateAffectedSystem> AffectedSystems { get; set; } = new List<ChangeTemplateAffectedSystem>();
+}
+
+/// <summary>
+/// Managed system targeted by a recurring change template.
+/// </summary>
+public class ChangeTemplateAffectedSystem
+{
+    public Guid ChangeTemplateId { get; set; }
+    public ChangeTemplate? ChangeTemplate { get; set; }
+    public Guid ManagedSystemId { get; set; }
+    public ManagedSystem? ManagedSystem { get; set; }
 }

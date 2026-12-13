@@ -60,10 +60,9 @@ public sealed class IncidentLookupService
 
         var baseQuery = db.ChangeRequests.AsNoTracking()
             .Include(c => c.SubmittingTeam)
-            .Include(c => c.PrimarySystem)
             .Include(c => c.CreatedByUser)
             .Include(c => c.ReferenceLinks)
-            .Include(c => c.SecondarySystems)
+            .Include(c => c.AffectedSystems).ThenInclude(s => s.ManagedSystem)
             .Include(c => c.AffectedSites).ThenInclude(s => s.Site)
             .Where(c => c.Status != ChangeStatus.Draft && c.Status != ChangeStatus.Canceled)
             .Where(c =>
@@ -98,8 +97,9 @@ public sealed class IncidentLookupService
                 c.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || c.Summary.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || c.RollbackNotes.Contains(term, StringComparison.OrdinalIgnoreCase)
-                || (c.PrimarySystem?.Code.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
-                || (c.PrimarySystem?.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                || c.AffectedSystems.Any(s => s.ManagedSystem != null && (
+                    s.ManagedSystem.Code.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || s.ManagedSystem.Name.Contains(term, StringComparison.OrdinalIgnoreCase)))
                 || c.ReferenceLinks.Any(l => l.Url.Contains(term, StringComparison.OrdinalIgnoreCase) || l.Label.Contains(term, StringComparison.OrdinalIgnoreCase)))
                 .ToList();
         }
@@ -128,8 +128,7 @@ public sealed class IncidentLookupService
         foreach (var c in candidates)
         {
             var dto = ChangeQueryService.MapListItem(c);
-            var isDirect = c.PrimarySystemId == targetSystemId
-                || c.SecondarySystems.Any(s => s.ManagedSystemId == targetSystemId);
+            var isDirect = c.AffectedSystems.Any(s => s.ManagedSystemId == targetSystemId);
 
             if (isDirect)
             {
@@ -137,11 +136,9 @@ public sealed class IncidentLookupService
                 continue;
             }
 
-            var matchedNode = relatedMap.TryGetValue(c.PrimarySystemId, out var primaryNode)
-                ? primaryNode
-                : c.SecondarySystems
-                    .Select(s => relatedMap.TryGetValue(s.ManagedSystemId, out var n) ? n : null)
-                    .FirstOrDefault(n => n is not null);
+            var matchedNode = c.AffectedSystems
+                .Select(s => relatedMap.TryGetValue(s.ManagedSystemId, out var n) ? n : null)
+                .FirstOrDefault(n => n is not null);
 
             if (matchedNode is not null)
             {

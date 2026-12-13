@@ -55,21 +55,20 @@ public class GovernanceReportServiceTests
                     Title = "Standard patch",
                     Summary = "Routine",
                     SubmittingTeamId = team.Id,
-                    PrimarySystemId = sys.Id,
                     Category = ChangeCategory.Standard,
                     Status = ChangeStatus.Completed,
                     CreatedAtUtc = now.AddHours(-26),
                     PlannedStartUtc = now.AddHours(-2),
                     PlannedEndUtc = now.AddHours(-1),
                     ActualCompletedAtUtc = now.AddHours(-1),
-                    CreatedByUserId = user.Id
+                    CreatedByUserId = user.Id,
+                    AffectedSystems = [new ChangeAffectedSystem { ManagedSystemId = sys.Id }]
                 },
                 new ChangeRequest
                 {
                     Title = "Emergency fix",
                     Summary = "Hotfix",
                     SubmittingTeamId = team.Id,
-                    PrimarySystemId = sys.Id,
                     Category = ChangeCategory.Emergency,
                     Status = ChangeStatus.RolledBack,
                     CausedIncident = true,
@@ -78,7 +77,8 @@ public class GovernanceReportServiceTests
                     PlannedStartUtc = now.AddHours(-4),
                     PlannedEndUtc = now.AddHours(-3),
                     ActualCompletedAtUtc = now.AddHours(-3),
-                    CreatedByUserId = user.Id
+                    CreatedByUserId = user.Id,
+                    AffectedSystems = [new ChangeAffectedSystem { ManagedSystemId = sys.Id }]
                 });
             await db.SaveChangesAsync();
         }

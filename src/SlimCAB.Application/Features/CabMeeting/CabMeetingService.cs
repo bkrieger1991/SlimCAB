@@ -71,7 +71,7 @@ public sealed class CabMeetingService
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var meeting = await db.CabMeetings.AsNoTracking()
             .Include(m => m.Items).ThenInclude(i => i.ChangeRequest!).ThenInclude(c => c.SubmittingTeam)
-            .Include(m => m.Items).ThenInclude(i => i.ChangeRequest!).ThenInclude(c => c.PrimarySystem)
+            .Include(m => m.Items).ThenInclude(i => i.ChangeRequest!).ThenInclude(c => c.AffectedSystems).ThenInclude(s => s.ManagedSystem)
             .Include(m => m.Items).ThenInclude(i => i.ChangeRequest!).ThenInclude(c => c.CreatedByUser)
             .Include(m => m.Items).ThenInclude(i => i.ChangeRequest!).ThenInclude(c => c.ReferenceLinks)
             .Include(m => m.Items).ThenInclude(i => i.ChangeRequest!).ThenInclude(c => c.AffectedSites).ThenInclude(s => s.Site)
@@ -144,7 +144,7 @@ public sealed class CabMeetingService
         var now = _clock.UtcNow;
         var candidateEntities = await db.ChangeRequests
             .Include(c => c.SubmittingTeam)
-            .Include(c => c.SecondarySystems)
+            .Include(c => c.AffectedSystems)
             .Include(c => c.AffectedSites)
             .Where(c => c.Status == ChangeStatus.Scheduled
                 || c.Status == ChangeStatus.InReview
@@ -164,7 +164,7 @@ public sealed class CabMeetingService
             var hasHardFreeze = c.PlannedStartUtc.HasValue && c.PlannedEndUtc.HasValue && freezes.Any(f =>
                 ConflictDetector.WindowsOverlap(c.PlannedStartUtc.Value, c.PlannedEndUtc.Value, f.StartUtc, f.EndUtc)
                 && (f.AppliesToAllSystems
-                    || f.TargetSystems.Any(ts => ts.ManagedSystemId == c.PrimarySystemId || c.SecondarySystems.Any(ss => ss.ManagedSystemId == ts.ManagedSystemId))
+                    || f.TargetSystems.Any(ts => c.AffectedSystems.Any(cs => cs.ManagedSystemId == ts.ManagedSystemId))
                     || f.TargetSites.Any(ts => c.AffectedSites.Any(asite => asite.SiteId == ts.SiteId))));
 
             return new AgendaCandidate(
@@ -406,7 +406,7 @@ public sealed class CabMeetingService
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var meeting = await db.CabMeetings
-            .Include(m => m.Items).ThenInclude(i => i.ChangeRequest!).ThenInclude(c => c.PrimarySystem)
+            .Include(m => m.Items).ThenInclude(i => i.ChangeRequest!).ThenInclude(c => c.AffectedSystems).ThenInclude(s => s.ManagedSystem)
             .Include(m => m.Items).ThenInclude(i => i.ChangeRequest!).ThenInclude(c => c.SubmittingTeam)
             .Include(m => m.TeamAttendances).ThenInclude(a => a.Team)
             .FirstOrDefaultAsync(m => m.Id == meetingId, ct);
@@ -466,7 +466,9 @@ public sealed class CabMeetingService
             foreach (var item in list)
             {
                 var c = item.ChangeRequest;
-                var sys = c?.PrimarySystem?.Code ?? "-";
+                var sys = c?.AffectedSystems.Count > 0
+                    ? string.Join(", ", c.AffectedSystems.Select(s => s.ManagedSystem?.Code).Where(x => !string.IsNullOrWhiteSpace(x)))
+                    : "-";
                 var team = c?.SubmittingTeam?.ShortCode ?? "-";
                 var window = c?.PlannedStartUtc.HasValue == true
                     ? $"{c.PlannedStartUtc:yyyy-MM-dd HH:mm} UTC"

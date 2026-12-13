@@ -26,7 +26,7 @@
                             @item.Title
                         </MudLink>
                         <MudText Typo="Typo.caption" Color="Color.Secondary" Class="ml-2">
-                            @item.PrimarySystemCode | Ended @(item.PlannedEndUtc?.ToString("yyyy-MM-dd HH:mm")) UTC
+                            @item.SystemCodesDisplay | Ended @(item.PlannedEndUtc?.ToString("yyyy-MM-dd HH:mm")) UTC
                         </MudText>
                     </div>
                     <div class="d-flex flex-wrap gap-1">

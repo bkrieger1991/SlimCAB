@@ -22,15 +22,14 @@ public sealed record ConflictCandidateChange(
     Guid Id,
     string Title,
     string TeamName,
-    Guid PrimarySystemId,
-    string PrimarySystemCode,
-    IReadOnlyCollection<Guid> SecondarySystemIds,
+    IReadOnlyList<Guid> AffectedSystemIds,
+    IReadOnlyList<string> AffectedSystemCodes,
     DateTime PlannedStartUtc,
     DateTime PlannedEndUtc,
     ChangeStatus Status);
 
 /// <summary>
-/// Detects overlapping changes on identical or dependent systems as well as active freeze windows.
+/// Detects overlapping changes across any affected or dependent system as well as active freeze windows.
 /// </summary>
 public sealed class ConflictDetector
 {
@@ -46,8 +45,7 @@ public sealed class ConflictDetector
 
     public IReadOnlyList<DetectedConflict> Detect(
         Guid? selfChangeId,
-        Guid primarySystemId,
-        IReadOnlyCollection<Guid> secondarySystemIds,
+        IReadOnlyCollection<Guid> affectedSystemIds,
         IReadOnlyCollection<Guid> affectedSiteIds,
         DateTime plannedStartUtc,
         DateTime plannedEndUtc,
@@ -56,16 +54,30 @@ public sealed class ConflictDetector
         IReadOnlyDictionary<Guid, string> systemCodeLookup,
         IReadOnlyCollection<FreezeWindow> freezeWindows)
     {
-        if (plannedEndUtc <= plannedStartUtc)
+        if (plannedEndUtc <= plannedStartUtc || affectedSystemIds.Count == 0)
         {
             return [];
         }
 
         var conflicts = new List<DetectedConflict>();
-        var targetSystemIds = new HashSet<Guid>(secondarySystemIds) { primarySystemId };
+        var targetSystemIds = affectedSystemIds.Where(id => id != Guid.Empty).ToHashSet();
+        if (targetSystemIds.Count == 0)
+        {
+            return [];
+        }
 
-        var relatedNodes = _graphResolver.ResolveRelatedSystems(primarySystemId, dependencies, systemCodeLookup, maxHops: 1);
-        var relatedIds = relatedNodes.Select(n => n.SystemId).ToHashSet();
+        var relatedIds = new HashSet<Guid>();
+        foreach (var sysId in targetSystemIds)
+        {
+            var nodes = _graphResolver.ResolveRelatedSystems(sysId, dependencies, systemCodeLookup, maxHops: 1);
+            foreach (var node in nodes)
+            {
+                if (!targetSystemIds.Contains(node.SystemId))
+                {
+                    relatedIds.Add(node.SystemId);
+                }
+            }
+        }
 
         foreach (var candidate in otherChanges)
         {
@@ -84,25 +96,32 @@ public sealed class ConflictDetector
                 continue;
             }
 
-            var candidateSystems = new HashSet<Guid>(candidate.SecondarySystemIds) { candidate.PrimarySystemId };
+            var candidateSystems = candidate.AffectedSystemIds.ToHashSet();
+            var directOverlapIds = targetSystemIds.Intersect(candidateSystems).ToList();
 
-            if (targetSystemIds.Overlaps(candidateSystems))
+            if (directOverlapIds.Count > 0)
             {
+                var overlapCodes = string.Join(", ", directOverlapIds.Select(id => ResolveCode(id, systemCodeLookup)));
                 conflicts.Add(new DetectedConflict(
                     ConflictKind.SameSystemOverlap,
-                    $"Overlap on {candidate.PrimarySystemCode}",
-                    $"Overlap detected: {candidate.PrimarySystemCode} has \"{candidate.Title}\" ({candidate.TeamName}) from {candidate.PlannedStartUtc:HH:mm} to {candidate.PlannedEndUtc:HH:mm} UTC.",
+                    $"Overlap on {overlapCodes}",
+                    $"Overlap detected: {overlapCodes} has \"{candidate.Title}\" ({candidate.TeamName}) from {candidate.PlannedStartUtc:HH:mm} to {candidate.PlannedEndUtc:HH:mm} UTC.",
                     IsHardFreeze: false,
                     ConflictingChangeId: candidate.Id));
             }
-            else if (relatedIds.Overlaps(candidateSystems))
+            else
             {
-                conflicts.Add(new DetectedConflict(
-                    ConflictKind.RelatedSystemOverlap,
-                    $"Related system {candidate.PrimarySystemCode}",
-                    $"Related system {candidate.PrimarySystemCode} has \"{candidate.Title}\" ({candidate.TeamName}) in the same time window.",
-                    IsHardFreeze: false,
-                    ConflictingChangeId: candidate.Id));
+                var relatedOverlapIds = relatedIds.Intersect(candidateSystems).ToList();
+                if (relatedOverlapIds.Count > 0)
+                {
+                    var relatedCodes = string.Join(", ", relatedOverlapIds.Select(id => ResolveCode(id, systemCodeLookup)));
+                    conflicts.Add(new DetectedConflict(
+                        ConflictKind.RelatedSystemOverlap,
+                        $"Related system {relatedCodes}",
+                        $"Related system {relatedCodes} has \"{candidate.Title}\" ({candidate.TeamName}) in the same time window.",
+                        IsHardFreeze: false,
+                        ConflictingChangeId: candidate.Id));
+                }
             }
         }
 
@@ -133,4 +152,9 @@ public sealed class ConflictDetector
 
         return conflicts;
     }
+
+    private static string ResolveCode(Guid id, IReadOnlyDictionary<Guid, string> lookup)
+        => lookup.TryGetValue(id, out var code) && !string.IsNullOrWhiteSpace(code)
+            ? code
+            : id.ToString()[..8];
 }

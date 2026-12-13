@@ -5,7 +5,7 @@ namespace SlimCAB.Domain.Services;
 public sealed record ChangeValidationInput(
     string Title,
     string Summary,
-    Guid PrimarySystemId,
+    IReadOnlyCollection<Guid> AffectedSystemIds,
     ChangeCategory Category,
     bool IsDraft,
     DateTime? PlannedStartUtc,
@@ -55,17 +55,17 @@ public sealed class ChangeStateMachine
         ChangeCategory category,
         ImpactLevel impact,
         RiskLevel risk,
-        SystemCriticality systemCriticality,
+        SystemCriticality highestSystemCriticality,
         bool hasHardFreezeConflict)
         => impact != ImpactLevel.None
         || risk == RiskLevel.High
         || category == ChangeCategory.Emergency
-        || systemCriticality == SystemCriticality.Critical
+        || highestSystemCriticality == SystemCriticality.Critical
         || hasHardFreezeConflict;
 
     public ChangeValidationResult Validate(
         ChangeValidationInput input,
-        SystemCriticality systemCriticality,
+        SystemCriticality highestSystemCriticality,
         bool hasHardFreezeConflict)
     {
         var errors = new List<string>();
@@ -75,9 +75,9 @@ public sealed class ChangeStateMachine
             errors.Add("Title is required.");
         }
 
-        if (input.PrimarySystemId == Guid.Empty)
+        if (input.AffectedSystemIds.Count == 0 || input.AffectedSystemIds.All(id => id == Guid.Empty))
         {
-            errors.Add("Primary system is required.");
+            errors.Add("At least one affected system is required.");
         }
 
         if (!input.IsDraft)
@@ -104,7 +104,7 @@ public sealed class ChangeStateMachine
             if ((input.RiskLevel == RiskLevel.High
                 || input.ImpactLevel == ImpactLevel.MaintenanceWindow
                 || input.RollbackCapability == RollbackCapability.NoDirectRollback
-                || systemCriticality == SystemCriticality.Critical)
+                || highestSystemCriticality == SystemCriticality.Critical)
                 && string.IsNullOrWhiteSpace(input.RollbackNotes))
             {
                 errors.Add("Rollback plan notes are required for high-risk, maintenance-window, critical-system, or non-reversible changes.");

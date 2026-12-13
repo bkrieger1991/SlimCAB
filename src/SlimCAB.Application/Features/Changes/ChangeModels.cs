@@ -5,6 +5,12 @@ namespace SlimCAB.Application.Features.Changes;
 
 public sealed record ReferenceLinkDto(string Url, string Label);
 
+public sealed record AffectedSystemRefDto(
+    Guid Id,
+    string Code,
+    string Name,
+    SystemCriticality Criticality);
+
 public sealed record ChangeListItemDto(
     Guid Id,
     string Title,
@@ -13,10 +19,7 @@ public sealed record ChangeListItemDto(
     string SubmittingTeamName,
     string SubmittingTeamShortCode,
     string SubmittingTeamColor,
-    Guid PrimarySystemId,
-    string PrimarySystemCode,
-    string PrimarySystemName,
-    SystemCriticality PrimarySystemCriticality,
+    IReadOnlyList<AffectedSystemRefDto> AffectedSystems,
     ChangeCategory Category,
     ChangeStatus Status,
     DateTime? PlannedStartUtc,
@@ -34,7 +37,16 @@ public sealed record ChangeListItemDto(
     string CreatedByDisplayName,
     DateTime CreatedAtUtc,
     IReadOnlyList<ReferenceLinkDto> ReferenceLinks,
-    IReadOnlyList<string> AffectedSiteNames);
+    IReadOnlyList<string> AffectedSiteNames)
+{
+    public string SystemCodesDisplay => AffectedSystems.Count == 0
+        ? "-"
+        : string.Join(", ", AffectedSystems.Select(s => s.Code));
+
+    public SystemCriticality HighestCriticality => AffectedSystems.Count == 0
+        ? SystemCriticality.Medium
+        : AffectedSystems.Max(s => s.Criticality);
+}
 
 public sealed record AuditEventDto(
     Guid Id,
@@ -51,8 +63,6 @@ public sealed record ChangeDetailDto(
     string FreezeExceptionReason,
     string IncidentReferenceUrl,
     string IncidentNotes,
-    IReadOnlyList<Guid> SecondarySystemIds,
-    IReadOnlyList<string> SecondarySystemCodes,
     IReadOnlyList<Guid> AffectedSiteIds,
     IReadOnlyList<AuditEventDto> AuditHistory,
     IReadOnlyList<DetectedConflict> CurrentConflicts);
@@ -62,8 +72,7 @@ public sealed record SaveChangeRequest(
     string Title,
     string Summary,
     Guid SubmittingTeamId,
-    Guid PrimarySystemId,
-    IReadOnlyList<Guid> SecondarySystemIds,
+    IReadOnlyList<Guid> AffectedSystemIds,
     IReadOnlyList<Guid> AffectedSiteIds,
     ChangeCategory Category,
     bool SaveAsDraft,

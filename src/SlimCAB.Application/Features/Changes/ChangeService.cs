@@ -36,9 +36,9 @@ public sealed class ChangeQueryService
 
         var query = db.ChangeRequests.AsNoTracking()
             .Include(c => c.SubmittingTeam)
-            .Include(c => c.PrimarySystem)
             .Include(c => c.CreatedByUser)
             .Include(c => c.ReferenceLinks)
+            .Include(c => c.AffectedSystems).ThenInclude(s => s.ManagedSystem)
             .Include(c => c.AffectedSites).ThenInclude(s => s.Site)
             .AsQueryable();
 
@@ -50,8 +50,7 @@ public sealed class ChangeQueryService
         if (filter.SystemId.HasValue)
         {
             var sysId = filter.SystemId.Value;
-            query = query.Where(c => c.PrimarySystemId == sysId
-                || c.SecondarySystems.Any(s => s.ManagedSystemId == sysId));
+            query = query.Where(c => c.AffectedSystems.Any(s => s.ManagedSystemId == sysId));
         }
 
         if (filter.SiteId.HasValue)
@@ -88,8 +87,9 @@ public sealed class ChangeQueryService
             items = items.Where(c =>
                 c.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || c.Summary.Contains(term, StringComparison.OrdinalIgnoreCase)
-                || (c.PrimarySystem?.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
-                || (c.PrimarySystem?.Code.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                || c.AffectedSystems.Any(s => s.ManagedSystem != null && (
+                    s.ManagedSystem.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || s.ManagedSystem.Code.Contains(term, StringComparison.OrdinalIgnoreCase)))
                 || c.ReferenceLinks.Any(l => l.Url.Contains(term, StringComparison.OrdinalIgnoreCase)))
                 .ToList();
         }
@@ -106,9 +106,9 @@ public sealed class ChangeQueryService
 
         var items = await db.ChangeRequests.AsNoTracking()
             .Include(c => c.SubmittingTeam)
-            .Include(c => c.PrimarySystem)
             .Include(c => c.CreatedByUser)
             .Include(c => c.ReferenceLinks)
+            .Include(c => c.AffectedSystems).ThenInclude(s => s.ManagedSystem)
             .Include(c => c.AffectedSites).ThenInclude(s => s.Site)
             .Where(c => c.SubmittingTeamId == teamId
                 && (c.Status == ChangeStatus.Approved || c.Status == ChangeStatus.Scheduled || c.Status == ChangeStatus.InReview)
@@ -125,10 +125,9 @@ public sealed class ChangeQueryService
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var entity = await db.ChangeRequests.AsNoTracking()
             .Include(c => c.SubmittingTeam)
-            .Include(c => c.PrimarySystem)
             .Include(c => c.CreatedByUser)
             .Include(c => c.ReferenceLinks)
-            .Include(c => c.SecondarySystems).ThenInclude(s => s.ManagedSystem)
+            .Include(c => c.AffectedSystems).ThenInclude(s => s.ManagedSystem)
             .Include(c => c.AffectedSites).ThenInclude(s => s.Site)
             .Include(c => c.AuditEvents)
             .FirstOrDefaultAsync(c => c.Id == changeId, ct);
@@ -144,8 +143,7 @@ public sealed class ChangeQueryService
             conflicts = await CheckConflictsInternalAsync(
                 db,
                 entity.Id,
-                entity.PrimarySystemId,
-                entity.SecondarySystems.Select(s => s.ManagedSystemId).ToList(),
+                entity.AffectedSystems.Select(s => s.ManagedSystemId).ToList(),
                 entity.AffectedSites.Select(s => s.SiteId).ToList(),
                 entity.PlannedStartUtc.Value,
                 entity.PlannedEndUtc.Value,
@@ -170,8 +168,6 @@ public sealed class ChangeQueryService
             entity.FreezeExceptionReason,
             entity.IncidentReferenceUrl,
             entity.IncidentNotes,
-            entity.SecondarySystems.Select(s => s.ManagedSystemId).ToList(),
-            entity.SecondarySystems.Select(s => s.ManagedSystem?.Code ?? string.Empty).Where(c => c.Length > 0).ToList(),
             entity.AffectedSites.Select(s => s.SiteId).ToList(),
             audit,
             conflicts);
@@ -179,21 +175,20 @@ public sealed class ChangeQueryService
 
     public async Task<IReadOnlyList<DetectedConflict>> CheckConflictsAsync(
         Guid? selfChangeId,
-        Guid primarySystemId,
-        IReadOnlyCollection<Guid> secondarySystemIds,
+        IReadOnlyCollection<Guid> affectedSystemIds,
         IReadOnlyCollection<Guid> affectedSiteIds,
         DateTime plannedStartUtc,
         DateTime plannedEndUtc,
         CancellationToken ct = default)
     {
-        if (primarySystemId == Guid.Empty || plannedEndUtc <= plannedStartUtc)
+        if (affectedSystemIds.Count == 0 || plannedEndUtc <= plannedStartUtc)
         {
             return [];
         }
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         return await CheckConflictsInternalAsync(
-            db, selfChangeId, primarySystemId, secondarySystemIds, affectedSiteIds,
+            db, selfChangeId, affectedSystemIds, affectedSiteIds,
             plannedStartUtc, plannedEndUtc, ct);
     }
 
@@ -215,8 +210,7 @@ public sealed class ChangeQueryService
     internal async Task<IReadOnlyList<DetectedConflict>> CheckConflictsInternalAsync(
         IAppDbContext db,
         Guid? selfChangeId,
-        Guid primarySystemId,
-        IReadOnlyCollection<Guid> secondarySystemIds,
+        IReadOnlyCollection<Guid> affectedSystemIds,
         IReadOnlyCollection<Guid> affectedSiteIds,
         DateTime plannedStartUtc,
         DateTime plannedEndUtc,
@@ -227,8 +221,7 @@ public sealed class ChangeQueryService
 
         var otherEntities = await db.ChangeRequests.AsNoTracking()
             .Include(c => c.SubmittingTeam)
-            .Include(c => c.PrimarySystem)
-            .Include(c => c.SecondarySystems)
+            .Include(c => c.AffectedSystems).ThenInclude(s => s.ManagedSystem)
             .Where(c => c.PlannedStartUtc.HasValue && c.PlannedEndUtc.HasValue
                 && c.PlannedStartUtc.Value < windowBufferEnd
                 && c.PlannedEndUtc.Value > windowBufferStart
@@ -241,9 +234,8 @@ public sealed class ChangeQueryService
             c.Id,
             c.Title,
             c.SubmittingTeam?.Name ?? string.Empty,
-            c.PrimarySystemId,
-            c.PrimarySystem?.Code ?? string.Empty,
-            c.SecondarySystems.Select(s => s.ManagedSystemId).ToList(),
+            c.AffectedSystems.Select(s => s.ManagedSystemId).ToList(),
+            c.AffectedSystems.Select(s => s.ManagedSystem?.Code ?? string.Empty).Where(x => x.Length > 0).ToList(),
             c.PlannedStartUtc!.Value,
             c.PlannedEndUtc!.Value,
             c.Status)).ToList();
@@ -259,42 +251,52 @@ public sealed class ChangeQueryService
             .ToListAsync(ct);
 
         return _conflictDetector.Detect(
-            selfChangeId, primarySystemId, secondarySystemIds, affectedSiteIds,
+            selfChangeId, affectedSystemIds, affectedSiteIds,
             plannedStartUtc, plannedEndUtc, candidates, deps, codes, freezes);
     }
 
-    internal static ChangeListItemDto MapListItem(ChangeRequest c) => new(
-        c.Id,
-        c.Title,
-        c.Summary,
-        c.SubmittingTeamId,
-        c.SubmittingTeam?.Name ?? string.Empty,
-        c.SubmittingTeam?.ShortCode ?? string.Empty,
-        c.SubmittingTeam?.ColorHex ?? "#3B82F6",
-        c.PrimarySystemId,
-        c.PrimarySystem?.Code ?? string.Empty,
-        c.PrimarySystem?.Name ?? string.Empty,
-        c.PrimarySystem?.Criticality ?? SystemCriticality.Medium,
-        c.Category,
-        c.Status,
-        c.PlannedStartUtc,
-        c.PlannedEndUtc,
-        c.ActualCompletedAtUtc,
-        c.ImpactLevel,
-        c.DowntimeMinutes,
-        c.RiskLevel,
-        c.TestStatus,
-        c.RollbackCapability,
-        c.RollbackNotes,
-        c.DiscussionRequested,
-        c.NeedsPostReview,
-        c.CausedIncident,
-        c.CreatedByUser?.DisplayName ?? string.Empty,
-        c.CreatedAtUtc,
-        c.ReferenceLinks.Select(l => new ReferenceLinkDto(
-            l.Url,
-            string.IsNullOrWhiteSpace(l.Label) ? UrlPatternMatcher.BuildFallbackLabel(l.Url) : l.Label)).ToList(),
-        c.AffectedSites.Select(s => s.Site?.Name ?? string.Empty).Where(n => n.Length > 0).ToList());
+    internal static ChangeListItemDto MapListItem(ChangeRequest c)
+    {
+        var affectedSystems = c.AffectedSystems
+            .Where(s => s.ManagedSystem is not null)
+            .OrderBy(s => s.ManagedSystem!.Code)
+            .Select(s => new AffectedSystemRefDto(
+                s.ManagedSystemId,
+                s.ManagedSystem!.Code,
+                s.ManagedSystem.Name,
+                s.ManagedSystem.Criticality))
+            .ToList();
+
+        return new ChangeListItemDto(
+            c.Id,
+            c.Title,
+            c.Summary,
+            c.SubmittingTeamId,
+            c.SubmittingTeam?.Name ?? string.Empty,
+            c.SubmittingTeam?.ShortCode ?? string.Empty,
+            c.SubmittingTeam?.ColorHex ?? "#3B82F6",
+            affectedSystems,
+            c.Category,
+            c.Status,
+            c.PlannedStartUtc,
+            c.PlannedEndUtc,
+            c.ActualCompletedAtUtc,
+            c.ImpactLevel,
+            c.DowntimeMinutes,
+            c.RiskLevel,
+            c.TestStatus,
+            c.RollbackCapability,
+            c.RollbackNotes,
+            c.DiscussionRequested,
+            c.NeedsPostReview,
+            c.CausedIncident,
+            c.CreatedByUser?.DisplayName ?? string.Empty,
+            c.CreatedAtUtc,
+            c.ReferenceLinks.Select(l => new ReferenceLinkDto(
+                l.Url,
+                string.IsNullOrWhiteSpace(l.Label) ? UrlPatternMatcher.BuildFallbackLabel(l.Url) : l.Label)).ToList(),
+            c.AffectedSites.Select(s => s.Site?.Name ?? string.Empty).Where(n => n.Length > 0).ToList());
+    }
 }
 
 /// <summary>
@@ -329,12 +331,18 @@ public sealed class ChangeCommandService
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
-        var system = await db.ManagedSystems.AsNoTracking()
-            .FirstOrDefaultAsync(s => s.Id == request.PrimarySystemId, ct);
-        if (system is null)
+        var systemIds = request.AffectedSystemIds.Where(id => id != Guid.Empty).Distinct().ToList();
+        var systems = await db.ManagedSystems.AsNoTracking()
+            .Where(s => systemIds.Contains(s.Id))
+            .ToListAsync(ct);
+
+        if (systems.Count == 0)
         {
-            return new SaveChangeResult(false, null, ["Selected primary system was not found."], []);
+            return new SaveChangeResult(false, null, ["Select at least one valid affected system."], []);
         }
+
+        var highestCriticality = systems.Max(s => s.Criticality);
+        var systemCodes = string.Join(", ", systems.Select(s => s.Code).OrderBy(c => c));
 
         IReadOnlyList<DetectedConflict> conflicts = [];
         if (request.PlannedStartUtc.HasValue && request.PlannedEndUtc.HasValue)
@@ -342,8 +350,7 @@ public sealed class ChangeCommandService
             conflicts = await _queryService.CheckConflictsInternalAsync(
                 db,
                 request.Id,
-                request.PrimarySystemId,
-                request.SecondarySystemIds,
+                systemIds,
                 request.AffectedSiteIds,
                 request.PlannedStartUtc.Value,
                 request.PlannedEndUtc.Value,
@@ -354,7 +361,7 @@ public sealed class ChangeCommandService
         var validation = _stateMachine.Validate(new ChangeValidationInput(
             request.Title,
             request.Summary,
-            request.PrimarySystemId,
+            systemIds,
             request.Category,
             request.SaveAsDraft,
             request.PlannedStartUtc,
@@ -365,7 +372,7 @@ public sealed class ChangeCommandService
             request.RollbackCapability,
             request.RollbackNotes,
             request.FreezeExceptionReason),
-            system.Criticality,
+            highestCriticality,
             hasHardFreeze);
 
         if (!validation.IsValid)
@@ -389,12 +396,12 @@ public sealed class ChangeCommandService
         else
         {
             entity = await db.ChangeRequests
-                .Include(c => c.SecondarySystems)
+                .Include(c => c.AffectedSystems)
                 .Include(c => c.AffectedSites)
                 .Include(c => c.ReferenceLinks)
                 .FirstAsync(c => c.Id == request.Id!.Value, ct);
 
-            db.ChangeAffectedSystems.RemoveRange(entity.SecondarySystems);
+            db.ChangeAffectedSystems.RemoveRange(entity.AffectedSystems);
             db.ChangeAffectedSites.RemoveRange(entity.AffectedSites);
             db.ChangeReferenceLinks.RemoveRange(entity.ReferenceLinks);
         }
@@ -405,7 +412,6 @@ public sealed class ChangeCommandService
         entity.Title = request.Title.Trim();
         entity.Summary = request.Summary.Trim();
         entity.SubmittingTeamId = request.SubmittingTeamId;
-        entity.PrimarySystemId = request.PrimarySystemId;
         entity.Category = request.Category;
         entity.Status = targetStatus;
         entity.PlannedStartUtc = request.PlannedStartUtc.HasValue
@@ -429,12 +435,12 @@ public sealed class ChangeCommandService
             entity.NeedsPostReview = true;
         }
 
-        foreach (var secId in request.SecondarySystemIds.Where(id => id != request.PrimarySystemId).Distinct())
+        foreach (var sysId in systemIds)
         {
-            entity.SecondarySystems.Add(new ChangeAffectedSystem
+            entity.AffectedSystems.Add(new ChangeAffectedSystem
             {
                 ChangeRequestId = entity.Id,
-                ManagedSystemId = secId
+                ManagedSystemId = sysId
             });
         }
 
@@ -470,16 +476,16 @@ public sealed class ChangeCommandService
                 nameof(ChangeRequest),
                 entity.Id,
                 actor,
-                $"Change created in status {entity.Status} for {system.Code}",
+                $"Change created in status {entity.Status} for {systemCodes}",
                 changeRequestId: entity.Id,
-                details: new { entity.Title, Category = entity.Category.ToString(), Status = entity.Status.ToString() });
+                details: new { entity.Title, Systems = systemCodes, Category = entity.Category.ToString(), Status = entity.Status.ToString() });
         }
         else
         {
             var eventType = previousStatus != entity.Status ? AuditEventType.StatusChanged : AuditEventType.Updated;
             var summary = previousStatus != entity.Status
                 ? $"Status changed from {previousStatus} to {entity.Status}"
-                : $"Change details updated for {system.Code}";
+                : $"Change details updated for {systemCodes}";
 
             _auditWriter.Record(
                 db,
@@ -489,7 +495,7 @@ public sealed class ChangeCommandService
                 actor,
                 summary,
                 changeRequestId: entity.Id,
-                details: new { PreviousStatus = previousStatus.ToString(), NewStatus = entity.Status.ToString() });
+                details: new { PreviousStatus = previousStatus.ToString(), NewStatus = entity.Status.ToString(), Systems = systemCodes });
         }
 
         if (!request.SaveAsDraft && hasHardFreeze && !string.IsNullOrWhiteSpace(entity.FreezeExceptionReason))
@@ -512,7 +518,7 @@ public sealed class ChangeCommandService
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var source = await db.ChangeRequests.AsNoTracking()
-            .Include(c => c.SecondarySystems)
+            .Include(c => c.AffectedSystems)
             .Include(c => c.AffectedSites)
             .FirstOrDefaultAsync(c => c.Id == sourceChangeId, ct);
 
@@ -527,7 +533,6 @@ public sealed class ChangeCommandService
             Title = $"{source.Title} (Copy)",
             Summary = source.Summary,
             SubmittingTeamId = actor.TeamId ?? source.SubmittingTeamId,
-            PrimarySystemId = source.PrimarySystemId,
             Category = source.Category,
             Status = ChangeStatus.Draft,
             ImpactLevel = source.ImpactLevel,
@@ -542,9 +547,9 @@ public sealed class ChangeCommandService
             UpdatedAtUtc = _clock.UtcNow
         };
 
-        foreach (var sec in source.SecondarySystems)
+        foreach (var sys in source.AffectedSystems)
         {
-            clone.SecondarySystems.Add(new ChangeAffectedSystem { ChangeRequestId = clone.Id, ManagedSystemId = sec.ManagedSystemId });
+            clone.AffectedSystems.Add(new ChangeAffectedSystem { ChangeRequestId = clone.Id, ManagedSystemId = sys.ManagedSystemId });
         }
 
         foreach (var site in source.AffectedSites)
