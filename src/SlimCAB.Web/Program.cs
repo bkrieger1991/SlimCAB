@@ -32,6 +32,7 @@ app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapAuthAndHealthEndpoints();
+app.MapReportEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

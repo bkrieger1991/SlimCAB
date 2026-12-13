@@ -3,6 +3,7 @@ using SlimCAB.Application.Features.Admin;
 using SlimCAB.Application.Features.CabMeeting;
 using SlimCAB.Application.Features.Catalog;
 using SlimCAB.Application.Features.Changes;
+using SlimCAB.Application.Features.Governance;
 using SlimCAB.Application.Features.IncidentLookup;
 using SlimCAB.Domain.Services;
 
@@ -28,6 +29,7 @@ public static class DependencyInjection
         services.AddScoped<ChangeCommandService>();
         services.AddScoped<CabMeetingService>();
         services.AddScoped<IncidentLookupService>();
+        services.AddScoped<GovernanceReportService>();
 
         return services;
     }

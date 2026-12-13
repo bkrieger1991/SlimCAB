@@ -1,8 +1,222 @@
 @page "/reports"
 @attribute [Authorize]
+@using SlimCAB.Application.Features.Catalog
+@using SlimCAB.Application.Features.Governance
+@inject GovernanceReportService ReportService
+@inject CatalogService CatalogService
 
 <PageTitle>Reports and Audit - SlimCAB</PageTitle>
-<MudText Typo="Typo.h5" Class="mb-4">Reports &amp; Audit</MudText>
-<MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
-    Management KPI reports and exports will be implemented in Phase 6.
-</MudAlert>
+
+<div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-4">
+    <div>
+        <MudText Typo="Typo.h5">Reports &amp; Audit</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Executive KPIs, compliance metrics, and audit exports.</MudText>
+    </div>
+    <div class="d-flex gap-2">
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.TableView"
+                   Href="@BuildExportUrl("/api/reports/csv")" Target="_blank">
+            Export CSV
+        </MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PictureAsPdf"
+                   Href="@BuildExportUrl("/api/reports/pdf")" Target="_blank">
+            Export PDF Report
+        </MudButton>
+    </div>
+</div>
+
+<MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+    <div class="d-flex flex-wrap align-center gap-2 mb-3">
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mr-2">Period:</MudText>
+        <MudChip T="string" Size="Size.Small" Color="@(_period == "30d" ? Color.Primary : Color.Default)"
+                 Variant="@(_period == "30d" ? Variant.Filled : Variant.Outlined)"
+                 OnClick="@(() => ApplyPeriodAsync("30d"))">Last 30 Days</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="@(_period == "month" ? Color.Primary : Color.Default)"
+                 Variant="@(_period == "month" ? Variant.Filled : Variant.Outlined)"
+                 OnClick="@(() => ApplyPeriodAsync("month"))">This Month</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="@(_period == "quarter" ? Color.Primary : Color.Default)"
+                 Variant="@(_period == "quarter" ? Variant.Filled : Variant.Outlined)"
+                 OnClick="@(() => ApplyPeriodAsync("quarter"))">This Quarter</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="@(_period == "year" ? Color.Primary : Color.Default)"
+                 Variant="@(_period == "year" ? Variant.Filled : Variant.Outlined)"
+                 OnClick="@(() => ApplyPeriodAsync("year"))">This Year</MudChip>
+    </div>
+
+    <MudGrid Spacing="2">
+        <MudItem xs="12" md="3">
+            <MudSelect T="Guid?" Value="_siteId" ValueChanged="@(async v => { _siteId = v; await LoadReportAsync(); })"
+                       Label="Site" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                @foreach (var s in _sites)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)s.Id)">@s.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <SystemPicker Systems="_systems" Value="_systemId"
+                          ValueChanged="@(async v => { _systemId = v; await LoadReportAsync(); })"
+                          Label="System" />
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudSelect T="Guid?" Value="_teamId" ValueChanged="@(async v => { _teamId = v; await LoadReportAsync(); })"
+                       Label="Team" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                @foreach (var t in _teams)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)t.Id)">@t.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (_report is not null)
+{
+    <MudGrid Spacing="3" Class="mb-4">
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4 slimcab-card" Elevation="0">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Total Changes</MudText>
+                <MudText Typo="Typo.h4">@_report.TotalChanges</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    Std: @_report.StandardCount | Norm: @_report.NormalCount | Emg: @_report.EmergencyCount
+                </MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4 slimcab-card" Elevation="0">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Change Failure Rate</MudText>
+                <MudText Typo="Typo.h4" Color="@(_report.ChangeFailureRatePercent > 10 ? Color.Error : Color.Success)">
+                    @($"{_report.ChangeFailureRatePercent:0.0}%")
+                </MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    @($"{_report.FailedOrIncidentCount} of {_report.CompletedOrRolledBackCount} closed")
+                </MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4 slimcab-card" Elevation="0">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Emergency Ratio</MudText>
+                <MudText Typo="Typo.h4" Color="@(_report.EmergencyRatioPercent > 15 ? Color.Warning : Color.Info)">
+                    @($"{_report.EmergencyRatioPercent:0.0}%")
+                </MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    Freeze Exceptions: @_report.FreezeExceptionsCount
+                </MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4 slimcab-card" Elevation="0">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Feedback &amp; Lead Time</MudText>
+                <MudText Typo="Typo.h4">@($"{_report.FeedbackCompletionRatePercent:0.0}%")</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    Avg Lead Time: @($"{_report.AverageLeadTimeHours:0.0}h") | CABs: @_report.ClosedMeetingsCount
+                </MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="6">
+            <MudPaper Class="pa-4 slimcab-card" Elevation="0">
+                <MudText Typo="Typo.subtitle1" Class="mb-2">Emergency Changes (@_report.EmergencyChanges.Count)</MudText>
+                <MudTable Items="_report.EmergencyChanges" Dense="true" Elevation="0">
+                    <HeaderContent><MudTh>System</MudTh><MudTh>Title</MudTh><MudTh>Team</MudTh><MudTh>Status</MudTh></HeaderContent>
+                    <RowTemplate>
+                        <MudTd><span class="mono-text">@context.PrimarySystemCode</span></MudTd>
+                        <MudTd><MudLink Href="@($"/changes/{context.Id}")">@context.Title</MudLink></MudTd>
+                        <MudTd>@context.SubmittingTeamName</MudTd>
+                        <MudTd><StatusBadge Status="context.Status" /></MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent><MudText Typo="Typo.caption" Color="Color.Secondary" Class="pa-2">None in this period.</MudText></NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudPaper Class="pa-4 slimcab-card" Elevation="0">
+                <MudText Typo="Typo.subtitle1" Class="mb-2">Failed &amp; Incident Changes (@_report.FailedOrIncidentChanges.Count)</MudText>
+                <MudTable Items="_report.FailedOrIncidentChanges" Dense="true" Elevation="0">
+                    <HeaderContent><MudTh>System</MudTh><MudTh>Title</MudTh><MudTh>Team</MudTh><MudTh>Status</MudTh></HeaderContent>
+                    <RowTemplate>
+                        <MudTd><span class="mono-text">@context.PrimarySystemCode</span></MudTd>
+                        <MudTd><MudLink Href="@($"/changes/{context.Id}")">@context.Title</MudLink></MudTd>
+                        <MudTd>@context.SubmittingTeamName</MudTd>
+                        <MudTd><StatusBadge Status="context.Status" /></MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent><MudText Typo="Typo.caption" Color="Color.Secondary" Class="pa-2">None in this period.</MudText></NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12">
+            <MudPaper Class="pa-4 slimcab-card" Elevation="0">
+                <MudText Typo="Typo.subtitle1" Class="mb-2">Freeze Exceptions (@_report.FreezeExceptions.Count)</MudText>
+                <MudTable Items="_report.FreezeExceptions" Dense="true" Elevation="0">
+                    <HeaderContent><MudTh>System</MudTh><MudTh>Change</MudTh><MudTh>Team</MudTh><MudTh>Exception Reason</MudTh></HeaderContent>
+                    <RowTemplate>
+                        <MudTd><span class="mono-text">@context.SystemCode</span></MudTd>
+                        <MudTd><MudLink Href="@($"/changes/{context.ChangeId}")">@context.Title</MudLink></MudTd>
+                        <MudTd>@context.TeamName</MudTd>
+                        <MudTd>@context.ExceptionReason</MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent><MudText Typo="Typo.caption" Color="Color.Secondary" Class="pa-2">No freeze exceptions recorded.</MudText></NoRecordsContent>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private IReadOnlyList<SiteDto> _sites = [];
+    private IReadOnlyList<SystemDto> _systems = [];
+    private IReadOnlyList<TeamDto> _teams = [];
+    private GovernanceReportDto? _report;
+
+    private string _period = "30d";
+    private DateTime _fromUtc = DateTime.UtcNow.AddDays(-30);
+    private DateTime _toUtc = DateTime.UtcNow.AddDays(1);
+    private Guid? _siteId;
+    private Guid? _systemId;
+    private Guid? _teamId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _sites = await CatalogService.GetSitesAsync();
+        _systems = await CatalogService.GetSystemsAsync();
+        _teams = await CatalogService.GetTeamsAsync();
+        await LoadReportAsync();
+    }
+
+    private async Task ApplyPeriodAsync(string period)
+    {
+        _period = period;
+        var now = DateTime.UtcNow;
+        _toUtc = now.AddDays(1);
+
+        _fromUtc = period switch
+        {
+            "month" => new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc),
+            "quarter" => new DateTime(now.Year, ((now.Month - 1) / 3) * 3 + 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            "year" => new DateTime(now.Year, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            _ => now.AddDays(-30)
+        };
+
+        await LoadReportAsync();
+    }
+
+    private async Task LoadReportAsync()
+    {
+        _report = await ReportService.BuildReportAsync(new ReportFilterQuery(_fromUtc, _toUtc, _siteId, _systemId, _teamId));
+    }
+
+    private string BuildExportUrl(string basePath)
+    {
+        var query = new List<string>
+        {
+            $"from={Uri.EscapeDataString(_fromUtc.ToString("O"))}",
+            $"to={Uri.EscapeDataString(_toUtc.ToString("O"))}"
+        };
+        if (_siteId.HasValue) query.Add($"siteId={_siteId.Value}");
+        if (_systemId.HasValue) query.Add($"systemId={_systemId.Value}");
+        if (_teamId.HasValue) query.Add($"teamId={_teamId.Value}");
+        return $"{basePath}?{string.Join("&", query)}";
+    }
+}
