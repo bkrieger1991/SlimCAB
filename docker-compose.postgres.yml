@@ -1,0 +1,30 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      - POSTGRES_DB=slimcab
+      - POSTGRES_USER=slimcab
+      - POSTGRES_PASSWORD=slimcab_change_me
+    volumes:
+      - slimcab_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U slimcab"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  slimcab:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      - Database__Provider=PostgreSQL
+      - Database__ConnectionString=Host=postgres;Port=5432;Database=slimcab;Username=slimcab;Password=slimcab_change_me
+      - Auth__Mode=Local
+    restart: unless-stopped
+
+volumes:
+  slimcab_pgdata:

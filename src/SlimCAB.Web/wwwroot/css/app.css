@@ -1,0 +1,32 @@
+html, body {
+    background-color: #0F141B;
+    color: #E6EDF5;
+    margin: 0;
+    padding: 0;
+    font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+.mono-text {
+    font-family: "JetBrains Mono", Consolas, "Courier New", monospace;
+}
+
+.slimcab-card {
+    border: 1px solid #283342;
+    background-color: #161D26;
+}
+
+.slimcab-elevated {
+    border: 1px solid #283342;
+    background-color: #1E2733;
+}
+
+.spotlight-title {
+    font-size: 1.65rem;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.spotlight-summary {
+    font-size: 1.125rem;
+    line-height: 1.6;
+}

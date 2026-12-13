@@ -1,0 +1,20 @@
+services:
+  slimcab:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      - Database__Provider=Sqlite
+      - Database__ConnectionString=Data Source=/data/slimcab.db
+      - Auth__Mode=Local
+    volumes:
+      - slimcab_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  slimcab_data:

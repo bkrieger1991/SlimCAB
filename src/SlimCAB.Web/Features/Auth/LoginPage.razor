@@ -1,0 +1,78 @@
+@page "/auth/login"
+@attribute [AllowAnonymous]
+@using Microsoft.Extensions.Options
+@using SlimCAB.Infrastructure.Persistence
+@inject IOptions<AuthOptions> AuthOptionsAccessor
+
+<div style="min-height: 100vh; background-color: #0F141B; color: #E6EDF5; display: flex; align-items: center; justify-content: center; padding: 24px;">
+    <div style="width: 100%; max-width: 420px; background-color: #161D26; border: 1px solid #283342; border-radius: 8px; padding: 32px;">
+        <div style="margin-bottom: 24px;">
+            <h1 style="margin: 0 0 6px 0; font-size: 1.5rem; font-weight: 700; color: #E6EDF5;">SlimCAB</h1>
+            <p style="margin: 0; font-size: 0.875rem; color: #9FB0C3;">IT Change Coordination and CAB Meetings</p>
+        </div>
+
+        @if (Error is not null)
+        {
+            <div style="margin-bottom: 16px; padding: 10px 12px; border: 1px solid #EF4444; background-color: rgba(239,68,68,0.12); border-radius: 6px; color: #FCA5A5; font-size: 0.85rem;">
+                Invalid username or password. Please check your credentials and try again.
+            </div>
+        }
+
+        @if (ShowOidc)
+        {
+            <div style="margin-bottom: 20px;">
+                <a href="@($"/auth/oidc-login?returnUrl={Uri.EscapeDataString(ReturnUrl ?? "/")}")"
+                   style="display: block; text-align: center; background-color: #3B82F6; color: #FFFFFF; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600; font-size: 0.9rem;">
+                    Sign in with Single Sign-On
+                </a>
+            </div>
+        }
+
+        @if (ShowLocal)
+        {
+            @if (ShowOidc)
+            {
+                <div style="text-align: center; color: #9FB0C3; font-size: 0.78rem; margin: 16px 0; border-top: 1px solid #283342; padding-top: 16px;">
+                    Or sign in with a local account
+                </div>
+            }
+
+            <form method="post" action="/auth/login">
+                <input type="hidden" name="returnUrl" value="@(ReturnUrl ?? "/")" />
+                <div style="margin-bottom: 14px;">
+                    <label for="username" style="display: block; font-size: 0.8rem; color: #9FB0C3; margin-bottom: 6px;">Username</label>
+                    <input id="username" name="username" type="text" required autocomplete="username"
+                           style="width: 100%; box-sizing: border-box; padding: 10px 12px; background-color: #0F141B; border: 1px solid #283342; border-radius: 6px; color: #E6EDF5; font-size: 0.9rem;" />
+                </div>
+                <div style="margin-bottom: 20px;">
+                    <label for="password" style="display: block; font-size: 0.8rem; color: #9FB0C3; margin-bottom: 6px;">Password</label>
+                    <input id="password" name="password" type="password" required autocomplete="current-password"
+                           style="width: 100%; box-sizing: border-box; padding: 10px 12px; background-color: #0F141B; border: 1px solid #283342; border-radius: 6px; color: #E6EDF5; font-size: 0.9rem;" />
+                </div>
+                <button type="submit"
+                        style="width: 100%; padding: 10px 16px; background-color: #3B82F6; border: none; border-radius: 6px; color: #FFFFFF; font-weight: 600; font-size: 0.9rem; cursor: pointer;">
+                    Sign in
+                </button>
+            </form>
+        }
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery]
+    public string? Error { get; set; }
+
+    private AuthOptions Options => AuthOptionsAccessor.Value;
+
+    private bool ShowOidc =>
+        (string.Equals(Options.Mode, "Oidc", StringComparison.OrdinalIgnoreCase)
+         || string.Equals(Options.Mode, "Hybrid", StringComparison.OrdinalIgnoreCase))
+        && !string.IsNullOrWhiteSpace(Options.Oidc.Authority)
+        && !string.IsNullOrWhiteSpace(Options.Oidc.ClientId);
+
+    private bool ShowLocal =>
+        !string.Equals(Options.Mode, "Oidc", StringComparison.OrdinalIgnoreCase) || !ShowOidc;
+}

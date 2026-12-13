@@ -1,0 +1,117 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject ICurrentUserAccessor CurrentUserAccessor
+@inject IJSRuntime JS
+
+<MudThemeProvider Theme="SlimCabTheme.DarkTheme" IsDarkMode="true" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="0" Style="border-bottom: 1px solid #283342;">
+        <MudIconButton Icon="@Icons.Material.Outlined.Menu"
+                       Color="Color.Inherit"
+                       Edge="Edge.Start"
+                       OnClick="@(() => _drawerOpen = !_drawerOpen)" />
+        <MudText Typo="Typo.h6" Class="ml-2 mr-4" Style="font-weight: 700; letter-spacing: 0.02em;">SlimCAB</MudText>
+        <MudSpacer />
+        <MudTooltip Text="Incident Lookup (Shortcut: /)">
+            <MudIconButton Icon="@Icons.Material.Outlined.ManageSearch"
+                           Color="Color.Inherit"
+                           Href="/incident-lookup"
+                           Class="mr-1" />
+        </MudTooltip>
+        <AuthorizeView Policy="@AuthPolicies.TeamMember">
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Outlined.AddCircleOutline"
+                       Size="Size.Small"
+                       OnClick="OpenNewChange"
+                       Class="mr-3">
+                New Change (N)
+            </MudButton>
+        </AuthorizeView>
+        <AuthorizeView Context="authState">
+            <Authorized>
+                <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                    <ActivatorContent>
+                        <MudButton Variant="Variant.Text"
+                                   Color="Color.Inherit"
+                                   StartIcon="@Icons.Material.Outlined.AccountCircle"
+                                   EndIcon="@Icons.Material.Outlined.ArrowDropDown">
+                            @(_currentUser?.DisplayName ?? authState.User.Identity?.Name ?? "User")
+                        </MudButton>
+                    </ActivatorContent>
+                    <ChildContent>
+                        <MudMenuItem Disabled="true">
+                            <MudText Typo="Typo.caption">@(_currentUser?.Role.ToString() ?? "Member") - @(_currentUser?.TeamName ?? "No Team")</MudText>
+                        </MudMenuItem>
+                        <MudDivider />
+                        <MudMenuItem Icon="@Icons.Material.Outlined.Logout" Href="/auth/logout">Sign out</MudMenuItem>
+                    </ChildContent>
+                </MudMenu>
+            </Authorized>
+        </AuthorizeView>
+    </MudAppBar>
+
+    <MudDrawer @bind-Open="_drawerOpen" Elevation="0" Variant="DrawerVariant.Mini" OpenMiniOnHover="false"
+               Style="border-right: 1px solid #283342;">
+        <MudNavMenu Class="pt-2">
+            <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.ListAlt">Changes</MudNavLink>
+            <MudNavLink Href="/cab-meeting" Icon="@Icons.Material.Outlined.Groups">CAB Meeting</MudNavLink>
+            <MudNavLink Href="/incident-lookup" Icon="@Icons.Material.Outlined.ManageSearch">Incident Lookup</MudNavLink>
+            <MudNavLink Href="/reports" Icon="@Icons.Material.Outlined.Assessment">Reports &amp; Audit</MudNavLink>
+            <MudNavLink Href="/catalog" Icon="@Icons.Material.Outlined.Dns">Catalog</MudNavLink>
+            <MudNavLink Href="/settings" Icon="@Icons.Material.Outlined.Settings">Settings</MudNavLink>
+        </MudNavMenu>
+    </MudDrawer>
+
+    <MudMainContent Class="pa-4 pa-md-6">
+        @Body
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private bool _drawerOpen = true;
+    private CurrentUserInfo? _currentUser;
+    private DotNetObjectReference<MainLayout>? _dotNetRef;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _currentUser = await CurrentUserAccessor.GetCurrentUserAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("slimCab.registerShortcuts", _dotNetRef);
+        }
+    }
+
+    private void OpenNewChange()
+    {
+        Navigation.NavigateTo("/?quickAdd=true");
+    }
+
+    [JSInvokable]
+    public void OnGlobalKeyPressed(string key)
+    {
+        if (key == "/")
+        {
+            Navigation.NavigateTo("/incident-lookup");
+        }
+        else if (string.Equals(key, "n", StringComparison.OrdinalIgnoreCase))
+        {
+            Navigation.NavigateTo("/?quickAdd=true");
+        }
+    }
+
+    public void Dispose()
+    {
+        _dotNetRef?.Dispose();
+    }
+}

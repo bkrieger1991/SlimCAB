@@ -1,0 +1,34 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using SlimCAB.Application.Common;
+using SlimCAB.Infrastructure.Auth;
+using SlimCAB.Infrastructure.Persistence;
+
+namespace SlimCAB.Infrastructure;
+
+/// <summary>
+/// Registers database, authentication, audit, and infrastructure services.
+/// </summary>
+public static class DependencyInjection
+{
+    public static IServiceCollection AddSlimCabInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.Configure<DatabaseOptions>(configuration.GetSection(DatabaseOptions.SectionName));
+        services.Configure<AuthOptions>(configuration.GetSection(AuthOptions.SectionName));
+
+        services.AddSingleton<ProviderDbContextFactory>();
+        services.AddSingleton<IDbContextFactory<AppDbContext>>(sp => sp.GetRequiredService<ProviderDbContextFactory>());
+        services.AddSingleton<IAppDbContextFactory>(sp => sp.GetRequiredService<ProviderDbContextFactory>());
+        services.AddSingleton<DatabaseInitializer>();
+
+        services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
+        services.AddScoped<IAuditWriter, AuditWriter>();
+
+        services.AddSlimCabAuth(configuration);
+
+        return services;
+    }
+}
