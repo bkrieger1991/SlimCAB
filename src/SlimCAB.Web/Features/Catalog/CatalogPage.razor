@@ -5,6 +5,7 @@
 @inject FreezeWindowService FreezeWindowService
 @inject ICurrentUserAccessor CurrentUserAccessor
 @inject ISnackbar Snackbar
+@inject AppStateNotifier AppState
 
 <PageTitle>System Catalog - SlimCAB</PageTitle>
 
@@ -419,6 +420,7 @@
 
         ResetSystemForm();
         await LoadAllAsync();
+        AppState.NotifyCatalogModified();
         Snackbar.Add("System saved.", Severity.Success);
     }
 
@@ -448,6 +450,7 @@
     {
         await CatalogService.ArchiveSystemAsync(id);
         await LoadAllAsync();
+        AppState.NotifyCatalogModified();
         Snackbar.Add("System archived.", Severity.Info);
     }
 
@@ -470,6 +473,7 @@
 
         _depNotes = string.Empty;
         await LoadAllAsync();
+        AppState.NotifyCatalogModified();
         Snackbar.Add("Dependency added.", Severity.Success);
     }
 
@@ -477,6 +481,7 @@
     {
         await CatalogService.DeleteDependencyAsync(id);
         await LoadAllAsync();
+        AppState.NotifyCatalogModified();
     }
 
     private async Task SaveUrlRuleAsync()
@@ -493,6 +498,7 @@
         _rulePattern = string.Empty;
         _ruleLabelTemplate = string.Empty;
         await LoadAllAsync();
+        AppState.NotifyCatalogModified();
         Snackbar.Add("URL match rule added.", Severity.Success);
     }
 
@@ -500,6 +506,7 @@
     {
         await CatalogService.DeleteUrlRuleAsync(id);
         await LoadAllAsync();
+        AppState.NotifyCatalogModified();
     }
 
     private async Task SaveFreezeWindowAsync()
@@ -520,6 +527,7 @@
         _freezeTitle = string.Empty;
         _freezeReason = string.Empty;
         await LoadAllAsync();
+        AppState.NotifyCatalogModified();
         Snackbar.Add("Freeze window saved.", Severity.Success);
     }
 
@@ -527,6 +535,7 @@
     {
         await FreezeWindowService.ArchiveAsync(id);
         await LoadAllAsync();
+        AppState.NotifyCatalogModified();
     }
 
     private async Task SaveSiteAsync()
@@ -542,6 +551,7 @@
         _siteName = string.Empty;
         _siteIsGlobal = false;
         await LoadAllAsync();
+        AppState.NotifyCatalogModified();
         Snackbar.Add("Site added.", Severity.Success);
     }
 
@@ -549,6 +559,7 @@
     {
         await CatalogService.ArchiveSiteAsync(id);
         await LoadAllAsync();
+        AppState.NotifyCatalogModified();
     }
 
     private static Color GetCriticalityColor(SystemCriticality criticality) => criticality switch

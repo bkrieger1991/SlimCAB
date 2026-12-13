@@ -1,5 +1,6 @@
 @page "/changes/{Id:guid}"
 @attribute [Authorize]
+@implements IDisposable
 @using SlimCAB.Application.Features.Changes
 @inject ChangeQueryService ChangeQueryService
 @inject ChangeCommandService ChangeCommandService
@@ -7,6 +8,7 @@
 @inject IDialogService DialogService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
+@inject AppStateNotifier AppState
 
 <PageTitle>Change Details - SlimCAB</PageTitle>
 
@@ -165,9 +167,17 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        AppState.OnChangesModified += HandleChangesModified;
         _currentUser = await CurrentUserAccessor.GetCurrentUserAsync();
         await LoadAsync();
     }
+
+    private void HandleChangesModified()
+        => _ = InvokeAsync(async () =>
+        {
+            await LoadAsync();
+            StateHasChanged();
+        });
 
     private async Task LoadAsync()
     {
@@ -179,11 +189,7 @@ else
         var parameters = new DialogParameters<QuickAddChangeDialog> { { x => x.ChangeId, Id } };
         var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true };
         var dialog = await DialogService.ShowAsync<QuickAddChangeDialog>("Edit Change", parameters, options);
-        var result = await dialog.Result;
-        if (result is { Canceled: false })
-        {
-            await LoadAsync();
-        }
+        await dialog.Result;
     }
 
     private async Task DuplicateAsync()
@@ -192,6 +198,7 @@ else
         var cloneId = await ChangeCommandService.DuplicateAsync(Id, _currentUser);
         if (cloneId.HasValue)
         {
+            AppState.NotifyChangesModified();
             Snackbar.Add("Change duplicated into Team Drafts.", Severity.Success);
             Navigation.NavigateTo($"/changes/{cloneId.Value}");
         }
@@ -203,7 +210,12 @@ else
         await ChangeCommandService.SubmitOutcomeAsync(
             new SubmitOutcomeRequest(Id, ChangeStatus.Completed, null, null, null),
             _currentUser);
+        AppState.NotifyChangesModified();
         Snackbar.Add("Change marked as completed.", Severity.Success);
-        await LoadAsync();
+    }
+
+    public void Dispose()
+    {
+        AppState.OnChangesModified -= HandleChangesModified;
     }
 }

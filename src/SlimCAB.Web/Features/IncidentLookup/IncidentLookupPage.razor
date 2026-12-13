@@ -1,11 +1,13 @@
 @page "/incident-lookup"
 @attribute [Authorize]
+@implements IDisposable
 @using SlimCAB.Application.Features.Catalog
 @using SlimCAB.Application.Features.IncidentLookup
 @inject IncidentLookupService IncidentLookupService
 @inject CatalogService CatalogService
 @inject ICurrentUserAccessor CurrentUserAccessor
 @inject ISnackbar Snackbar
+@inject AppStateNotifier AppState
 
 <PageTitle>Incident Lookup - SlimCAB</PageTitle>
 
@@ -167,11 +169,29 @@
 
     protected override async Task OnInitializedAsync()
     {
+        AppState.OnChangesModified += HandleChangesModified;
+        AppState.OnCatalogModified += HandleCatalogModified;
         _currentUser = await CurrentUserAccessor.GetCurrentUserAsync();
         _systems = await CatalogService.GetSystemsAsync();
         _sites = await CatalogService.GetSitesAsync();
         await SearchAsync();
     }
+
+    private void HandleChangesModified()
+        => _ = InvokeAsync(async () =>
+        {
+            await SearchAsync();
+            StateHasChanged();
+        });
+
+    private void HandleCatalogModified()
+        => _ = InvokeAsync(async () =>
+        {
+            _systems = await CatalogService.GetSystemsAsync();
+            _sites = await CatalogService.GetSitesAsync();
+            await SearchAsync();
+            StateHasChanged();
+        });
 
     private async Task ApplyWindowPresetAsync(string preset)
     {
@@ -220,7 +240,7 @@
         if (_currentUser is null || !_flagTargetId.HasValue) return;
         await IncidentLookupService.FlagAsIncidentCauseAsync(_flagTargetId.Value, _flagIncidentUrl, _flagIncidentNotes, _currentUser);
         _flagTargetId = null;
-        await SearchAsync();
+        AppState.NotifyChangesModified();
         Snackbar.Add("Change flagged as incident cause and queued for CAB review.", Severity.Warning);
     }
 
@@ -295,4 +315,10 @@
             }
         </MudPaper>
     };
+
+    public void Dispose()
+    {
+        AppState.OnChangesModified -= HandleChangesModified;
+        AppState.OnCatalogModified -= HandleCatalogModified;
+    }
 }

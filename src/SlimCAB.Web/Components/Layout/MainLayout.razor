@@ -119,11 +119,7 @@
     {
         var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true };
         var dialog = await DialogService.ShowAsync<QuickAddChangeDialog>("New Change", options);
-        var result = await dialog.Result;
-        if (result is { Canceled: false })
-        {
-            Navigation.NavigateTo(Navigation.Uri, forceLoad: false);
-        }
+        await dialog.Result;
     }
 
     [JSInvokable]

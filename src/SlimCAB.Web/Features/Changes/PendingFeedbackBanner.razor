@@ -1,9 +1,11 @@
+@implements IDisposable
 @using SlimCAB.Application.Features.Changes
 @inject ChangeQueryService ChangeQueryService
 @inject ChangeCommandService ChangeCommandService
 @inject ICurrentUserAccessor CurrentUserAccessor
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
+@inject AppStateNotifier AppState
 
 @if (_overdueItems.Count > 0)
 {
@@ -77,9 +79,17 @@
 
     protected override async Task OnInitializedAsync()
     {
+        AppState.OnChangesModified += HandleChangesModified;
         _currentUser = await CurrentUserAccessor.GetCurrentUserAsync();
         await RefreshAsync();
     }
+
+    private void HandleChangesModified()
+        => _ = InvokeAsync(async () =>
+        {
+            await RefreshAsync();
+            StateHasChanged();
+        });
 
     public async Task RefreshAsync()
     {
@@ -98,7 +108,7 @@
         await ChangeCommandService.SubmitOutcomeAsync(
             new SubmitOutcomeRequest(changeId, ChangeStatus.Completed, null, null, null),
             _currentUser);
-        await RefreshAsync();
+        AppState.NotifyChangesModified();
         Snackbar.Add("Change marked as completed.", Severity.Success);
     }
 
@@ -123,7 +133,7 @@
 
         _rollbackTargetId = null;
         _rollbackReason = string.Empty;
-        await RefreshAsync();
+        AppState.NotifyChangesModified();
         Snackbar.Add("Rollback recorded and queued for post-review.", Severity.Info);
     }
 
@@ -132,10 +142,11 @@
         var parameters = new DialogParameters<QuickAddChangeDialog> { { x => x.ChangeId, item.Id } };
         var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true };
         var dialog = await DialogService.ShowAsync<QuickAddChangeDialog>("Reschedule Change", parameters, options);
-        var result = await dialog.Result;
-        if (result is { Canceled: false })
-        {
-            await RefreshAsync();
-        }
+        await dialog.Result;
+    }
+
+    public void Dispose()
+    {
+        AppState.OnChangesModified -= HandleChangesModified;
     }
 }

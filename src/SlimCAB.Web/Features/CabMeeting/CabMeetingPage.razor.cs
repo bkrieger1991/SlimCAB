@@ -8,6 +8,7 @@ using SlimCAB.Application.Features.Catalog;
 using SlimCAB.Application.Features.Changes;
 using SlimCAB.Domain.Enums;
 using SlimCAB.Domain.Services;
+using SlimCAB.Web.Services;
 
 namespace SlimCAB.Web.Features.CabMeeting;
 
@@ -29,6 +30,7 @@ public partial class CabMeetingPage
     [Inject] private IOptions<SecurityOptions> SecurityOptionsAccessor { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private AppStateNotifier AppState { get; set; } = default!;
 
     private CurrentUserInfo? _currentUser;
     private bool _isModerator;
@@ -105,8 +107,16 @@ public partial class CabMeetingPage
         _allTeams = await CatalogService.GetTeamsAsync();
 
         SyncService.OnMeetingChanged += HandleMeetingSyncEvent;
+        AppState.OnChangesModified += HandleChangesModified;
         await LoadStateAsync();
     }
+
+    private void HandleChangesModified()
+        => _ = InvokeAsync(async () =>
+        {
+            await LoadStateAsync();
+            StateHasChanged();
+        });
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -377,6 +387,7 @@ public partial class CabMeetingPage
     public async ValueTask DisposeAsync()
     {
         SyncService.OnMeetingChanged -= HandleMeetingSyncEvent;
+        AppState.OnChangesModified -= HandleChangesModified;
         StopTimer();
         if (_shortcutsRegistered)
         {

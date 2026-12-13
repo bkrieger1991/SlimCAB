@@ -1,9 +1,11 @@
 @page "/reports"
 @attribute [Authorize]
+@implements IDisposable
 @using SlimCAB.Application.Features.Catalog
 @using SlimCAB.Application.Features.Governance
 @inject GovernanceReportService ReportService
 @inject CatalogService CatalogService
+@inject AppStateNotifier AppState
 
 <PageTitle>Reports and Audit - SlimCAB</PageTitle>
 
@@ -183,11 +185,30 @@
 
     protected override async Task OnInitializedAsync()
     {
+        AppState.OnChangesModified += HandleChangesModified;
+        AppState.OnCatalogModified += HandleCatalogModified;
         _sites = await CatalogService.GetSitesAsync();
         _systems = await CatalogService.GetSystemsAsync();
         _teams = await CatalogService.GetTeamsAsync();
         await LoadReportAsync();
     }
+
+    private void HandleChangesModified()
+        => _ = InvokeAsync(async () =>
+        {
+            await LoadReportAsync();
+            StateHasChanged();
+        });
+
+    private void HandleCatalogModified()
+        => _ = InvokeAsync(async () =>
+        {
+            _sites = await CatalogService.GetSitesAsync();
+            _systems = await CatalogService.GetSystemsAsync();
+            _teams = await CatalogService.GetTeamsAsync();
+            await LoadReportAsync();
+            StateHasChanged();
+        });
 
     private async Task ApplyPeriodAsync(string period)
     {
@@ -222,5 +243,11 @@
         if (_systemId.HasValue) query.Add($"systemId={_systemId.Value}");
         if (_teamId.HasValue) query.Add($"teamId={_teamId.Value}");
         return $"{basePath}?{string.Join("&", query)}";
+    }
+
+    public void Dispose()
+    {
+        AppState.OnChangesModified -= HandleChangesModified;
+        AppState.OnCatalogModified -= HandleCatalogModified;
     }
 }

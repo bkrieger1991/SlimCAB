@@ -48,6 +48,7 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddMudServices();
+builder.Services.AddScoped<AppStateNotifier>();
 builder.Services.AddScoped<GuidePreferenceService>();
 builder.Services.AddSlimCabApplication();
 builder.Services.AddSlimCabInfrastructure(builder.Configuration);

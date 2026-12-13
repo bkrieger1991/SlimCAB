@@ -7,6 +7,7 @@
 @inject ChangeStateMachine StateMachine
 @inject ICurrentUserAccessor CurrentUserAccessor
 @inject ISnackbar Snackbar
+@inject AppStateNotifier AppState
 
 <MudDialog>
     <TitleContent>
@@ -444,6 +445,7 @@
             }
 
             Snackbar.Add(asDraft ? "Saved to team drafts." : "Change scheduled.", Severity.Success);
+            AppState.NotifyChangesModified();
             MudDialog.Close(DialogResult.Ok(result.ChangeId));
         }
         finally

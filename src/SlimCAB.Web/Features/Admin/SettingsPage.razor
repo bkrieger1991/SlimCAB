@@ -16,6 +16,7 @@
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject ISnackbar Snackbar
+@inject AppStateNotifier AppState
 
 <PageTitle>Settings - SlimCAB</PageTitle>
 
@@ -268,6 +269,11 @@
         {
             _seedResult = await SampleDataSeeder.SeedAsync();
             await LoadAllAsync();
+            if (!_seedResult.AlreadySeeded)
+            {
+                AppState.NotifyCatalogModified();
+                AppState.NotifyChangesModified();
+            }
             Snackbar.Add(_seedResult.Message, _seedResult.AlreadySeeded ? Severity.Info : Severity.Success);
         }
         finally
@@ -305,6 +311,7 @@
         _teamCode = string.Empty;
         _teamName = string.Empty;
         await LoadAllAsync();
+        AppState.NotifyCatalogModified();
         Snackbar.Add("Team added.", Severity.Success);
     }
 
@@ -312,6 +319,7 @@
     {
         await CatalogService.ArchiveTeamAsync(id);
         await LoadAllAsync();
+        AppState.NotifyCatalogModified();
     }
 
     private async Task CreateUserAsync()
