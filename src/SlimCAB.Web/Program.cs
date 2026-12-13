@@ -12,6 +12,7 @@ builder.Services.AddRazorComponents()
 builder.Services.AddMudServices();
 builder.Services.AddSlimCabApplication();
 builder.Services.AddSlimCabInfrastructure(builder.Configuration);
+builder.Services.Configure<FeedOptions>(builder.Configuration.GetSection(FeedOptions.SectionName));
 
 var app = builder.Build();
 
@@ -33,6 +34,7 @@ app.UseAntiforgery();
 
 app.MapAuthAndHealthEndpoints();
 app.MapReportEndpoints();
+app.MapFeedEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
