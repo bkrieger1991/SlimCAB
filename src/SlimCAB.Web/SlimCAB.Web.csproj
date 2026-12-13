@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\SlimCAB.Application\SlimCAB.Application.csproj" />
+    <ProjectReference Include="..\SlimCAB.Infrastructure\SlimCAB.Infrastructure.csproj" />
+    <ProjectReference Include="..\SlimCAB.Domain\SlimCAB.Domain.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>

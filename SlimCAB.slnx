@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SlimCAB.Application/SlimCAB.Application.csproj" />
+    <Project Path="src/SlimCAB.Domain/SlimCAB.Domain.csproj" />
+    <Project Path="src/SlimCAB.Infrastructure/SlimCAB.Infrastructure.csproj" />
+    <Project Path="src/SlimCAB.Web/SlimCAB.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SlimCAB.Tests/SlimCAB.Tests.csproj" />
+  </Folder>
+</Solution>
