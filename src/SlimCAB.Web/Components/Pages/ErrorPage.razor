@@ -1,0 +1,34 @@
+@page "/Error"
+@attribute [AllowAnonymous]
+@layout AuthLayout
+@using System.Diagnostics
+
+<PageTitle>Error - SlimCAB</PageTitle>
+
+<div style="min-height: 100vh; background-color: #0F141B; color: #E6EDF5; display: flex; align-items: center; justify-content: center; padding: 24px;">
+    <div style="width: 100%; max-width: 460px; background-color: #161D26; border: 1px solid #283342; border-radius: 8px; padding: 32px;">
+        <h2 style="margin: 0 0 8px 0; font-size: 1.35rem; font-weight: 700; color: #E6EDF5;">Unexpected error</h2>
+        <p style="margin: 0 0 16px 0; color: #9FB0C3; font-size: 0.9rem;">
+            An unexpected error occurred while processing your request.
+        </p>
+
+        @if (!string.IsNullOrEmpty(RequestId))
+        {
+            <p style="margin: 0 0 20px 0; font-size: 0.8rem; color: #9FB0C3; font-family: monospace;">
+                Request ID: @RequestId
+            </p>
+        }
+
+        <a href="/" style="color: #3B82F6; font-size: 0.9rem; text-decoration: none;">Return to Changes</a>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+
+    protected override void OnInitialized() =>
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

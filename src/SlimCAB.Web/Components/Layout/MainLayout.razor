@@ -55,9 +55,9 @@
                         </MudMenuItem>
                         @if (_currentUser?.IsLocalAccount == true)
                         {
-                            <MudMenuItem Icon="@Icons.Material.Outlined.LockReset" Href="/auth/change-password">Change Password</MudMenuItem>
+                            <MudMenuItem Icon="@Icons.Material.Outlined.LockReset" OnClick="@(() => Navigation.NavigateTo("/auth/change-password", forceLoad: true))">Change Password</MudMenuItem>
                         }
-                        <MudMenuItem Icon="@Icons.Material.Outlined.Logout" Href="/auth/logout">Sign out</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Outlined.Logout" OnClick="@(() => Navigation.NavigateTo("/auth/logout", forceLoad: true))">Sign out</MudMenuItem>
                     </ChildContent>
                 </MudMenu>
             </Authorized>

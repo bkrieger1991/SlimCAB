@@ -23,6 +23,7 @@
 
     private IComponentRenderMode? RenderModeForPage =>
         HttpContext?.Request.Path.StartsWithSegments("/auth") == true
+        || HttpContext?.Request.Path.StartsWithSegments("/Error") == true
             ? null
             : new InteractiveServerRenderMode(prerender: false);
 }

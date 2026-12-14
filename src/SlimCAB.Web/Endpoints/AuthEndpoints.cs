@@ -63,7 +63,7 @@ public static class AuthAndHealthEndpoints
                 : Results.Redirect(returnUrl);
         }).AllowAnonymous().DisableAntiforgery().RequireRateLimiting("login");
 
-        app.MapPost("/auth/change-password", async (
+        app.MapPost("/auth/local-change-password", async (
             HttpContext httpContext,
             LocalAuthService localAuth,
             ICurrentUserAccessor currentUserAccessor,

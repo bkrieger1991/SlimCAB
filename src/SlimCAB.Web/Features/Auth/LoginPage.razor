@@ -1,5 +1,6 @@
 @page "/auth/login"
 @attribute [AllowAnonymous]
+@layout AuthLayout
 @using Microsoft.Extensions.Options
 @using SlimCAB.Infrastructure.Persistence
 @inject IOptions<AuthOptions> AuthOptionsAccessor

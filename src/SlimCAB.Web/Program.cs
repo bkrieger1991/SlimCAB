@@ -100,7 +100,9 @@ app.Use(async (context, next) =>
     {
         var path = context.Request.Path;
         var allowed = path.StartsWithSegments("/auth/change-password")
+            || path.StartsWithSegments("/auth/local-change-password")
             || path.StartsWithSegments("/auth/logout")
+            || path.StartsWithSegments("/Error")
             || path.StartsWithSegments("/health")
             || path.StartsWithSegments("/css")
             || path.StartsWithSegments("/_content")
