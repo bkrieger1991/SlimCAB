@@ -17,6 +17,7 @@ Dieses Verzeichnis enthält die vollständige fachliche, gestalterische und tech
 | [07-entwicklungs-und-agent-richtlinien.md](07-entwicklungs-und-agent-richtlinien.md) | Entwickler & KI-Coding-Agents | Verbindliche Coding-, Architektur-, UI-, Wording- und Unit-Test-Richtlinien (DRY, KISS, SOLID) |
 | [08-umsetzungsplan-roadmap.md](08-umsetzungsplan-roadmap.md) | Projektsteuerung, Entwicklungsteams | Phasenplan (Phase 1–6), Arbeitspakete, Akzeptanzkriterien, technische Risiken & Gegenmaßnahmen |
 | [09-tisax-compliance-und-hardening.md](09-tisax-compliance-und-hardening.md) | Informationssicherheit (ISO/TISAX), Betrieb, Auditoren | VDA ISA 6.0 Control-Mapping, Hardening-Leitfaden (OIDC, TLS, Secrets), Backup & DSGVO |
+| [10-rollen-und-berechtigungen.md](10-rollen-und-berechtigungen.md) | Administratoren, QM, Sicherheitsbeauftragte | Rollenhierarchie (`Viewer`, `TeamMember`, `Moderator`, `Admin`), Rechtematrix & OIDC-Gruppenmapping |
 
 ---
 
