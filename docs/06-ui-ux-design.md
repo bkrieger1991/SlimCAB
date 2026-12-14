@@ -8,20 +8,22 @@
 
 The application uses a dark color palette (`SlimCabTheme`) tuned for daily team work, on-call night usage, and conference-room screen sharing.
 
-### 1.1 Color Palette (Design Tokens)
+### 1.1 Color Palette (Industrial Blue Design Tokens)
 
 | Token / Role | Hex Value | Usage |
 | :--- | :--- | :--- |
-| `Background` | `#0F141B` | Main application canvas |
-| `Surface` | `#161D26` | Cards (`MudPaper`), dialogs, primary panels |
-| `SurfaceElevated` | `#1E2733` | Elevated panels, popovers, `Up Next` card, hover states |
-| `DrawerBackground` | `#121820` | Left navigation drawer |
-| `AppbarBackground` | `#121820` | Top application bar |
-| `LinesDefault` | `#283342` | Subtle 1px dividers and card borders |
-| `TextPrimary` | `#E6EDF5` | Primary copy and headings |
-| `TextSecondary` | `#9FB0C3` | Metadata, labels, timestamps |
-| `Primary` | `#3B82F6` | Primary actions (`New Change`, `Approve`, active tabs) |
-| `Info` | `#38BDF8` | Informational hints, `Standard` category, sync state |
+| `Background` | `#1B1F23` | Main application canvas |
+| `Surface` | `#242A30` | Cards (`.slimcab-card`), dialogs, primary panels |
+| `SurfaceInset` | `#1E2329` | Nested list rows (`.slimcab-inset`), form inputs |
+| `SurfaceElevated` | `#2E3740` | Elevated panels (`.slimcab-elevated`), popovers, table headers, `Up Next` |
+| `DrawerBackground` | `#15181C` | Left navigation drawer |
+| `AppbarBackground` | `#15181C` | Top application bar |
+| `LinesDefault` | `#46494C` | Crisp 1px dividers and card borders |
+| `LinesStrong` | `#4C5C68` | Elevated borders, dialog frames, table header rules |
+| `TextPrimary` | `#DCDCDD` | Primary copy and headings |
+| `TextSecondary` | `#C5C3C6` | Metadata, labels, timestamps |
+| `Primary` | `#1985A1` | Primary actions (`New Change`, `Approve`, active tabs) |
+| `Info` | `#25A3C4` | Informational hints, `Standard` category, sync state |
 | `Success` | `#22C55E` | `Approved`, `Completed`, confirmed teams |
 | `Warning` | `#F59E0B` | `Needs Clarification`, `SoftFreeze`, medium risk, timebox > 80% |
 | `Error` | `#EF4444` | `Emergency`, `Rolled Back`, `HardFreeze`, `High` risk, incident flags |

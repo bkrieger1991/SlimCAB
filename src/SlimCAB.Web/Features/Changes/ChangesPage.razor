@@ -229,8 +229,7 @@
                         <div class="d-flex flex-column gap-2">
                             @foreach (var item in _tbdUpcomingChanges)
                             {
-                                <div class="d-flex flex-wrap align-center justify-space-between gap-2 pa-2 rounded"
-                                     style="background-color: #121820; border: 1px solid #283342;">
+                                <div class="d-flex flex-wrap align-center justify-space-between gap-2 pa-2 rounded slimcab-inset">
                                     <div class="d-flex align-center gap-3">
                                         <span class="mono-text" style="min-width: 110px;">TBD</span>
                                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@item.SystemCodesDisplay</MudChip>
@@ -259,8 +258,7 @@
                             {
                                 var isFullDay = SchedulingOptionsAccessor.Value.DateMode == ChangeDateMode.DateOnly
                                     || ChangeDateFormatter.IsFullDayWindow(item.PlannedStartUtc, item.PlannedEndUtc);
-                                <div class="d-flex flex-wrap align-center justify-space-between gap-2 pa-2 rounded"
-                                     style="background-color: #121820; border: 1px solid #283342;">
+                                <div class="d-flex flex-wrap align-center justify-space-between gap-2 pa-2 rounded slimcab-inset">
                                     <div class="d-flex align-center gap-3">
                                         <span class="mono-text" style="min-width: 110px;">
                                             @(isFullDay ? "All day" : $"{item.PlannedStartUtc:HH:mm} - {item.PlannedEndUtc:HH:mm}")

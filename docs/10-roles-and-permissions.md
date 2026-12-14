@@ -101,39 +101,66 @@ Protected by `[Authorize(Policy = AuthPolicies.Admin)]` (`Admin` only):
 
 ---
 
-## 4. External Groups & OIDC Role Mapping
+## 4. External Groups, OIDC Flow & Azure App Registration Example
 
-When OIDC is enabled (`Auth:Mode` = `Oidc` or `Hybrid`), SlimCAB reads group/role claims on sign-in and maps them to `UserRole` via `Auth:Oidc:GroupToRoleMapping`:
+When OIDC is enabled (`Auth:Mode` = `Oidc` or `Hybrid`), SlimCAB authenticates users via standard **Authorization Code + PKCE**:
+
+1. **Sign-in & Redirect:** An unauthenticated visitor is routed to `/auth/login` and redirected to the Identity Provider via `/auth/oidc-login`.
+2. **IdP Access & Conditional Checks:** The Identity Provider verifies user credentials, MFA, Conditional Access, and whether the user is assigned access to the registered application.
+3. **Callback (`/signin-oidc`) & Provisioning (`OnTokenValidated`):**
+   * SlimCAB exchanges the authorization code server-side for tokens (`MapInboundClaims = false`, preserving exact JWT claim names such as `roles` and `groups`).
+   * It resolves `sub`, `NameClaimType`, `EmailClaimType`, optional `TeamClaimType`, and determines the role via `ResolveHighestRole`.
+   * On first login, a local `AppUser` record is automatically provisioned (Just-in-Time) linked to `ExternalSubject`; on subsequent logins, display name and email are updated.
+
+### 4.1 Resolution Rules (`ResolveHighestRole`)
+
+1. SlimCAB inspects all claims matching `Auth:Oidc:RoleClaimType` (default: `"groups"`).
+2. Each claim value is matched case-insensitively against `Auth:Oidc:GroupToRoleMapping`.
+3. If a user belongs to **multiple** mapped groups or app roles, the **highest role** wins (`Admin` > `Moderator` > `TeamMember` > `Viewer`).
+4. If no mapped claim matches, the user receives `Auth:Oidc:DefaultRole` (default: `TeamMember`; set `"Viewer"` for stricter least-privilege defaults).
+5. If `GroupToRoleMapping` is non-empty, `user.Role` is synced on every OIDC login. If `GroupToRoleMapping` is empty (`{}`), `DefaultRole` applies on first login only and roles assigned manually under **Settings -> Users** are preserved on subsequent logins.
+
+### 4.2 Role Assignment Patterns (Azure App Registration Example)
+
+#### Option A: App Roles in the App Registration (`roles` claim, recommended)
+Define App Roles (`SlimCAB.Admin`, `SlimCAB.Moderator`, `SlimCAB.TeamMember`, `SlimCAB.Viewer`) in the Azure App Registration and assign users/groups under Enterprise Applications -> Users and groups. These values are emitted in the `roles` claim without security-group token size limits:
 
 ```json
 {
   "Auth": {
     "Mode": "Oidc",
     "Oidc": {
-      "Authority": "https://sso.example.internal/realms/it",
-      "ClientId": "slimcab",
-      "ClientSecret": "",
-      "RoleClaimType": "groups",
+      "Authority": "https://login.microsoftonline.com/<TENANT-ID>/v2.0",
+      "ClientId": "<APPLICATION-CLIENT-ID>",
+      "ClientSecret": "<CLIENT-SECRET>",
+      "Scopes": [ "openid", "profile", "email" ],
       "NameClaimType": "name",
-      "DefaultRole": "TeamMember",
+      "EmailClaimType": "preferred_username",
+      "RoleClaimType": "roles",
+      "DefaultRole": "Viewer",
       "GroupToRoleMapping": {
-        "cab-admins": "Admin",
-        "cab-moderators": "Moderator",
-        "engineering-teams": "TeamMember",
-        "qm-audit-readonly": "Viewer"
+        "SlimCAB.Admin": "Admin",
+        "SlimCAB.Moderator": "Moderator",
+        "SlimCAB.TeamMember": "TeamMember",
+        "SlimCAB.Viewer": "Viewer"
       }
     }
   }
 }
 ```
 
-### Resolution Rules (`ResolveHighestRole`)
+#### Option B: Security Groups (`groups` claim)
+When enabling directory security groups under **Token configuration -> Add groups claim**, set `"RoleClaimType": "groups"`. Note that directory group claims emit **group Object IDs (GUIDs)** rather than display names, so `GroupToRoleMapping` must map the group GUIDs (`"<group-object-guid>": "Moderator"`).
 
-1. SlimCAB inspects all claims matching `Auth:Oidc:RoleClaimType` (default: `"groups"`).
-2. Each claim value is matched case-insensitively against `GroupToRoleMapping`.
-3. If a user belongs to **multiple** mapped groups, the **highest role** wins (`Admin` > `Moderator` > `TeamMember` > `Viewer`).
-4. If no mapped group matches, the user receives `DefaultRole` (default: `TeamMember`; set `"Viewer"` for stricter least-privilege defaults).
-5. Team assignment (`TeamId`) is managed explicitly by an `Admin` under **Settings -> Users**.
+#### Option C: IdP Controls Access Only, Roles Managed Inside SlimCAB
+If the Enterprise Application only controls who can sign in and roles should be administered inside SlimCAB:
+* Leave `"GroupToRoleMapping": {}` empty and set `"DefaultRole": "TeamMember"` (or `"Viewer"`).
+* Run initially with `"Auth:Mode": "Hybrid"` so an administrator can promote the first OIDC user to `Admin` under **Settings -> Users**, then switch to `"Oidc"` if local login is not needed.
+
+#### Azure App Registration Practical Checklist
+* **Web Redirect URI:** Register `https://<your-slimcab-host>/signin-oidc`.
+* **Email / UPN Claim:** Set `"EmailClaimType": "preferred_username"` (or configure the optional `email` claim in Token configuration).
+* **Supply secrets securely:** Pass `Auth__Oidc__ClientSecret` via environment variables or `Auth__Oidc__ClientSecret_FILE` (Docker secret).
 
 ---
 

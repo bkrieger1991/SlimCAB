@@ -41,7 +41,7 @@
                     <MudTextField @bind-Value="_teamName" Label="Team Name" Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" md="2">
-                    <MudTextField @bind-Value="_teamColor" Label="Color Hex" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="#3B82F6" />
+                    <MudTextField @bind-Value="_teamColor" Label="Color Hex" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="#1985A1" />
                 </MudItem>
                 <MudItem xs="12" md="2" Class="d-flex align-center">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddTeamAsync" FullWidth="true">Add Team</MudButton>
@@ -257,7 +257,7 @@
 
     private string _teamCode = string.Empty;
     private string _teamName = string.Empty;
-    private string _teamColor = "#3B82F6";
+    private string _teamColor = "#1985A1";
 
     private string _newUsername = string.Empty;
     private string _newDisplayName = string.Empty;

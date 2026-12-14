@@ -21,8 +21,7 @@
         <div class="d-flex flex-column gap-2">
             @foreach (var item in _overdueItems)
             {
-                <div class="d-flex flex-wrap align-center justify-space-between gap-2 pa-2 rounded"
-                     style="background-color: #161D26; border: 1px solid #283342;">
+                <div class="d-flex flex-wrap align-center justify-space-between gap-2 pa-2 rounded slimcab-inset">
                     <div>
                         <MudLink Href="@($"/changes/{item.Id}")" Typo="Typo.body2" Style="font-weight: 600;">
                             @item.Title

@@ -227,7 +227,7 @@ else
                             }
                         </div>
 
-                        <div class="d-flex align-center gap-2 px-3 py-1 rounded" style="background-color: #1E2733; border: 1px solid #283342;">
+                        <div class="d-flex align-center gap-2 px-3 py-1 rounded slimcab-elevated">
                             <MudIcon Icon="@Icons.Material.Outlined.Schedule" Size="Size.Small" Color="Color.Primary" />
                             <MudText Typo="Typo.body1" Class="mono-text" Style="font-weight: 600;">
                                 @ChangeDateFormatter.FormatWindow(c.PlannedStartUtc, c.PlannedEndUtc, SchedulingOptionsAccessor.Value.DateMode)
@@ -237,7 +237,7 @@ else
 
                     @* Primary Change Content: Title & Summary *@
                     <MudText Class="spotlight-title mb-2">@c.Title</MudText>
-                    <MudText Class="spotlight-summary mb-4" Style="white-space: pre-wrap; color: #C6D3E1;">
+                    <MudText Class="spotlight-summary mb-4" Style="white-space: pre-wrap; color: var(--sc-text-primary);">
                         @(string.IsNullOrWhiteSpace(c.Summary) ? "No summary provided." : c.Summary)
                     </MudText>
 
@@ -256,7 +256,7 @@ else
 
                     @* Subordinate Metadata Strip (visually quiet, secondary details) *@
                     <MudDivider Class="my-3" />
-                    <div class="d-flex flex-wrap align-center gap-x-4 gap-y-1 mb-3" style="color: #9FB0C3; font-size: 0.8rem;">
+                    <div class="d-flex flex-wrap align-center gap-x-4 gap-y-1 mb-3" style="color: var(--sc-text-secondary); font-size: 0.8rem;">
                         <span><strong>Section:</strong> @_focusedItem.Section</span>
                         <span><strong>Category:</strong> @c.Category</span>
                         <span><strong>Risk:</strong> @c.RiskLevel</span>
@@ -288,7 +288,7 @@ else
                     {
                         @if (_showConditionsPanel || _selectedConditions.Count > 0 || !string.IsNullOrWhiteSpace(_moderatorNotes))
                         {
-                            <div class="pa-3 mb-3 rounded" style="background-color: #121820; border: 1px solid #283342;">
+                            <div class="pa-3 mb-3 rounded slimcab-inset">
                                 <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-1 d-block">Quick Conditions</MudText>
                                 <div class="d-flex flex-wrap gap-2 mb-2">
                                     @foreach (var chip in StandardConditions)
@@ -434,7 +434,7 @@ else
                         <div class="d-flex flex-column gap-2" style="max-height: 380px; overflow-y: auto;">
                             @foreach (var t in _activeMeeting.TeamAttendances)
                             {
-                                <div class="d-flex align-center justify-space-between pa-2 rounded" style="background-color:#121820; border:1px solid #283342;">
+                                <div class="d-flex align-center justify-space-between pa-2 rounded slimcab-inset">
                                     <div>
                                         <MudText Typo="Typo.body2">@t.TeamName</MudText>
                                         <MudText Typo="Typo.caption" Color="Color.Secondary">
@@ -515,7 +515,7 @@ else
                 <MudText Typo="Typo.h6">CAB Meeting Minutes</MudText>
                 <MudIconButton Icon="@Icons.Material.Outlined.Close" OnClick="@(() => _viewingMinutes = null)" />
             </div>
-            <pre class="mono-text pa-3 rounded" style="background-color:#0F141B; border:1px solid #283342; white-space:pre-wrap; font-size:0.82rem;">@_viewingMinutes.SummaryMarkdownSnapshot</pre>
+            <pre class="mono-text pa-3 rounded slimcab-inset" style="white-space:pre-wrap; font-size:0.82rem;">@_viewingMinutes.SummaryMarkdownSnapshot</pre>
             <div class="d-flex justify-end gap-2 mt-4">
                 <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ContentCopy" OnClick="CopyMinutesMarkdownAsync">
                     Copy Markdown

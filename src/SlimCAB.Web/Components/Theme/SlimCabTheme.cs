@@ -3,7 +3,7 @@ using MudBlazor;
 namespace SlimCAB.Web.Components.Theme;
 
 /// <summary>
-/// Defines the high-contrast dark color palette and typography for SlimCAB.
+/// Defines the Industrial Blue dark color palette, surface hierarchy, and typography for SlimCAB.
 /// </summary>
 public static class SlimCabTheme
 {
@@ -11,31 +11,34 @@ public static class SlimCabTheme
     {
         PaletteDark = new PaletteDark
         {
-            Background = "#0F141B",
-            Surface = "#161D26",
-            BackgroundGray = "#1E2733",
-            DrawerBackground = "#121820",
-            DrawerText = "#E6EDF5",
-            DrawerIcon = "#9FB0C3",
-            AppbarBackground = "#121820",
-            AppbarText = "#E6EDF5",
-            LinesDefault = "#283342",
-            LinesInputs = "#283342",
-            Divider = "#283342",
-            TableLines = "#283342",
-            TextPrimary = "#E6EDF5",
-            TextSecondary = "#9FB0C3",
-            TextDisabled = "#64748B",
-            Primary = "#3B82F6",
+            Background = "#1B1F23",
+            Surface = "#242A30",
+            BackgroundGray = "#2E3740",
+            DrawerBackground = "#15181C",
+            DrawerText = "#DCDCDD",
+            DrawerIcon = "#C5C3C6",
+            AppbarBackground = "#15181C",
+            AppbarText = "#DCDCDD",
+            LinesDefault = "#46494C",
+            LinesInputs = "#46494C",
+            Divider = "#46494C",
+            TableLines = "#46494C",
+            TextPrimary = "#DCDCDD",
+            TextSecondary = "#C5C3C6",
+            TextDisabled = "#8A929A",
+            Primary = "#1985A1",
+            PrimaryDarken = "#136A82",
+            PrimaryLighten = "#25A3C4",
             PrimaryContrastText = "#FFFFFF",
-            Secondary = "#64748B",
-            Info = "#38BDF8",
+            Secondary = "#4C5C68",
+            SecondaryContrastText = "#DCDCDD",
+            Info = "#25A3C4",
             Success = "#22C55E",
             Warning = "#F59E0B",
             Error = "#EF4444",
-            ActionDefault = "#9FB0C3",
-            ActionDisabled = "#475569",
-            OverlayDark = "rgba(9, 13, 18, 0.78)"
+            ActionDefault = "#C5C3C6",
+            ActionDisabled = "#6D737A",
+            OverlayDark = "rgba(15, 18, 22, 0.78)"
         },
         LayoutProperties = new LayoutProperties
         {

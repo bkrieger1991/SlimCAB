@@ -5,21 +5,21 @@
 
 <PageTitle>Error - SlimCAB</PageTitle>
 
-<div style="min-height: 100vh; background-color: #0F141B; color: #E6EDF5; display: flex; align-items: center; justify-content: center; padding: 24px;">
-    <div style="width: 100%; max-width: 460px; background-color: #161D26; border: 1px solid #283342; border-radius: 8px; padding: 32px;">
-        <h2 style="margin: 0 0 8px 0; font-size: 1.35rem; font-weight: 700; color: #E6EDF5;">Unexpected error</h2>
-        <p style="margin: 0 0 16px 0; color: #9FB0C3; font-size: 0.9rem;">
+<div style="min-height: 100vh; background-color: #1B1F23; color: #DCDCDD; display: flex; align-items: center; justify-content: center; padding: 24px;">
+    <div style="width: 100%; max-width: 460px; background-color: #242A30; border: 1px solid #46494C; border-radius: 8px; padding: 32px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);">
+        <h2 style="margin: 0 0 8px 0; font-size: 1.35rem; font-weight: 700; color: #DCDCDD;">Unexpected error</h2>
+        <p style="margin: 0 0 16px 0; color: #C5C3C6; font-size: 0.9rem;">
             An unexpected error occurred while processing your request.
         </p>
 
         @if (!string.IsNullOrEmpty(RequestId))
         {
-            <p style="margin: 0 0 20px 0; font-size: 0.8rem; color: #9FB0C3; font-family: monospace;">
+            <p style="margin: 0 0 20px 0; font-size: 0.8rem; color: #C5C3C6; font-family: monospace;">
                 Request ID: @RequestId
             </p>
         }
 
-        <a href="/" style="color: #3B82F6; font-size: 0.9rem; text-decoration: none;">Return to Changes</a>
+        <a href="/" style="color: #1985A1; font-size: 0.9rem; text-decoration: none;">Return to Changes</a>
     </div>
 </div>
 
