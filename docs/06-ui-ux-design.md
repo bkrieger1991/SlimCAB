@@ -20,13 +20,14 @@ The application uses a dark color palette (`SlimCabTheme`) tuned for daily team 
 | `AppbarBackground` | `#15181C` | Top application bar |
 | `LinesDefault` | `#46494C` | Crisp 1px dividers and card borders |
 | `LinesStrong` | `#4C5C68` | Elevated borders, dialog frames, table header rules |
-| `TextPrimary` | `#DCDCDD` | Primary copy and headings |
+| `TextPrimary` | `#E8EAEB` | Primary copy and headings |
 | `TextSecondary` | `#C5C3C6` | Metadata, labels, timestamps |
+| `Secondary` | `#B8BDC2` | Secondary text tokens (`Color.Secondary`) |
 | `Primary` | `#1985A1` | Primary actions (`New Change`, `Approve`, active tabs) |
-| `Info` | `#5B93A6` | Informational hints, `Standard` category, sync state |
-| `Success` | `#4E9A74` | `Approved`, `Completed`, confirmed teams |
-| `Warning` | `#C7923E` | `Needs Clarification`, `SoftFreeze`, maintenance windows, timebox > 80% |
-| `Error` | `#C85A5A` | `Emergency`, `Rolled Back`, `HardFreeze`, `High` risk, incident flags |
+| `Info` | `#6CAEC4` | Informational hints, `Standard` category, sync state |
+| `Success` | `#5FB388` | `Approved`, `Completed`, confirmed teams |
+| `Warning` | `#D4A04A` | `Needs Clarification`, `SoftFreeze`, maintenance windows, timebox > 80% |
+| `Error` | `#D96B6B` | `Emergency`, `Rolled Back`, `HardFreeze`, `High` risk, incident flags |
 
 ### 1.2 Typography & Readability
 * **Primary font:** Clean sans-serif interface typography served locally without external CDN calls.
