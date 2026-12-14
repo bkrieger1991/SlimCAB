@@ -17,7 +17,7 @@ We aim to acknowledge reports within 3 business days and coordinate a fix before
 
 ## Hardening Baseline for Production
 
-Before exposing SlimCAB inside a company network or TISAX/ISO 27001 scope, review [docs/09-tisax-compliance-und-hardening.md](docs/09-tisax-compliance-und-hardening.md). In particular:
+Before exposing SlimCAB inside a company network or TISAX/ISO 27001 scope, review [docs/09-tisax-compliance-and-hardening.md](docs/09-tisax-compliance-and-hardening.md). In particular:
 - Prefer `Auth:Mode = Oidc` with MFA enforced by your Identity Provider.
 - Run behind a TLS-terminating reverse proxy with `Security:RequireSecureCookies = true` and an explicit `AllowedHosts` value.
 - Keep `Feeds:AllowAnonymous = false` and supply secrets via `*_FILE` environment variables.

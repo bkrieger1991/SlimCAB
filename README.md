@@ -82,7 +82,7 @@ SlimCAB uses four hierarchical application roles (`Viewer` < `TeamMember` < `Mod
 
 When using OIDC (`Auth:Mode` = `Oidc` or `Hybrid`), external group/role claims (`Auth:Oidc:RoleClaimType`) are mapped via `Auth:Oidc:GroupToRoleMapping`. If a user belongs to multiple mapped groups, the highest matching role applies. No role, including `Admin`, can modify or delete `AuditEvents`.
 
-Full permission matrix and OIDC mapping details: [docs/10-rollen-und-berechtigungen.md](docs/10-rollen-und-berechtigungen.md).
+Full permission matrix and OIDC mapping details: [docs/10-roles-and-permissions.md](docs/10-roles-and-permissions.md).
 
 ---
 
@@ -155,8 +155,8 @@ Settings can be provided in `src/SlimCAB.Web/appsettings.json` or via ASP.NET Co
 ## Security & Compliance
 
 - **Vulnerability reporting:** [SECURITY.md](SECURITY.md)
-- **Hardening & VDA ISA 6.0 / TISAX guide:** [docs/09-tisax-compliance-und-hardening.md](docs/09-tisax-compliance-und-hardening.md)
-- **Roles & permissions specification:** [docs/10-rollen-und-berechtigungen.md](docs/10-rollen-und-berechtigungen.md)
+- **Hardening & VDA ISA 6.0 / TISAX guide:** [docs/09-tisax-compliance-and-hardening.md](docs/09-tisax-compliance-and-hardening.md)
+- **Roles & permissions specification:** [docs/10-roles-and-permissions.md](docs/10-roles-and-permissions.md)
 
 ---
 
@@ -168,7 +168,7 @@ Architecture, role-specific design notes, UI guidelines, and roadmap documentati
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/07-entwicklungs-und-agent-richtlinien.md](docs/07-entwicklungs-und-agent-richtlinien.md) before opening a pull request.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/07-development-and-agent-guidelines.md](docs/07-development-and-agent-guidelines.md) before opening a pull request.
 
 ```bash
 dotnet test SlimCAB.slnx

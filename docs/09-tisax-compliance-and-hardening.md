@@ -1,0 +1,82 @@
+# TISAX Compliance (VDA ISA 6.0) & Self-Hosting Hardening Guide
+
+> **Objective:** This guide explains how small and medium-sized enterprises (SMEs) and internal IT departments can deploy and configure **SlimCAB** for self-hosting to support requirements from **TISAX (VDA ISA 6.0, Assessment Levels AL2 & AL3)** and **ISO/IEC 27001** during audits.
+
+---
+
+## 1. Context in a TISAX Assessment
+
+Individual software products do not receive standalone TISAX certification; the assessment covers the organization's **Information Security Management System (ISMS)** and real-world site operations. For an IT governance tool, auditors verify that the application:
+1. introduces no avoidable findings (no hardcoded default passwords, no unintended anonymous endpoints, brute-force and session controls in place),
+2. provides tamper-resistant records for **Change Management (`ISA 5.2.6`)** and **Logging (`ISA 5.2.5`)**,
+3. integrates into existing **Identity (OIDC + MFA)**, **SIEM**, and **Backup** processes.
+
+---
+
+## 2. VDA ISA 6.0 Control Mapping
+
+| VDA ISA 6.0 Control | Requirement (Summary) | Implementation in SlimCAB | Audit Evidence |
+| :--- | :--- | :--- | :--- |
+| **ISA 1.3.4 / 4.1.1** | Need-to-know & access protection for internal system info | `Feeds:AllowAnonymous = false` by default; UI, APIs, and feeds require authentication or a high-entropy `ReadOnlyToken`. | `appsettings.json` / env configuration + `Settings -> Security` posture view. |
+| **ISA 4.1.2** | Strong authentication, password policy, brute-force defense, session timeouts | Standard OIDC (with MFA at the IdP); for local accounts: one-time bootstrap password with `MustChangePassword`, >= 12-char complexity policy, login rate limiting (`10 req/min/IP`), account lockout (`5` failures / `15 min`), `SecurityStamp` validation, configurable sliding timeout (`60 min`). | `Settings -> Security`, `AuditEvent` log (`LoginFailed`, `AccountLockedOut`, `PasswordChanged`). |
+| **ISA 4.1.3** | Timely revocation of access rights (offboarding / role changes) | Central offboarding via OIDC IdP; for local accounts, immediate session invalidation by rotating `SecurityStamp` on deactivation or role update. | `AuditEvent` (`UserUpdated`, `RoleChanged`) + OIDC configuration. |
+| **ISA 5.2.1 / 5.3.1** | Vulnerability & patch management | [SECURITY.md](../SECURITY.md), pinned base images (`dotnet/aspnet:10.0`), no third-party CDNs, verifiable via `dotnet list package --vulnerable`. | [SECURITY.md](../SECURITY.md) & build/release checklist. |
+| **ISA 5.2.2 / 5.2.4** | Transport encryption, hardening & secrets management | `ForwardedHeaders` for TLS-terminating reverse proxies, `HSTS`, `RequireSecureCookies = true`, HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), persistent Data Protection keys (`/data/keys`), `*_FILE` secrets. | Reverse proxy config, Compose files, `Settings -> Security`. |
+| **ISA 5.2.5** | Security event logging | Append-only `AuditEvent` table + structured JSON logs to `stdout` for SIEM ingestion (logins, failures, lockouts, password changes, role updates, exports, approvals). | `Settings -> Security` audit log & SIEM forwarding. |
+| **ISA 5.2.6** | Controlled change management & segregation of duties | Categories (`Standard` / `Normal` / `Emergency`), freeze windows with mandatory exception reasons, CAB meeting minutes, optional four-eyes enforcement (`Security:EnforceFourEyesPrinciple = true`). | `Reports & Audit` (PDF/CSV), change history, CAB minutes. |
+| **ISA 5.2.7** | Backup & recovery | Consistent online backups via `sqlite3 .backup` or `pg_dump`; separated persistent volume (`/data`). | Backup scripts & restore test logs. |
+
+---
+
+## 3. Production Hardening Baseline (AL2 / AL3)
+
+### 3.1 Authentication: Prefer OIDC + MFA
+For production deployments, run SlimCAB with `Auth:Mode = "Oidc"` (or `"Hybrid"` with a restricted break-glass local admin):
+* Enforce **Multi-Factor Authentication (MFA)** in your corporate Identity Provider.
+* Map external groups to `Viewer`, `TeamMember`, `Moderator`, and `Admin` via `Auth:Oidc:GroupToRoleMapping` (see [10-roles-and-permissions.md](10-roles-and-permissions.md)).
+* When `Auth:Mode = "Local"` is used:
+  * Do **not** commit static `Auth:BootstrapAdmin:Password` values to configuration files. Either let SlimCAB generate a random one-time startup password (with forced change on first login) or pass it via `Auth__BootstrapAdmin__Password_FILE`.
+
+### 3.2 Reverse Proxy, TLS & Cookies
+SlimCAB runs behind an internal TLS-terminating reverse proxy:
+* Enforce **TLS 1.2 / TLS 1.3** at the reverse proxy.
+* Configure production environment variables:
+  ```env
+  Security__RequireSecureCookies=true
+  Security__SessionTimeoutMinutes=60
+  Security__EnforceFourEyesPrinciple=true
+  Security__DataProtectionKeysPath=/data/keys
+  AllowedHosts=cab.internal.example.com
+  ```
+* `UseForwardedHeaders()` honors `X-Forwarded-For` and `X-Forwarded-Proto` for accurate IP rate limiting and OIDC redirects.
+
+### 3.3 Docker Secrets (`*_FILE`) Instead of Plaintext Env Vars
+All sensitive settings support the `_FILE` suffix convention:
+* `Database__ConnectionString_FILE=/run/secrets/db_conn`
+* `Auth__Oidc__ClientSecret_FILE=/run/secrets/oidc_secret`
+* `Auth__BootstrapAdmin__Password_FILE=/run/secrets/admin_password`
+* `Feeds__ReadOnlyToken_FILE=/run/secrets/feed_token`
+
+### 3.4 Feeds & Network Exposure
+* Keep `Feeds:AllowAnonymous = false` (default) in regulated environments.
+* If calendar clients need `.ics` access, generate a random token (`openssl rand -hex 32`) and provide it via `Feeds__ReadOnlyToken` or `Feeds__ReadOnlyToken_FILE`.
+* **No sample data in production:** Never pass `--seed-sample-data` or `Seed__SampleData=true` on production instances.
+
+---
+
+## 4. Backup, Restore & Retention
+
+### 4.1 Consistent Backups
+* **SQLite (with WAL mode active):** Never copy the `.db` file using `cp` while running. Use SQLite's online backup command:
+  ```bash
+  sqlite3 /data/slimcab.db ".backup '/backups/slimcab-$(date +%F).db'"
+  ```
+* **PostgreSQL:**
+  ```bash
+  pg_dump -Fc -h db -U slimcab slimcab > /backups/slimcab-$(date +%F).dump
+  ```
+* Also back up `/data/keys` (ASP.NET Core Data Protection keys) alongside the database.
+
+### 4.2 Retention & Data Protection
+* `AuditEvent` records store `ActorDisplayName` and `ActorTeamName` as immutable point-in-time snapshots for audit traceability (`ISA 5.2.6`).
+* Document retention periods (e.g., 3–7 years aligned with audit cycles) in your organization's records of processing activities.

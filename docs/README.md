@@ -1,32 +1,32 @@
-# SlimCAB – Planungs- und Architekturdokumentation
+# SlimCAB Documentation Index
 
-Dieses Verzeichnis enthält die vollständige fachliche, gestalterische und technische Planung für **SlimCAB** (*Lightweight IT Change Coordination & CAB Meeting App*) auf Basis von [PROJECT.md](../PROJECT.md).
+This directory contains the functional specifications, architecture design, UI/UX standards, compliance mapping, and permission documentation for **SlimCAB** (*IT Change Tracking, CAB Meeting Coordination & Incident Lookup*), derived from [PROJECT.md](../PROJECT.md).
 
 ---
 
-## Dokumentübersicht
+## Document Overview
 
-| Dokument | Zielgruppe | Inhalt & Schwerpunkt |
+| Document | Audience | Scope & Focus |
 | :--- | :--- | :--- |
-| [01-perspektive-qm-governance.md](01-perspektive-qm-governance.md) | Qualitätsmanagement, IT-Governance, Management | Audit-Trail, Klassifizierung, Systemkatalog, Sperrzeiten, **Reporting nach oben (KPIs, CSV/PDF)** |
-| [02-perspektive-dev-teams.md](02-perspektive-dev-teams.md) | Software-Entwicklungsteams, IT-Betrieb | Schnelleingabe (< 30 Sekunden), generische Referenz-Links, Team-Entwürfe, Kollisionswarnung, `.ics`-Feeds |
-| [03-perspektive-cab-moderator.md](03-perspektive-cab-moderator.md) | CAB-Meeting-Moderation | Spotlight-Modus, Tastatursteuerung, Smart Agenda, Parkplatz, Timeboxing, Live-Sync, Protokoll |
-| [04-perspektive-fail-case.md](04-perspektive-fail-case.md) | Störungsanalyse / Incident Response | `Incident Lookup`, 24h/72h/7d-Rückschau, Abhängigkeits-Suche (1–2 Hops), Störungszuordnung |
-| [05-technische-architektur.md](05-technische-architektur.md) | Software-Architekten, DevOps, Entwickler | .NET 10, Blazor InteractiveServer, EF Core (SQLite & PostgreSQL), generisches OIDC, Datenmodell, Docker |
-| [06-ui-ux-konzept.md](06-ui-ux-konzept.md) | UI/UX-Design, Frontend-Entwicklung | Dunkles MudBlazor-Designsystem, Google Material Icons, englisches Wording, Ansichts-Blueprints |
-| [07-entwicklungs-und-agent-richtlinien.md](07-entwicklungs-und-agent-richtlinien.md) | Entwickler & KI-Coding-Agents | Verbindliche Coding-, Architektur-, UI-, Wording- und Unit-Test-Richtlinien (DRY, KISS, SOLID) |
-| [08-umsetzungsplan-roadmap.md](08-umsetzungsplan-roadmap.md) | Projektsteuerung, Entwicklungsteams | Phasenplan (Phase 1–6), Arbeitspakete, Akzeptanzkriterien, technische Risiken & Gegenmaßnahmen |
-| [09-tisax-compliance-und-hardening.md](09-tisax-compliance-und-hardening.md) | Informationssicherheit (ISO/TISAX), Betrieb, Auditoren | VDA ISA 6.0 Control-Mapping, Hardening-Leitfaden (OIDC, TLS, Secrets), Backup & DSGVO |
-| [10-rollen-und-berechtigungen.md](10-rollen-und-berechtigungen.md) | Administratoren, QM, Sicherheitsbeauftragte | Rollenhierarchie (`Viewer`, `TeamMember`, `Moderator`, `Admin`), Rechtematrix & OIDC-Gruppenmapping |
+| [01-perspective-qm-governance.md](01-perspective-qm-governance.md) | Quality management, IT governance, leadership | Audit trail, classification, system catalog, freeze windows, management reporting (KPIs, CSV/PDF) |
+| [02-perspective-dev-teams.md](02-perspective-dev-teams.md) | Software engineering teams, IT operations | Quick entry (< 30 seconds), generic reference links, team drafts, conflict detection, `.ics` feeds |
+| [03-perspective-cab-moderator.md](03-perspective-cab-moderator.md) | CAB meeting moderators | Spotlight mode, keyboard shortcuts, 4-section agenda, parking lot, timeboxing, live sync, minutes |
+| [04-perspective-incident-lookup.md](04-perspective-incident-lookup.md) | Operations & incident responders | `Incident Lookup`, 24h/72h/7d lookback, 1–2 hop dependency search, incident attribution |
+| [05-technical-architecture.md](05-technical-architecture.md) | Software architects, DevOps, developers | `.NET 10`, Blazor `InteractiveServer`, EF Core (SQLite & PostgreSQL), generic OIDC, data model, Docker |
+| [06-ui-ux-design.md](06-ui-ux-design.md) | UI/UX designers, frontend contributors | Dark MudBlazor palette, Google Material Icons, English wording, navigation & layout blueprints |
+| [07-development-and-agent-guidelines.md](07-development-and-agent-guidelines.md) | Contributors & coding agents | Coding, architecture, UI, wording, and unit-test standards (`DRY`, `KISS`, `SOLID`) |
+| [08-implementation-roadmap.md](08-implementation-roadmap.md) | Maintainers & contributors | 6-phase implementation plan, deliverables, acceptance criteria, technical risks |
+| [09-tisax-compliance-and-hardening.md](09-tisax-compliance-and-hardening.md) | Information security (ISO/TISAX), ops, auditors | VDA ISA 6.0 control mapping, production hardening (OIDC, TLS, secrets), backup & retention |
+| [10-roles-and-permissions.md](10-roles-and-permissions.md) | Administrators, QM, security officers | Role hierarchy (`Viewer`, `TeamMember`, `Moderator`, `Admin`), permission matrix, OIDC group mapping |
 
 ---
 
-## Verbindliche Leitplanken (Kurzfassung)
+## Mandatory Guardrails (Summary)
 
-1. **Zero-Integration:** Keine ausgehenden API-Verbindungen zu Ticket-, Git-, Chat- oder Mail-Systemen. Alle Verweise erfolgen über generische URL-Referenzen (`Reference Link`) und lokale Mustererkennung.
-2. **Eingabe unter 30 Sekunden:** Routine-Changes müssen für Entwicklungsteams minimalinvasiv und schneller als eine Tabellenkalkulation erfassbar sein.
-3. **Strikte UI- und Code-Sprache:** Die gesamte Benutzeroberfläche (inklusive Labels, Statusnamen, Meldungen und Exporte) sowie der gesamte Quellcode (inklusive Kommentare, Tests und Commit-Messages) sind **ausschließlich auf Englisch**.
-4. **Dunkles, ruhiges Design mit MudBlazor:** Professionelles Dark Theme, ausschließlich **Google Material Icons** aus MudBlazor, keinerlei Emojis, keine generischen KI-Floskeln und klare, nicht-technische Sprache in der UI.
-5. **Generische Authentifizierung:** Standard-basiertes OpenID Connect (OIDC) ohne herstellerspezifischen Code sowie ein optionaler lokaler Login für kleine Installationen.
-6. **Datenbank-Flexibilität:** Out-of-the-box mit **SQLite** im Single-Container-Betrieb; optional nahtloser Betrieb mit **PostgreSQL** über Entity Framework Core.
-7. **Saubere Architektur:** Modulares Projekt-Layout nach **DRY**, **KISS** und **SOLID** mit pragmatischen Unit-Tests auf der Domänen- und Exportlogik.
+1. **Zero-Integration:** No outbound API calls to external issue trackers, Git hosts, chat tools, or mail servers. External items are linked as plain URLs (`Reference Link`) with local pattern matching.
+2. **Entry under 30 seconds:** Routine changes must require minimal fields and stay faster to maintain than a spreadsheet.
+3. **English-only UI and code:** Every UI label, status badge, report export, identifier, comment, test, and commit message is written strictly in English.
+4. **Dark MudBlazor UI & Material Icons:** Use MudBlazor dark theme tokens and Google Material Icons exclusively — zero emojis, zero custom SVGs, and no AI clichés.
+5. **Generic authentication:** Standard OpenID Connect (`OIDC`) without vendor-specific code, paired with optional hardened local cookie authentication.
+6. **Database flexibility:** SQLite out of the box in a single container, with optional PostgreSQL support via Entity Framework Core.
+7. **Modular architecture:** Clean inward dependencies following `DRY`, `KISS`, and `SOLID` with pragmatic xUnit tests on domain rules and exports.

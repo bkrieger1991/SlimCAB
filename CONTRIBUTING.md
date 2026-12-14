@@ -31,7 +31,7 @@ Thank you for your interest in contributing to SlimCAB. This guide outlines how 
 
 ## Architecture & Coding Guidelines
 
-All contributors must adhere to the project's architectural guardrails (see [docs/07-entwicklungs-und-agent-richtlinien.md](docs/07-entwicklungs-und-agent-richtlinien.md) for the full specification):
+All contributors must adhere to the project's architectural guardrails (see [docs/07-development-and-agent-guidelines.md](docs/07-development-and-agent-guidelines.md) for the full specification):
 
 1. **Zero-Integration Guarantee:** Do not add outbound HTTP/API clients to external ticket, Git, or chat systems, and do not add third-party CDN dependencies.
 2. **Vendor Neutrality:** Keep UI labels and authentication provider handling strictly generic (`Reference Link`, standard OpenID Connect).
