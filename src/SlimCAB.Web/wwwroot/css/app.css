@@ -82,3 +82,18 @@ html, body {
     font-size: 1.125rem;
     line-height: 1.6;
 }
+
+.slimcab-title-link {
+    color: var(--sc-text-primary) !important;
+    text-decoration: none;
+}
+
+.slimcab-title-link:hover {
+    color: #25A3C4 !important;
+    text-decoration: underline;
+}
+
+.mud-chip.mud-chip-outlined.mud-chip-color-default {
+    border-color: var(--sc-border);
+    color: var(--sc-text-secondary);
+}

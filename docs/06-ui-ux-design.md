@@ -23,10 +23,10 @@ The application uses a dark color palette (`SlimCabTheme`) tuned for daily team 
 | `TextPrimary` | `#DCDCDD` | Primary copy and headings |
 | `TextSecondary` | `#C5C3C6` | Metadata, labels, timestamps |
 | `Primary` | `#1985A1` | Primary actions (`New Change`, `Approve`, active tabs) |
-| `Info` | `#25A3C4` | Informational hints, `Standard` category, sync state |
-| `Success` | `#22C55E` | `Approved`, `Completed`, confirmed teams |
-| `Warning` | `#F59E0B` | `Needs Clarification`, `SoftFreeze`, medium risk, timebox > 80% |
-| `Error` | `#EF4444` | `Emergency`, `Rolled Back`, `HardFreeze`, `High` risk, incident flags |
+| `Info` | `#5B93A6` | Informational hints, `Standard` category, sync state |
+| `Success` | `#4E9A74` | `Approved`, `Completed`, confirmed teams |
+| `Warning` | `#C7923E` | `Needs Clarification`, `SoftFreeze`, maintenance windows, timebox > 80% |
+| `Error` | `#C85A5A` | `Emergency`, `Rolled Back`, `HardFreeze`, `High` risk, incident flags |
 
 ### 1.2 Typography & Readability
 * **Primary font:** Clean sans-serif interface typography served locally without external CDN calls.

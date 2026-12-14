@@ -4,16 +4,16 @@
     </MudChip>
     @if (RiskLevel >= RiskLevel.Medium)
     {
-        <MudChip T="string" Size="@Size" Color="@(RiskLevel == RiskLevel.High ? Color.Error : Color.Warning)"
+        <MudChip T="string" Size="@Size" Color="@(RiskLevel == RiskLevel.High ? Color.Error : Color.Default)"
                  Icon="@Icons.Material.Outlined.Shield" Variant="Variant.Outlined">
             @($"{RiskLevel} Risk")
         </MudChip>
     }
     @if (ImpactLevel != ImpactLevel.None)
     {
-        <MudChip T="string" Size="@Size" Color="@(ImpactLevel == ImpactLevel.MaintenanceWindow ? Color.Warning : Color.Info)"
+        <MudChip T="string" Size="@Size" Color="@(ImpactLevel == ImpactLevel.MaintenanceWindow ? Color.Warning : Color.Default)"
                  Icon="@Icons.Material.Outlined.Build" Variant="Variant.Outlined">
-            @(DowntimeMinutes > 0 ? $"{ImpactLevel} ({DowntimeMinutes}m)" : ImpactLevel.ToString())
+            @GetImpactLabel()
         </MudChip>
     }
 </div>
@@ -25,12 +25,19 @@
     [Parameter] public int DowntimeMinutes { get; set; }
     [Parameter] public Size Size { get; set; } = Size.Small;
 
-    private Color GetCategoryColor() => Category switch
+    private Color GetCategoryColor() => Category == ChangeCategory.Emergency ? Color.Error : Color.Default;
+
+    private string GetImpactLabel()
     {
-        ChangeCategory.Emergency => Color.Error,
-        ChangeCategory.Normal => Color.Primary,
-        _ => Color.Info
-    };
+        var baseLabel = ImpactLevel switch
+        {
+            ImpactLevel.BriefInterruption => "Brief Interruption",
+            ImpactLevel.MaintenanceWindow => "Maintenance Window",
+            _ => ImpactLevel.ToString()
+        };
+
+        return DowntimeMinutes > 0 ? $"{baseLabel} ({DowntimeMinutes}m)" : baseLabel;
+    }
 
     private string GetCategoryIcon() => Category switch
     {

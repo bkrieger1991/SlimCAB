@@ -12,13 +12,9 @@
 
     private Color GetColor() => Status switch
     {
-        ChangeStatus.Draft => Color.Default,
-        ChangeStatus.Scheduled or ChangeStatus.InReview => Color.Info,
-        ChangeStatus.NeedsClarification => Color.Warning,
         ChangeStatus.Approved or ChangeStatus.Completed => Color.Success,
+        ChangeStatus.NeedsClarification => Color.Warning,
         ChangeStatus.RolledBack => Color.Error,
-        ChangeStatus.Deferred => Color.Warning,
-        ChangeStatus.Canceled => Color.Secondary,
         _ => Color.Default
     };
 

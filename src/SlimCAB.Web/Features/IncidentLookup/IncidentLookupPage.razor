@@ -253,12 +253,15 @@
         <MudPaper Class="pa-4 slimcab-card" Elevation="0">
             <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-2">
                 <div class="d-flex flex-wrap align-center gap-2">
-                    <MudChip T="string" Size="Size.Small" Color="@(item.IsDirect ? Color.Primary : Color.Info)" Variant="Variant.Outlined">
-                        @item.RelationshipLabel
-                    </MudChip>
+                    @if (!item.IsDirect)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">
+                            @item.RelationshipLabel
+                        </MudChip>
+                    }
                     @foreach (var sys in c.AffectedSystems)
                     {
-                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">
+                        <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Outlined">
                             <span class="mono-text">@sys.Code</span>
                         </MudChip>
                     }
@@ -276,29 +279,35 @@
                 </MudText>
             </div>
 
-            <MudLink Href="@($"/changes/{c.Id}")" Typo="Typo.h6" Style="font-size:1.05rem;">@c.Title</MudLink>
-            <MudText Typo="Typo.body2" Class="my-2" Style="white-space: pre-wrap;">@c.Summary</MudText>
+            <MudLink Href="@($"/changes/{c.Id}")" Typo="Typo.h6" Class="slimcab-title-link" Style="font-size:1.05rem;">@c.Title</MudLink>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="my-2" Style="white-space: pre-wrap;">@c.Summary</MudText>
 
             <div class="d-flex flex-wrap align-center justify-space-between gap-2 mt-2">
                 <div class="d-flex flex-wrap align-center gap-3">
                     <MudText Typo="Typo.caption" Color="Color.Secondary">
                         Team: <strong>@c.SubmittingTeamName</strong> | Contact: <strong>@c.CreatedByDisplayName</strong>
+                        @if (c.RollbackCapability != RollbackCapability.NoDirectRollback)
+                        {
+                            <span> | Rollback: <strong>@FormatRollbackLabel(c.RollbackCapability)</strong></span>
+                        }
                     </MudText>
-                    <MudChip T="string" Size="Size.Small"
-                             Color="@(c.RollbackCapability == RollbackCapability.NoDirectRollback ? Color.Error : Color.Default)"
-                             Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Undo">
-                        @c.RollbackCapability
-                    </MudChip>
+                    @if (c.RollbackCapability == RollbackCapability.NoDirectRollback)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Error"
+                                 Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Undo">
+                            No Direct Rollback
+                        </MudChip>
+                    }
                     @foreach (var link in c.ReferenceLinks)
                     {
-                        <MudLink Href="@link.Url" Target="_blank" Typo="Typo.caption">@link.Label</MudLink>
+                        <MudLink Href="@link.Url" Target="_blank" Color="Color.Info" Typo="Typo.caption">@link.Label</MudLink>
                     }
                 </div>
 
                 @if (!c.CausedIncident)
                 {
                     <AuthorizeView Policy="@AuthPolicies.TeamMember">
-                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Default"
                                    StartIcon="@Icons.Material.Outlined.ReportProblem"
                                    OnClick="@(() => OpenFlagDialog(c.Id))">
                             Flag as Incident Cause
@@ -309,11 +318,19 @@
 
             @if (!string.IsNullOrWhiteSpace(c.RollbackNotes))
             {
-                <MudPaper Class="pa-2 mt-2 slimcab-elevated" Elevation="0">
+                <MudPaper Class="pa-2 mt-2 slimcab-inset" Elevation="0">
                     <MudText Typo="Typo.caption" Color="Color.Secondary">Rollback Plan: @c.RollbackNotes</MudText>
                 </MudPaper>
             }
         </MudPaper>
+    };
+
+    private static string FormatRollbackLabel(RollbackCapability capability) => capability switch
+    {
+        RollbackCapability.AutomatedOrSimple => "Simple",
+        RollbackCapability.ManualStepsRequired => "Manual Steps",
+        RollbackCapability.NoDirectRollback => "No Direct Rollback",
+        _ => capability.ToString()
     };
 
     public void Dispose()
