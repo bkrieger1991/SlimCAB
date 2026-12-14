@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using SlimCAB.Application.Common;
 using SlimCAB.Domain.Entities;
 using SlimCAB.Domain.Enums;
@@ -310,19 +311,22 @@ public sealed class ChangeCommandService
     private readonly ChangeStateMachine _stateMachine;
     private readonly IAuditWriter _auditWriter;
     private readonly IDateTimeProvider _clock;
+    private readonly ChangeSchedulingOptions _schedulingOptions;
 
     public ChangeCommandService(
         IAppDbContextFactory dbFactory,
         ChangeQueryService queryService,
         ChangeStateMachine stateMachine,
         IAuditWriter auditWriter,
-        IDateTimeProvider clock)
+        IDateTimeProvider clock,
+        IOptions<ChangeSchedulingOptions>? schedulingOptions = null)
     {
         _dbFactory = dbFactory;
         _queryService = queryService;
         _stateMachine = stateMachine;
         _auditWriter = auditWriter;
         _clock = clock;
+        _schedulingOptions = schedulingOptions?.Value ?? new ChangeSchedulingOptions();
     }
 
     public async Task<SaveChangeResult> SaveAsync(
@@ -345,16 +349,30 @@ public sealed class ChangeCommandService
         var highestCriticality = systems.Max(s => s.Criticality);
         var systemCodes = string.Join(", ", systems.Select(s => s.Code).OrderBy(c => c));
 
+        var plannedStartUtc = request.PlannedStartUtc.HasValue
+            ? DateTime.SpecifyKind(request.PlannedStartUtc.Value, DateTimeKind.Utc)
+            : (DateTime?)null;
+        var plannedEndUtc = request.PlannedEndUtc.HasValue
+            ? DateTime.SpecifyKind(request.PlannedEndUtc.Value, DateTimeKind.Utc)
+            : (DateTime?)null;
+
+        if (_schedulingOptions.DateMode == ChangeDateMode.DateOnly && plannedStartUtc.HasValue)
+        {
+            var dayUtc = DateTime.SpecifyKind(plannedStartUtc.Value.Date, DateTimeKind.Utc);
+            plannedStartUtc = dayUtc;
+            plannedEndUtc = dayUtc.AddDays(1);
+        }
+
         IReadOnlyList<DetectedConflict> conflicts = [];
-        if (request.PlannedStartUtc.HasValue && request.PlannedEndUtc.HasValue)
+        if (plannedStartUtc.HasValue && plannedEndUtc.HasValue)
         {
             conflicts = await _queryService.CheckConflictsInternalAsync(
                 db,
                 request.Id,
                 systemIds,
                 request.AffectedSiteIds,
-                request.PlannedStartUtc.Value,
-                request.PlannedEndUtc.Value,
+                plannedStartUtc.Value,
+                plannedEndUtc.Value,
                 ct);
         }
 
@@ -365,8 +383,8 @@ public sealed class ChangeCommandService
             systemIds,
             request.Category,
             request.SaveAsDraft,
-            request.PlannedStartUtc,
-            request.PlannedEndUtc,
+            plannedStartUtc,
+            plannedEndUtc,
             request.ImpactLevel,
             request.DowntimeMinutes,
             request.RiskLevel,
@@ -374,7 +392,8 @@ public sealed class ChangeCommandService
             request.RollbackNotes,
             request.FreezeExceptionReason),
             highestCriticality,
-            hasHardFreeze);
+            hasHardFreeze,
+            _schedulingOptions.DateOptional);
 
         if (!validation.IsValid)
         {
@@ -415,12 +434,8 @@ public sealed class ChangeCommandService
         entity.SubmittingTeamId = request.SubmittingTeamId;
         entity.Category = request.Category;
         entity.Status = targetStatus;
-        entity.PlannedStartUtc = request.PlannedStartUtc.HasValue
-            ? DateTime.SpecifyKind(request.PlannedStartUtc.Value, DateTimeKind.Utc)
-            : null;
-        entity.PlannedEndUtc = request.PlannedEndUtc.HasValue
-            ? DateTime.SpecifyKind(request.PlannedEndUtc.Value, DateTimeKind.Utc)
-            : null;
+        entity.PlannedStartUtc = plannedStartUtc;
+        entity.PlannedEndUtc = plannedEndUtc;
         entity.ImpactLevel = request.ImpactLevel;
         entity.DowntimeMinutes = request.ImpactLevel == ImpactLevel.None ? 0 : request.DowntimeMinutes;
         entity.RiskLevel = request.RiskLevel;

@@ -1,3 +1,4 @@
+@using Microsoft.Extensions.Options
 @using SlimCAB.Application.Features.Catalog
 @using SlimCAB.Application.Features.Changes
 @using SlimCAB.Domain.Services
@@ -6,6 +7,7 @@
 @inject ChangeCommandService ChangeCommandService
 @inject ChangeStateMachine StateMachine
 @inject ICurrentUserAccessor CurrentUserAccessor
+@inject IOptions<ChangeSchedulingOptions> SchedulingOptionsAccessor
 @inject ISnackbar Snackbar
 @inject AppStateNotifier AppState
 
@@ -81,31 +83,75 @@
                                   Margin="Margin.Dense" />
                 </MudItem>
 
-                <MudItem xs="12">
-                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-1 d-block">Quick Window Selection (UTC)</MudText>
-                    <div class="d-flex flex-wrap gap-2 mb-2">
-                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyWindowPresetAsync("tomorrow6"))">Tomorrow 06:00</MudChip>
-                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyWindowPresetAsync("maint"))">Next Maintenance Window</MudChip>
-                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyWindowPresetAsync("tuesday"))">Next Tuesday 07:00</MudChip>
-                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyWindowPresetAsync("nextweek"))">Next Week</MudChip>
-                    </div>
-                </MudItem>
+                @if (SchedulingOptions.DateMode == ChangeDateMode.DateOnly)
+                {
+                    <MudItem xs="12">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-1 d-block">
+                            @(SchedulingOptions.DateOptional ? "Quick Date Selection (optional)" : "Quick Date Selection")
+                        </MudText>
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyDatePresetAsync("today"))">Today</MudChip>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyDatePresetAsync("tomorrow"))">Tomorrow</MudChip>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyDatePresetAsync("tuesday"))">Next Tuesday</MudChip>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyDatePresetAsync("nextweek"))">Next Week</MudChip>
+                            @if (SchedulingOptions.DateOptional)
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="@(!_plannedDate.HasValue ? Variant.Filled : Variant.Outlined)"
+                                         Color="Color.Default" OnClick="@(() => ApplyDatePresetAsync("tbd"))">TBD (No Date)</MudChip>
+                            }
+                        </div>
+                    </MudItem>
 
-                <MudItem xs="12" md="6">
-                    <MudTextField Value="_plannedStartText"
-                                  ValueChanged="@(async (string v) => { _plannedStartText = v; await RefreshConflictsAsync(); })"
-                                  Label="Planned Start (UTC, yyyy-MM-dd HH:mm)"
-                                  Variant="Variant.Outlined"
-                                  Margin="Margin.Dense" />
-                </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudDatePicker Date="_plannedDate"
+                                       DateChanged="OnPlannedDateChangedAsync"
+                                       DateFormat="yyyy-MM-dd"
+                                       Editable="true"
+                                       Clearable="@SchedulingOptions.DateOptional"
+                                       Placeholder="@(SchedulingOptions.DateOptional ? "TBD" : "yyyy-MM-dd")"
+                                       Label="@(SchedulingOptions.DateOptional ? "Planned Date (optional, TBD if empty)" : "Planned Date")"
+                                       Variant="Variant.Outlined"
+                                       Margin="Margin.Dense" />
+                    </MudItem>
+                }
+                else
+                {
+                    <MudItem xs="12">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-1 d-block">
+                            @(SchedulingOptions.DateOptional ? "Quick Window Selection (UTC, optional)" : "Quick Window Selection (UTC)")
+                        </MudText>
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyWindowPresetAsync("tomorrow6"))">Tomorrow 06:00</MudChip>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyWindowPresetAsync("maint"))">Next Maintenance Window</MudChip>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyWindowPresetAsync("tuesday"))">Next Tuesday 07:00</MudChip>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyWindowPresetAsync("nextweek"))">Next Week</MudChip>
+                            @if (SchedulingOptions.DateOptional)
+                            {
+                                <MudChip T="string" Size="Size.Small"
+                                         Variant="@(string.IsNullOrWhiteSpace(_plannedStartText) && string.IsNullOrWhiteSpace(_plannedEndText) ? Variant.Filled : Variant.Outlined)"
+                                         Color="Color.Default" OnClick="ClearWindowAsync">TBD (No Date)</MudChip>
+                            }
+                        </div>
+                    </MudItem>
 
-                <MudItem xs="12" md="6">
-                    <MudTextField Value="_plannedEndText"
-                                  ValueChanged="@(async (string v) => { _plannedEndText = v; await RefreshConflictsAsync(); })"
-                                  Label="Planned End (UTC, yyyy-MM-dd HH:mm)"
-                                  Variant="Variant.Outlined"
-                                  Margin="Margin.Dense" />
-                </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField Value="_plannedStartText"
+                                      ValueChanged="@(async (string v) => { _plannedStartText = v; await RefreshConflictsAsync(); })"
+                                      Placeholder="@(SchedulingOptions.DateOptional ? "TBD" : string.Empty)"
+                                      Label="@(SchedulingOptions.DateOptional ? "Planned Start (UTC, optional)" : "Planned Start (UTC, yyyy-MM-dd HH:mm)")"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense" />
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudTextField Value="_plannedEndText"
+                                      ValueChanged="@(async (string v) => { _plannedEndText = v; await RefreshConflictsAsync(); })"
+                                      Placeholder="@(SchedulingOptions.DateOptional ? "TBD" : string.Empty)"
+                                      Label="@(SchedulingOptions.DateOptional ? "Planned End (UTC, optional)" : "Planned End (UTC, yyyy-MM-dd HH:mm)")"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense" />
+                    </MudItem>
+                }
 
                 <MudItem xs="12">
                     <ConflictAlertList Conflicts="_conflicts" />
@@ -205,7 +251,7 @@
             Save as Draft
         </MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => SaveAsync(asDraft: false))" Disabled="_saving">
-            Schedule Change
+            @(IsDateEmpty() && SchedulingOptions.DateOptional ? "Submit for CAB (TBD)" : "Schedule Change")
         </MudButton>
     </DialogActions>
 </MudDialog>
@@ -230,6 +276,9 @@
     private ChangeCategory _category = ChangeCategory.Normal;
     private string _plannedStartText = string.Empty;
     private string _plannedEndText = string.Empty;
+    private DateTime? _plannedDate;
+
+    private ChangeSchedulingOptions SchedulingOptions => SchedulingOptionsAccessor.Value;
 
     private ImpactLevel _impactLevel = ImpactLevel.None;
     private int _downtimeMinutes;
@@ -264,6 +313,7 @@
                 _submittingTeamId = c.SubmittingTeamId;
                 _affectedSystemIds = c.AffectedSystems.Select(s => s.Id).ToList();
                 _category = c.Category;
+                _plannedDate = c.PlannedStartUtc?.Date;
                 _plannedStartText = c.PlannedStartUtc?.ToString("yyyy-MM-dd HH:mm") ?? string.Empty;
                 _plannedEndText = c.PlannedEndUtc?.ToString("yyyy-MM-dd HH:mm") ?? string.Empty;
                 _impactLevel = c.ImpactLevel;
@@ -283,9 +333,13 @@
         else
         {
             _submittingTeamId = _currentUser?.TeamId ?? _teams.FirstOrDefault()?.Id ?? Guid.Empty;
-            var defaultStart = DateTime.UtcNow.Date.AddDays(1).AddHours(6);
-            _plannedStartText = defaultStart.ToString("yyyy-MM-dd HH:mm");
-            _plannedEndText = defaultStart.AddMinutes(30).ToString("yyyy-MM-dd HH:mm");
+            if (!SchedulingOptions.DateOptional)
+            {
+                var defaultStart = DateTime.UtcNow.Date.AddDays(1).AddHours(6);
+                _plannedDate = defaultStart.Date;
+                _plannedStartText = defaultStart.ToString("yyyy-MM-dd HH:mm");
+                _plannedEndText = defaultStart.AddMinutes(30).ToString("yyyy-MM-dd HH:mm");
+            }
         }
 
         _loading = false;
@@ -341,6 +395,33 @@
         await RefreshConflictsAsync();
     }
 
+    private async Task OnPlannedDateChangedAsync(DateTime? date)
+    {
+        _plannedDate = date?.Date;
+        await RefreshConflictsAsync();
+    }
+
+    private async Task ApplyDatePresetAsync(string preset)
+    {
+        var today = DateTime.UtcNow.Date;
+        _plannedDate = preset switch
+        {
+            "today" => today,
+            "tomorrow" => today.AddDays(1),
+            "tuesday" => NextWeekday(today, DayOfWeek.Tuesday),
+            "nextweek" => NextWeekday(today, DayOfWeek.Monday),
+            _ => null
+        };
+        await RefreshConflictsAsync();
+    }
+
+    private async Task ClearWindowAsync()
+    {
+        _plannedStartText = string.Empty;
+        _plannedEndText = string.Empty;
+        await RefreshConflictsAsync();
+    }
+
     private async Task ApplyWindowPresetAsync(string preset)
     {
         var today = DateTime.UtcNow.Date;
@@ -364,12 +445,54 @@
         return fromDate.AddDays(daysUntil);
     }
 
+    private bool IsDateEmpty()
+        => SchedulingOptions.DateMode == ChangeDateMode.DateOnly
+            ? !_plannedDate.HasValue
+            : string.IsNullOrWhiteSpace(_plannedStartText) && string.IsNullOrWhiteSpace(_plannedEndText);
+
+    private (DateTime? StartUtc, DateTime? EndUtc, string? ParseError) ResolvePlannedWindow()
+    {
+        if (SchedulingOptions.DateMode == ChangeDateMode.DateOnly)
+        {
+            if (!_plannedDate.HasValue)
+            {
+                return (null, null, null);
+            }
+
+            var dayUtc = DateTime.SpecifyKind(_plannedDate.Value.Date, DateTimeKind.Utc);
+            return (dayUtc, dayUtc.AddDays(1), null);
+        }
+
+        var startBlank = string.IsNullOrWhiteSpace(_plannedStartText);
+        var endBlank = string.IsNullOrWhiteSpace(_plannedEndText);
+        if (startBlank && endBlank)
+        {
+            return (null, null, null);
+        }
+
+        if (!DateTime.TryParse(_plannedStartText, out var parsedStart))
+        {
+            return (null, null, "Invalid planned start date/time format.");
+        }
+
+        if (!DateTime.TryParse(_plannedEndText, out var parsedEnd))
+        {
+            return (null, null, "Invalid planned end date/time format.");
+        }
+
+        return (DateTime.SpecifyKind(parsedStart, DateTimeKind.Utc),
+            DateTime.SpecifyKind(parsedEnd, DateTimeKind.Utc),
+            null);
+    }
+
     private async Task RefreshConflictsAsync()
     {
+        var (startUtc, endUtc, parseError) = ResolvePlannedWindow();
         if (_affectedSystemIds.Count == 0
-            || !DateTime.TryParse(_plannedStartText, out var start)
-            || !DateTime.TryParse(_plannedEndText, out var end)
-            || end <= start)
+            || parseError is not null
+            || !startUtc.HasValue
+            || !endUtc.HasValue
+            || endUtc.Value <= startUtc.Value)
         {
             _conflicts = [];
             return;
@@ -379,8 +502,8 @@
             ChangeId,
             _affectedSystemIds,
             _affectedSiteIds.ToList(),
-            DateTime.SpecifyKind(start, DateTimeKind.Utc),
-            DateTime.SpecifyKind(end, DateTimeKind.Utc));
+            startUtc.Value,
+            endUtc.Value);
 
         EvaluateProgressiveDisclosure();
     }
@@ -402,12 +525,12 @@
         if (_currentUser is null) return;
         _errors = [];
 
-        DateTime? startUtc = DateTime.TryParse(_plannedStartText, out var s)
-            ? DateTime.SpecifyKind(s, DateTimeKind.Utc)
-            : null;
-        DateTime? endUtc = DateTime.TryParse(_plannedEndText, out var e)
-            ? DateTime.SpecifyKind(e, DateTimeKind.Utc)
-            : null;
+        var (startUtc, endUtc, parseError) = ResolvePlannedWindow();
+        if (!asDraft && parseError is not null)
+        {
+            _errors = [parseError];
+            return;
+        }
 
         _saving = true;
         try

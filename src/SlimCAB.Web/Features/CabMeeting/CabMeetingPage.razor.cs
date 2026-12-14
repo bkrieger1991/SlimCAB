@@ -28,6 +28,7 @@ public partial class CabMeetingPage
     [Inject] private IMeetingSyncService SyncService { get; set; } = default!;
     [Inject] private ICurrentUserAccessor CurrentUserAccessor { get; set; } = default!;
     [Inject] private IOptions<SecurityOptions> SecurityOptionsAccessor { get; set; } = default!;
+    [Inject] private IOptions<ChangeSchedulingOptions> SchedulingOptionsAccessor { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
     [Inject] private AppStateNotifier AppState { get; set; } = default!;
@@ -35,6 +36,7 @@ public partial class CabMeetingPage
     private CurrentUserInfo? _currentUser;
     private bool _isModerator;
     private CabMeetingDetailDto? _activeMeeting;
+    private CabMeetingPreviewDto? _preview;
     private IReadOnlyList<CabMeetingSummaryDto> _pastMeetings = [];
     private IReadOnlyList<TeamDto> _allTeams = [];
     private IReadOnlyList<DetectedConflict> _focusedConflicts = [];
@@ -138,12 +140,14 @@ public partial class CabMeetingPage
         _activeMeeting = await CabMeetingService.GetActiveMeetingAsync();
         if (_activeMeeting is not null)
         {
+            _preview = null;
             await LoadFocusedConflictsAsync();
             EnsureTimerRunning();
         }
         else
         {
             StopTimer();
+            _preview = await CabMeetingService.GetUpcomingAgendaPreviewAsync(_groupByTeam);
             _pastMeetings = await CabMeetingService.GetPastMeetingsAsync();
         }
     }
@@ -194,6 +198,15 @@ public partial class CabMeetingPage
             }
             StateHasChanged();
         });
+    }
+
+    private async Task OnGroupByTeamChangedAsync(bool value)
+    {
+        _groupByTeam = value;
+        if (_activeMeeting is null)
+        {
+            _preview = await CabMeetingService.GetUpcomingAgendaPreviewAsync(_groupByTeam);
+        }
     }
 
     private async Task StartMeetingAsync()

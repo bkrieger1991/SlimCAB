@@ -69,4 +69,33 @@ public class ChangeStateMachineTests
         Assert.False(result.IsValid);
         Assert.Equal(3, result.Errors.Count);
     }
+
+    [Fact]
+    public void Validate_RespectsDateOptional_AndStillRejectsPartialOrInvertedWindows()
+    {
+        var tbdInput = new ChangeValidationInput(
+            Title: "API contract update",
+            Summary: "Prepare endpoint before target window is finalized",
+            AffectedSystemIds: [Guid.NewGuid()],
+            Category: ChangeCategory.Normal,
+            IsDraft: false,
+            PlannedStartUtc: null,
+            PlannedEndUtc: null,
+            ImpactLevel: ImpactLevel.None,
+            DowntimeMinutes: 0,
+            RiskLevel: RiskLevel.Low,
+            RollbackCapability: RollbackCapability.AutomatedOrSimple,
+            RollbackNotes: "",
+            FreezeExceptionReason: "");
+
+        Assert.False(_sm.Validate(tbdInput, SystemCriticality.Medium, hasHardFreezeConflict: false, dateOptional: false).IsValid);
+        Assert.True(_sm.Validate(tbdInput, SystemCriticality.Medium, hasHardFreezeConflict: false, dateOptional: true).IsValid);
+
+        var partialWindow = tbdInput with { PlannedStartUtc = DateTime.UtcNow.AddDays(1), PlannedEndUtc = null };
+        Assert.False(_sm.Validate(partialWindow, SystemCriticality.Medium, hasHardFreezeConflict: false, dateOptional: true).IsValid);
+
+        var now = DateTime.UtcNow;
+        var invertedWindow = tbdInput with { PlannedStartUtc = now.AddHours(3), PlannedEndUtc = now.AddHours(1) };
+        Assert.False(_sm.Validate(invertedWindow, SystemCriticality.Medium, hasHardFreezeConflict: false, dateOptional: true).IsValid);
+    }
 }

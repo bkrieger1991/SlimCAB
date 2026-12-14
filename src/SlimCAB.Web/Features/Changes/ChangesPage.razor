@@ -1,6 +1,7 @@
 @page "/"
 @attribute [Authorize]
 @implements IDisposable
+@using Microsoft.Extensions.Options
 @using SlimCAB.Application.Features.Catalog
 @using SlimCAB.Application.Features.Changes
 @inject ChangeQueryService ChangeQueryService
@@ -8,6 +9,7 @@
 @inject ChangeTemplateService ChangeTemplateService
 @inject CatalogService CatalogService
 @inject ICurrentUserAccessor CurrentUserAccessor
+@inject IOptions<ChangeSchedulingOptions> SchedulingOptionsAccessor
 @inject IDialogService DialogService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
@@ -78,7 +80,7 @@
 
         <MudTable Items="_upcomingChanges" Dense="true" Hover="true" Elevation="0" Class="slimcab-card">
             <HeaderContent>
-                <MudTh>Window (UTC)</MudTh>
+                <MudTh>@(SchedulingOptionsAccessor.Value.DateMode == ChangeDateMode.DateOnly ? "Planned Date" : "Window (UTC)")</MudTh>
                 <MudTh>System</MudTh>
                 <MudTh>Change</MudTh>
                 <MudTh>Team</MudTh>
@@ -88,14 +90,19 @@
             </HeaderContent>
             <RowTemplate>
                 <MudTd>
-                    @if (context.PlannedStartUtc.HasValue)
+                    @if (!context.PlannedStartUtc.HasValue)
                     {
-                        <div class="mono-text">@context.PlannedStartUtc.Value.ToString("yyyy-MM-dd HH:mm")</div>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">to @context.PlannedEndUtc?.ToString("HH:mm")</MudText>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Default">TBD</MudChip>
+                    }
+                    else if (SchedulingOptionsAccessor.Value.DateMode == ChangeDateMode.DateOnly
+                        || ChangeDateFormatter.IsFullDayWindow(context.PlannedStartUtc, context.PlannedEndUtc))
+                    {
+                        <div class="mono-text">@context.PlannedStartUtc.Value.ToString("yyyy-MM-dd")</div>
                     }
                     else
                     {
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Unscheduled</MudText>
+                        <div class="mono-text">@context.PlannedStartUtc.Value.ToString("yyyy-MM-dd HH:mm")</div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">to @context.PlannedEndUtc?.ToString("HH:mm")</MudText>
                     }
                 </MudTd>
                 <MudTd>
@@ -206,13 +213,41 @@
     </MudTabPanel>
 
     <MudTabPanel Text="Calendar" Icon="@Icons.Material.Outlined.CalendarMonth">
-        @if (_calendarGroups.Count == 0)
+        @if (_calendarGroups.Count == 0 && _tbdUpcomingChanges.Count == 0)
         {
             <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">No scheduled changes in the calendar.</MudAlert>
         }
         else
         {
             <div class="d-flex flex-column gap-4">
+                @if (_tbdUpcomingChanges.Count > 0)
+                {
+                    <MudPaper Class="pa-4 slimcab-card" Elevation="0">
+                        <MudText Typo="Typo.subtitle1" Color="Color.Warning" Class="mb-2 mono-text">
+                            Date TBD (@_tbdUpcomingChanges.Count)
+                        </MudText>
+                        <div class="d-flex flex-column gap-2">
+                            @foreach (var item in _tbdUpcomingChanges)
+                            {
+                                <div class="d-flex flex-wrap align-center justify-space-between gap-2 pa-2 rounded"
+                                     style="background-color: #121820; border: 1px solid #283342;">
+                                    <div class="d-flex align-center gap-3">
+                                        <span class="mono-text" style="min-width: 110px;">TBD</span>
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@item.SystemCodesDisplay</MudChip>
+                                        <MudLink Href="@($"/changes/{item.Id}")" Typo="Typo.body2" Style="font-weight: 600;">@item.Title</MudLink>
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">(@item.SubmittingTeamName)</MudText>
+                                    </div>
+                                    <div class="d-flex align-center gap-2">
+                                        <RiskImpactBadge Category="item.Category" RiskLevel="item.RiskLevel"
+                                                         ImpactLevel="item.ImpactLevel" DowntimeMinutes="item.DowntimeMinutes" />
+                                        <StatusBadge Status="item.Status" />
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </MudPaper>
+                }
+
                 @foreach (var day in _calendarGroups)
                 {
                     <MudPaper Class="pa-4 slimcab-card" Elevation="0">
@@ -222,11 +257,13 @@
                         <div class="d-flex flex-column gap-2">
                             @foreach (var item in day)
                             {
+                                var isFullDay = SchedulingOptionsAccessor.Value.DateMode == ChangeDateMode.DateOnly
+                                    || ChangeDateFormatter.IsFullDayWindow(item.PlannedStartUtc, item.PlannedEndUtc);
                                 <div class="d-flex flex-wrap align-center justify-space-between gap-2 pa-2 rounded"
                                      style="background-color: #121820; border: 1px solid #283342;">
                                     <div class="d-flex align-center gap-3">
                                         <span class="mono-text" style="min-width: 110px;">
-                                            @item.PlannedStartUtc?.ToString("HH:mm") - @item.PlannedEndUtc?.ToString("HH:mm")
+                                            @(isFullDay ? "All day" : $"{item.PlannedStartUtc:HH:mm} - {item.PlannedEndUtc:HH:mm}")
                                         </span>
                                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@item.SystemCodesDisplay</MudChip>
                                         <MudLink Href="@($"/changes/{item.Id}")" Typo="Typo.body2" Style="font-weight: 600;">@item.Title</MudLink>
@@ -368,6 +405,7 @@
     private IReadOnlyList<SystemDto> _systems = [];
 
     private IReadOnlyList<ChangeListItemDto> _upcomingChanges = [];
+    private IReadOnlyList<ChangeListItemDto> _tbdUpcomingChanges = [];
     private IReadOnlyList<ChangeListItemDto> _drafts = [];
     private IReadOnlyList<ChangeListItemDto> _clarifications = [];
     private IReadOnlyList<ChangeTemplateDto> _templates = [];
@@ -441,6 +479,11 @@
         _clarifications = await ChangeQueryService.GetChangesAsync(new ChangeFilterQuery(
             Status: ChangeStatus.NeedsClarification,
             IncludeCompleted: true));
+
+        _tbdUpcomingChanges = _upcomingChanges
+            .Where(c => !c.PlannedStartUtc.HasValue)
+            .OrderByDescending(c => c.CreatedAtUtc)
+            .ToList();
 
         _calendarGroups = _upcomingChanges
             .Where(c => c.PlannedStartUtc.HasValue)

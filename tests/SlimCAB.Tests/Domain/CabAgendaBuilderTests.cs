@@ -41,4 +41,27 @@ public class CabAgendaBuilderTests
         Assert.Equal(normalLow.ChangeId, teamBatched[2].ChangeId); // Alpha before Zulu
         Assert.Equal(normalFreeze.ChangeId, teamBatched[3].ChangeId);
     }
+
+    [Fact]
+    public void Build_IncludesDatelessTbdChangesForReview_AfterDatedItemsInSamePriority()
+    {
+        var now = new DateTime(2026, 12, 15, 10, 0, 0, DateTimeKind.Utc);
+
+        var normalDated = new AgendaCandidate(Guid.NewGuid(), "ERP", ChangeCategory.Normal, ChangeStatus.Scheduled,
+            now.AddDays(1), now.AddDays(1).AddHours(1), ImpactLevel.None, RiskLevel.Low, false, false, false);
+        var normalTbd = new AgendaCandidate(Guid.NewGuid(), "MES", ChangeCategory.Normal, ChangeStatus.Scheduled,
+            null, null, ImpactLevel.None, RiskLevel.Low, false, false, false);
+        var standardTbd = new AgendaCandidate(Guid.NewGuid(), "WMS", ChangeCategory.Standard, ChangeStatus.Scheduled,
+            null, null, ImpactLevel.None, RiskLevel.Low, false, false, false);
+        var emergencyTbd = new AgendaCandidate(Guid.NewGuid(), "INF", ChangeCategory.Emergency, ChangeStatus.Scheduled,
+            null, null, ImpactLevel.BriefInterruption, RiskLevel.High, true, false, false);
+
+        var ordered = _builder.Build([standardTbd, normalTbd, normalDated, emergencyTbd], now, groupByTeam: false);
+
+        Assert.Equal(4, ordered.Count);
+        Assert.Equal(emergencyTbd.ChangeId, ordered[0].ChangeId);
+        Assert.Equal(normalDated.ChangeId, ordered[1].ChangeId);
+        Assert.Equal(normalTbd.ChangeId, ordered[2].ChangeId);
+        Assert.Equal(standardTbd.ChangeId, ordered[3].ChangeId);
+    }
 }

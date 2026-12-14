@@ -12,6 +12,7 @@
 @inject IOptions<AuthOptions> AuthOptionsAccessor
 @inject IOptions<SecurityOptions> SecurityOptionsAccessor
 @inject IOptions<FeedOptions> FeedOptionsAccessor
+@inject IOptions<ChangeSchedulingOptions> SchedulingOptionsAccessor
 @inject ISampleDataSeeder SampleDataSeeder
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -213,6 +214,14 @@
                     <MudText Typo="Typo.body2" Color="@(FeedOptionsAccessor.Value.AllowAnonymous ? Color.Warning : Color.Success)">
                         @(FeedOptionsAccessor.Value.AllowAnonymous ? "Enabled" : "Disabled (Protected)")
                     </MudText>
+                </MudItem>
+                <MudItem xs="6" md="3">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Change Date Mode</MudText>
+                    <MudText Typo="Typo.body2">@SchedulingOptionsAccessor.Value.DateMode</MudText>
+                </MudItem>
+                <MudItem xs="6" md="3">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Change Date Optional (TBD)</MudText>
+                    <MudText Typo="Typo.body2">@(SchedulingOptionsAccessor.Value.DateOptional ? "Yes" : "No")</MudText>
                 </MudItem>
             </MudGrid>
         </MudPaper>

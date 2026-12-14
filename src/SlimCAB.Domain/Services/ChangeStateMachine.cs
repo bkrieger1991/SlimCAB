@@ -66,7 +66,8 @@ public sealed class ChangeStateMachine
     public ChangeValidationResult Validate(
         ChangeValidationInput input,
         SystemCriticality highestSystemCriticality,
-        bool hasHardFreezeConflict)
+        bool hasHardFreezeConflict,
+        bool dateOptional = false)
     {
         var errors = new List<string>();
 
@@ -87,13 +88,20 @@ public sealed class ChangeStateMachine
                 errors.Add("Summary is required for scheduled changes.");
             }
 
-            if (!input.PlannedStartUtc.HasValue || !input.PlannedEndUtc.HasValue)
+            if (input.PlannedStartUtc.HasValue || input.PlannedEndUtc.HasValue)
+            {
+                if (!input.PlannedStartUtc.HasValue || !input.PlannedEndUtc.HasValue)
+                {
+                    errors.Add("Both planned start and end times are required when a date is specified.");
+                }
+                else if (input.PlannedEndUtc.Value <= input.PlannedStartUtc.Value)
+                {
+                    errors.Add("Planned end time must be after planned start time.");
+                }
+            }
+            else if (!dateOptional)
             {
                 errors.Add("Planned start and end times are required for scheduled changes.");
-            }
-            else if (input.PlannedEndUtc.Value <= input.PlannedStartUtc.Value)
-            {
-                errors.Add("Planned end time must be after planned start time.");
             }
 
             if (input.ImpactLevel != ImpactLevel.None && input.DowntimeMinutes <= 0)

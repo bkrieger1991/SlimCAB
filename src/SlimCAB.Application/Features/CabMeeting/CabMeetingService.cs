@@ -22,6 +22,7 @@ public sealed class CabMeetingService
     private readonly IMeetingSyncService _syncService;
     private readonly IDateTimeProvider _clock;
     private readonly SecurityOptions _securityOptions;
+    private readonly ChangeSchedulingOptions _schedulingOptions;
 
     public CabMeetingService(
         IAppDbContextFactory dbFactory,
@@ -30,7 +31,8 @@ public sealed class CabMeetingService
         IAuditWriter auditWriter,
         IMeetingSyncService syncService,
         IDateTimeProvider clock,
-        IOptions<SecurityOptions>? securityOptions = null)
+        IOptions<SecurityOptions>? securityOptions = null,
+        IOptions<ChangeSchedulingOptions>? schedulingOptions = null)
     {
         _dbFactory = dbFactory;
         _agendaBuilder = agendaBuilder;
@@ -39,6 +41,7 @@ public sealed class CabMeetingService
         _syncService = syncService;
         _clock = clock;
         _securityOptions = securityOptions?.Value ?? new SecurityOptions();
+        _schedulingOptions = schedulingOptions?.Value ?? new ChangeSchedulingOptions();
     }
 
     public async Task<CabMeetingDetailDto?> GetActiveMeetingAsync(CancellationToken ct = default)
@@ -130,6 +133,31 @@ public sealed class CabMeetingService
             attendances);
     }
 
+    public async Task<CabMeetingPreviewDto> GetUpcomingAgendaPreviewAsync(
+        bool groupByTeam = false,
+        CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var now = _clock.UtcNow;
+        var (entities, orderedAgenda) = await BuildAgendaCandidatesAsync(db, now, groupByTeam, includeFullDetails: true, ct);
+
+        var entityMap = entities.ToDictionary(c => c.Id);
+        var items = orderedAgenda
+            .Select(entry => new CabAgendaPreviewItemDto(
+                entry.Section,
+                ChangeQueryService.MapListItem(entityMap[entry.ChangeId])))
+            .ToList();
+
+        return new CabMeetingPreviewDto(
+            items.Count,
+            items.Count(i => i.Section == CabAgendaSections.PendingOutcomes),
+            items.Count(i => i.Section == CabAgendaSections.EmergencyReviews),
+            items.Count(i => i.Section == CabAgendaSections.ScheduledChanges),
+            items.Count(i => i.Section == CabAgendaSections.ForInformationOnly),
+            items.Count(i => !i.Change.PlannedStartUtc.HasValue),
+            items);
+    }
+
     public async Task<Guid> StartMeetingAsync(
         int timeboxSecondsPerItem,
         bool groupByTeam,
@@ -146,46 +174,7 @@ public sealed class CabMeetingService
         }
 
         var now = _clock.UtcNow;
-        var candidateEntities = await db.ChangeRequests
-            .Include(c => c.SubmittingTeam)
-            .Include(c => c.AffectedSystems)
-            .Include(c => c.AffectedSites)
-            .Where(c => c.Status == ChangeStatus.Scheduled
-                || c.Status == ChangeStatus.InReview
-                || c.Status == ChangeStatus.NeedsClarification
-                || c.NeedsPostReview
-                || (c.Status == ChangeStatus.Approved && c.PlannedEndUtc.HasValue && c.PlannedEndUtc.Value < now))
-            .ToListAsync(ct);
-
-        var freezes = await db.FreezeWindows.AsNoTracking()
-            .Include(f => f.TargetSites)
-            .Include(f => f.TargetSystems)
-            .Where(f => f.IsActive && f.Severity == FreezeSeverity.HardFreeze)
-            .ToListAsync(ct);
-
-        var candidates = candidateEntities.Select(c =>
-        {
-            var hasHardFreeze = c.PlannedStartUtc.HasValue && c.PlannedEndUtc.HasValue && freezes.Any(f =>
-                ConflictDetector.WindowsOverlap(c.PlannedStartUtc.Value, c.PlannedEndUtc.Value, f.StartUtc, f.EndUtc)
-                && (f.AppliesToAllSystems
-                    || f.TargetSystems.Any(ts => c.AffectedSystems.Any(cs => cs.ManagedSystemId == ts.ManagedSystemId))
-                    || f.TargetSites.Any(ts => c.AffectedSites.Any(asite => asite.SiteId == ts.SiteId))));
-
-            return new AgendaCandidate(
-                c.Id,
-                c.SubmittingTeam?.Name ?? string.Empty,
-                c.Category,
-                c.Status,
-                c.PlannedStartUtc,
-                c.PlannedEndUtc,
-                c.ImpactLevel,
-                c.RiskLevel,
-                c.NeedsPostReview,
-                c.DiscussionRequested,
-                hasHardFreeze);
-        }).ToList();
-
-        var orderedAgenda = _agendaBuilder.Build(candidates, now, groupByTeam);
+        var (candidateEntities, orderedAgenda) = await BuildAgendaCandidatesAsync(db, now, groupByTeam, includeFullDetails: false, ct);
         var meeting = new CabMeetingEntity
         {
             Id = Guid.NewGuid(),
@@ -452,7 +441,73 @@ public sealed class CabMeetingService
         return await GetMeetingByIdAsync(meeting.Id, ct);
     }
 
-    private static (string Markdown, string PlainText) BuildSummarySnapshots(CabMeetingEntity meeting)
+    private async Task<(List<ChangeRequest> Entities, IReadOnlyList<OrderedAgendaEntry> Entries)> BuildAgendaCandidatesAsync(
+        IAppDbContext db,
+        DateTime now,
+        bool groupByTeam,
+        bool includeFullDetails,
+        CancellationToken ct)
+    {
+        IQueryable<ChangeRequest> query = db.ChangeRequests;
+        if (includeFullDetails)
+        {
+            query = query
+                .AsNoTracking()
+                .Include(c => c.SubmittingTeam)
+                .Include(c => c.CreatedByUser)
+                .Include(c => c.ReferenceLinks)
+                .Include(c => c.AffectedSystems).ThenInclude(s => s.ManagedSystem)
+                .Include(c => c.AffectedSites).ThenInclude(s => s.Site);
+        }
+        else
+        {
+            query = query
+                .Include(c => c.SubmittingTeam)
+                .Include(c => c.AffectedSystems)
+                .Include(c => c.AffectedSites);
+        }
+
+        var candidateEntities = await query
+            .Where(c => c.Status == ChangeStatus.Scheduled
+                || c.Status == ChangeStatus.InReview
+                || c.Status == ChangeStatus.NeedsClarification
+                || c.NeedsPostReview
+                || (c.Status == ChangeStatus.Approved && c.PlannedEndUtc.HasValue && c.PlannedEndUtc.Value < now))
+            .ToListAsync(ct);
+
+        var freezes = await db.FreezeWindows.AsNoTracking()
+            .Include(f => f.TargetSites)
+            .Include(f => f.TargetSystems)
+            .Where(f => f.IsActive && f.Severity == FreezeSeverity.HardFreeze)
+            .ToListAsync(ct);
+
+        var candidates = candidateEntities.Select(c =>
+        {
+            var hasHardFreeze = c.PlannedStartUtc.HasValue && c.PlannedEndUtc.HasValue && freezes.Any(f =>
+                ConflictDetector.WindowsOverlap(c.PlannedStartUtc.Value, c.PlannedEndUtc.Value, f.StartUtc, f.EndUtc)
+                && (f.AppliesToAllSystems
+                    || f.TargetSystems.Any(ts => c.AffectedSystems.Any(cs => cs.ManagedSystemId == ts.ManagedSystemId))
+                    || f.TargetSites.Any(ts => c.AffectedSites.Any(asite => asite.SiteId == ts.SiteId))));
+
+            return new AgendaCandidate(
+                c.Id,
+                c.SubmittingTeam?.Name ?? string.Empty,
+                c.Category,
+                c.Status,
+                c.PlannedStartUtc,
+                c.PlannedEndUtc,
+                c.ImpactLevel,
+                c.RiskLevel,
+                c.NeedsPostReview,
+                c.DiscussionRequested,
+                hasHardFreeze);
+        }).ToList();
+
+        var orderedAgenda = _agendaBuilder.Build(candidates, now, groupByTeam);
+        return (candidateEntities, orderedAgenda);
+    }
+
+    private (string Markdown, string PlainText) BuildSummarySnapshots(CabMeetingEntity meeting)
     {
         var md = new StringBuilder();
         var plain = new StringBuilder();
@@ -486,9 +541,10 @@ public sealed class CabMeetingService
                     ? string.Join(", ", c.AffectedSystems.Select(s => s.ManagedSystem?.Code).Where(x => !string.IsNullOrWhiteSpace(x)))
                     : "-";
                 var team = c?.SubmittingTeam?.ShortCode ?? "-";
-                var window = c?.PlannedStartUtc.HasValue == true
-                    ? $"{c.PlannedStartUtc:yyyy-MM-dd HH:mm} UTC"
-                    : "Unscheduled";
+                var window = ChangeDateFormatter.FormatWindow(
+                    c?.PlannedStartUtc,
+                    c?.PlannedEndUtc,
+                    _schedulingOptions.DateMode);
                 var extra = string.IsNullOrWhiteSpace(item.ConditionsCsv) ? string.Empty : $" [Conditions: {item.ConditionsCsv}]";
                 var clar = string.IsNullOrWhiteSpace(item.ClarificationTeamsCsv) ? string.Empty : $" [Teams: {item.ClarificationTeamsCsv}]";
                 var line = $"[{sys}] {c?.Title} ({team}, {window}){extra}{clar}";

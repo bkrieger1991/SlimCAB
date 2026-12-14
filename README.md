@@ -148,6 +148,8 @@ Settings can be provided in `src/SlimCAB.Web/appsettings.json` or via ASP.NET Co
 | `Security__SessionTimeoutMinutes` | `60` | Sliding cookie session timeout |
 | `Security__RequireSecureCookies` | `false` | Set `true` behind a TLS reverse proxy |
 | `Security__EnforceFourEyesPrinciple` | `false` | Block creators from self-approving non-Standard changes |
+| `ChangeScheduling__DateMode` | `DateTimeRange` | `DateTimeRange` (start/end UTC time) or `DateOnly` (single calendar day) |
+| `ChangeScheduling__DateOptional` | `false` | Allow submitting changes for CAB review without a planned date (`TBD`) |
 | `Feeds__AllowAnonymous` | `false` | Keep `false` in production; use `Feeds__ReadOnlyToken` (supports `_FILE`) |
 
 ---

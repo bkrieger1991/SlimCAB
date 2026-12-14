@@ -45,6 +45,19 @@ public sealed record CabMeetingSummaryDto(
     int ItemCount,
     int ApprovedCount);
 
+public sealed record CabAgendaPreviewItemDto(
+    string Section,
+    ChangeListItemDto Change);
+
+public sealed record CabMeetingPreviewDto(
+    int TotalItems,
+    int PendingOutcomesCount,
+    int EmergencyReviewsCount,
+    int ScheduledNormalCount,
+    int StandardInfoCount,
+    int TbdDateCount,
+    IReadOnlyList<CabAgendaPreviewItemDto> Items);
+
 public sealed record RecordCabDecisionRequest(
     Guid MeetingId,
     Guid ItemId,

@@ -1,10 +1,12 @@
 @page "/changes/{Id:guid}"
 @attribute [Authorize]
 @implements IDisposable
+@using Microsoft.Extensions.Options
 @using SlimCAB.Application.Features.Changes
 @inject ChangeQueryService ChangeQueryService
 @inject ChangeCommandService ChangeCommandService
 @inject ICurrentUserAccessor CurrentUserAccessor
+@inject IOptions<ChangeSchedulingOptions> SchedulingOptionsAccessor
 @inject IDialogService DialogService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
@@ -110,7 +112,7 @@ else
                 <MudText Typo="Typo.subtitle1" Class="mb-3">Governance Details</MudText>
                 <MudList T="string" Dense="true">
                     <MudListItem Icon="@Icons.Material.Outlined.Schedule">
-                        Planned: @(c.PlannedStartUtc.HasValue ? $"{c.PlannedStartUtc:yyyy-MM-dd HH:mm} - {c.PlannedEndUtc:HH:mm} UTC" : "Unscheduled")
+                        Planned: @ChangeDateFormatter.FormatWindow(c.PlannedStartUtc, c.PlannedEndUtc, SchedulingOptionsAccessor.Value.DateMode)
                     </MudListItem>
                     <MudListItem Icon="@Icons.Material.Outlined.Tune">
                         Category: @c.Category
