@@ -328,7 +328,7 @@ else
                                 </MudTooltip>
                             </div>
 
-                            <div class="d-flex flex-wrap gap-2">
+                            <div class="d-flex flex-wrap align-center gap-2">
                                 <MudTooltip Text="Request or clear discussion for this change (Shortcut: F)">
                                     <MudButton Size="Size.Small"
                                                Variant="@(c.DiscussionRequested ? Variant.Filled : Variant.Outlined)"
@@ -339,7 +339,7 @@ else
                                     </MudButton>
                                 </MudTooltip>
                                 <MudTooltip Text="@(_isSelfApprovalBlocked ? "Four-eyes policy: another moderator must approve changes you created." : "Approve change")">
-                                    <MudButton Variant="Variant.Filled" Color="Color.Success"
+                                    <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success"
                                                Disabled="_isSelfApprovalBlocked"
                                                StartIcon="@Icons.Material.Outlined.ThumbUpOffAlt"
                                                OnClick="@(() => RecordDecisionAsync(CabItemDecision.Approved))">
@@ -347,14 +347,14 @@ else
                                     </MudButton>
                                 </MudTooltip>
                                 <MudTooltip Text="Park change for bilateral clarification between teams (Shortcut: C)">
-                                    <MudButton Variant="Variant.Outlined" Color="Color.Warning"
+                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning"
                                                StartIcon="@Icons.Material.Outlined.QuestionAnswer"
                                                OnClick="@(() => _showParkingLot = true)">
                                         Park (C)
                                     </MudButton>
                                 </MudTooltip>
                                 <MudTooltip Text="Defer change to a later CAB meeting (Shortcut: D)">
-                                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
+                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Secondary"
                                                StartIcon="@Icons.Material.Outlined.EventRepeat"
                                                OnClick="@(() => RecordDecisionAsync(CabItemDecision.Deferred))">
                                         Defer (D)
