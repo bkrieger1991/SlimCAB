@@ -60,8 +60,8 @@ Save screenshots in [docs/images/](docs/images) using the filenames below, or ad
 
 | View | Preview |
 | :--- | :--- |
-| **Changes & Team Drafts** | ![Changes Workspace](docs/images/changes-list.png) |
 | **Quick-Add Change & Conflicts** | ![Quick-Add Change Dialog](docs/images/quick-add.png) |
+| **CAB Meeting Preparation** | ![CAB Meeting Preparation](docs/images/cab-meeting-prep.png) |
 | **CAB Meeting Spotlight** | ![CAB Meeting Spotlight](docs/images/cab-meeting.png) |
 | **Incident Lookup (1–2 Hops)** | ![Incident Lookup](docs/images/incident-lookup.png) |
 | **Reports & Audit** | ![Reports and Audit](docs/images/reports.png) |
