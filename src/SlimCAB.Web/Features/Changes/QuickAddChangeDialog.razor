@@ -48,7 +48,9 @@
                 </MudItem>
 
                 <MudItem xs="12" md="5">
-                    <MudSelect T="Guid" @bind-Value="_submittingTeamId" Label="Submitting Team" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    <MudSelect T="Guid" @bind-Value="_submittingTeamId"
+                               Disabled="@(!CanSelectAnyTeam)"
+                               Label="Submitting Team" Variant="Variant.Outlined" Margin="Margin.Dense">
                         @foreach (var team in _teams)
                         {
                             <MudSelectItem T="Guid" Value="team.Id">@team.Name</MudSelectItem>
@@ -231,6 +233,15 @@
                     </MudExpansionPanels>
                 </MudItem>
 
+                @if (!string.IsNullOrWhiteSpace(_teamBlockMessage))
+                {
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true">
+                            @_teamBlockMessage
+                        </MudAlert>
+                    </MudItem>
+                }
+
                 @if (_errors.Count > 0)
                 {
                     <MudItem xs="12">
@@ -247,10 +258,10 @@
     </DialogContent>
     <DialogActions>
         <MudButton Variant="Variant.Text" OnClick="@(() => MudDialog.Cancel())">Cancel</MudButton>
-        <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="@(() => SaveAsync(asDraft: true))" Disabled="_saving">
+        <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="@(() => SaveAsync(asDraft: true))" Disabled="@(_saving || !string.IsNullOrWhiteSpace(_teamBlockMessage))">
             @(_loadedStatus == ChangeStatus.Draft ? "Save Draft" : "Save as Draft")
         </MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => SaveAsync(asDraft: false))" Disabled="_saving">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => SaveAsync(asDraft: false))" Disabled="@(_saving || !string.IsNullOrWhiteSpace(_teamBlockMessage))">
             @(IsDateEmpty() && SchedulingOptions.DateOptional ? "Submit for CAB (TBD)" : "Schedule Change")
         </MudButton>
     </DialogActions>
@@ -264,7 +275,10 @@
     private bool _saving;
     private bool _detailsExpanded;
     private ChangeStatus? _loadedStatus;
+    private string? _teamBlockMessage;
     private CurrentUserInfo? _currentUser;
+
+    private bool CanSelectAnyTeam => _currentUser?.CanManageAllTeams == true;
 
     private IReadOnlyList<TeamDto> _teams = [];
     private IReadOnlyList<SystemDto> _systems = [];
@@ -330,11 +344,31 @@
                 _links = c.ReferenceLinks.ToList();
                 _conflicts = detail.CurrentConflicts;
                 EvaluateProgressiveDisclosure();
+
+                if (_currentUser is not null && !_currentUser.CanManageTeam(c.SubmittingTeamId))
+                {
+                    _teamBlockMessage = "You can only edit or schedule changes belonging to your own team.";
+                }
             }
         }
         else
         {
-            _submittingTeamId = _currentUser?.TeamId ?? _teams.FirstOrDefault()?.Id ?? Guid.Empty;
+            if (_currentUser is not null && !_currentUser.CanManageAllTeams)
+            {
+                if (!_currentUser.TeamId.HasValue)
+                {
+                    _teamBlockMessage = "Your account is not assigned to a team. Contact an administrator before creating changes.";
+                }
+                else
+                {
+                    _submittingTeamId = _currentUser.TeamId.Value;
+                }
+            }
+            else
+            {
+                _submittingTeamId = _currentUser?.TeamId ?? _teams.FirstOrDefault()?.Id ?? Guid.Empty;
+            }
+
             if (!SchedulingOptions.DateOptional)
             {
                 var defaultStart = DateTime.UtcNow.Date.AddDays(1).AddHours(6);

@@ -60,6 +60,12 @@ public sealed record CreateDependencyRequest(
     Guid TargetSystemId,
     DependencyType DependencyType,
     string Notes);
+public sealed record UpdateDependencyRequest(
+    Guid Id,
+    Guid SourceSystemId,
+    Guid TargetSystemId,
+    DependencyType DependencyType,
+    string Notes);
 public sealed record UpsertUrlRuleRequest(
     Guid? Id,
     Guid ManagedSystemId,
@@ -194,13 +200,23 @@ public sealed class CatalogService
     public async Task<Guid> UpsertSystemAsync(UpsertSystemRequest request, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var targetSiteIds = request.SiteIds.Where(id => id != Guid.Empty).Distinct().ToList();
+        var targetSiteSet = targetSiteIds.ToHashSet();
+
         ManagedSystem entity;
         if (request.Id.HasValue)
         {
             entity = await db.ManagedSystems
                 .Include(s => s.SystemSites)
                 .FirstAsync(s => s.Id == request.Id.Value, ct);
-            db.SystemSites.RemoveRange(entity.SystemSites);
+
+            var removedSites = entity.SystemSites
+                .Where(ss => !targetSiteSet.Contains(ss.SiteId))
+                .ToList();
+            if (removedSites.Count > 0)
+            {
+                db.SystemSites.RemoveRange(removedSites);
+            }
         }
         else
         {
@@ -215,9 +231,10 @@ public sealed class CatalogService
         entity.Criticality = request.Criticality;
         entity.IsActive = true;
 
-        foreach (var siteId in request.SiteIds.Distinct())
+        var existingSiteIds = entity.SystemSites.Select(ss => ss.SiteId).ToHashSet();
+        foreach (var siteId in targetSiteIds.Where(id => !existingSiteIds.Contains(id)))
         {
-            entity.SystemSites.Add(new SystemSite { ManagedSystemId = entity.Id, SiteId = siteId });
+            db.SystemSites.Add(new SystemSite { ManagedSystemId = entity.Id, SiteId = siteId });
         }
 
         await db.SaveChangesAsync(ct);
@@ -275,6 +292,38 @@ public sealed class CatalogService
             DependencyType = request.DependencyType,
             Notes = request.Notes.Trim()
         });
+        await db.SaveChangesAsync(ct);
+        return (true, null);
+    }
+
+    public async Task<(bool Success, string? Error)> UpdateDependencyAsync(UpdateDependencyRequest request, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var entity = await db.SystemDependencies.FirstOrDefaultAsync(d => d.Id == request.Id, ct);
+        if (entity is null)
+        {
+            return (false, "Dependency not found.");
+        }
+
+        var others = await db.SystemDependencies.AsNoTracking()
+            .Where(d => d.Id != request.Id)
+            .ToListAsync(ct);
+
+        if (others.Any(d => d.SourceSystemId == request.SourceSystemId && d.TargetSystemId == request.TargetSystemId))
+        {
+            return (false, "This dependency relationship already exists.");
+        }
+
+        if (_graphResolver.WouldCreateCycle(request.SourceSystemId, request.TargetSystemId, others))
+        {
+            return (false, "Cannot save dependency because it would create a circular dependency.");
+        }
+
+        entity.SourceSystemId = request.SourceSystemId;
+        entity.TargetSystemId = request.TargetSystemId;
+        entity.DependencyType = request.DependencyType;
+        entity.Notes = request.Notes.Trim();
+
         await db.SaveChangesAsync(ct);
         return (true, null);
     }

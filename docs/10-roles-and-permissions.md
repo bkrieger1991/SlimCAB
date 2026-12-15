@@ -9,11 +9,14 @@ This document defines the SlimCAB authorization model, role hierarchy (`UserRole
 SlimCAB separates **permissions** (what a user is allowed to do) from **organizational membership** (which team a user belongs to):
 
 * **Role (`UserRole`):** Controls access across UI components, Razor pages, and HTTP endpoints via ASP.NET Core authorization policies (`AuthPolicies`). Each user holds exactly one role.
-* **Team (`Team`):** Represents an engineering or operational team (e.g., *ERP & Finance*, *MES Production*, *Infrastructure*). Team membership grants **no elevated permissions**; it drives workflow ergonomics:
-  * Default `Submitting Team` in the *New Change* dialog
-  * Optional *My Team Only* filter in *Team Drafts*
-  * Overdue team items shown in `PendingFeedbackBanner`
-  * Team checklist tracking during CAB meetings (`Confirmed: No Changes`)
+* **Team (`Team`):** Represents an engineering or operational team (e.g., *ERP & Finance*, *MES Production*, *Infrastructure*).
+  * **Team-Ownership Scoping for `TeamMember`:** Users with the `TeamMember` role can only create, edit, schedule, record outcomes for, and manage recurring series belonging to **their own assigned team** (enforced both in the UI and server-side in `ChangeCommandService` and `ChangeTemplateService`). A `TeamMember` without an assigned team cannot create new changes or series until an administrator assigns a team.
+  * **Cross-Team Operations:** `Moderator` and `Admin` users can create, edit, schedule, and manage changes and recurring series for any team. Cross-team `Discussion Requested` flagging and `Flag as Incident Cause` remain available to all `TeamMember`+ users, and `Duplicate` creates the new draft under the acting `TeamMember`'s own team.
+  * **Workflow Ergonomics:**
+    * Locked/pre-filled `Submitting Team` in the *New Change* dialog for `TeamMember` users (selectable across all teams for `Moderator`/`Admin`)
+    * Optional *My Team Only* filter in *Team Drafts*
+    * Overdue team items shown in `PendingFeedbackBanner`
+    * Team checklist tracking during CAB meetings (`Confirmed: No Changes`)
 
 ---
 
@@ -40,11 +43,11 @@ Roles are defined in `SlimCAB.Domain.Enums.UserRole` as an ascending hierarchy. 
 | :--- | :---: | :---: | :---: | :---: |
 | View *Upcoming*, *Team Drafts*, *Calendar*, *Action Required* | Yes | Yes | Yes | Yes |
 | View change details, conflict alerts, and `Audit History` | Yes | Yes | Yes | Yes |
-| Create change (`New Change`), save as draft, schedule & edit | No | Yes | Yes | Yes |
-| Duplicate change (`Duplicate`) | No | Yes | Yes | Yes |
+| Create change (`New Change`), save as draft, schedule & edit | No | Own team | All teams | All teams |
+| Duplicate change (`Duplicate` -> new draft) | No | Into own team | Yes | Yes |
 | Toggle `Discussion Requested` | No | Yes | Yes | Yes |
-| Submit outcomes (`Completed`, `Rolled Back`, `Reschedule`) | No | Yes | Yes | Yes |
-| Create recurring series, generate drafts, skip occurrence, archive | No | Yes | Yes | Yes |
+| Submit outcomes (`Completed`, `Rolled Back`, `Reschedule`) | No | Own team | All teams | All teams |
+| Create, edit, generate drafts, skip occurrence, archive recurring series | No | Own team | All teams | All teams |
 
 ### 3.2 CAB Meeting (`/cab-meeting`)
 
@@ -88,8 +91,8 @@ Roles are defined in `SlimCAB.Domain.Enums.UserRole` as an ascending hierarchy. 
 
 Protected by `[Authorize(Policy = AuthPolicies.Admin)]` (`Admin` only):
 
-* Create and archive teams
-* Create local users, toggle account active status, and assign roles
+* Create, edit, and archive teams
+* Create local users, toggle account active status, assign roles, and update team assignments
 * Inspect the security audit log (`Security` tab)
 * View security posture and copy passive feed URLs
 * Trigger sample evaluation data seeding (`Sample Data`)

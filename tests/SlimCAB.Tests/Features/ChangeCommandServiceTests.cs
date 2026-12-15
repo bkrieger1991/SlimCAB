@@ -153,6 +153,102 @@ public class ChangeCommandServiceTests
         Assert.Contains(detail.AuditHistory, a => a.EventType == AuditEventType.StatusChanged);
     }
 
+    [Fact]
+    public async Task SaveAsync_BlocksTeamMemberFromCreatingOrEditingOtherTeamsChanges()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<SqliteAppDbContext>().UseSqlite(connection).Options;
+
+        var now = new DateTime(2026, 12, 15, 10, 0, 0, DateTimeKind.Utc);
+        var teamA = new Team { Id = Guid.NewGuid(), Name = "Platform", ShortCode = "PLAT" };
+        var teamB = new Team { Id = Guid.NewGuid(), Name = "ERP", ShortCode = "ERP" };
+        var userA = new AppUser { Id = Guid.NewGuid(), Username = "devA", DisplayName = "Dev A", TeamId = teamA.Id };
+        var userB = new AppUser { Id = Guid.NewGuid(), Username = "devB", DisplayName = "Dev B", TeamId = teamB.Id };
+        var noTeamUser = new AppUser { Id = Guid.NewGuid(), Username = "noteam", DisplayName = "No Team", TeamId = null };
+        var modUser = new AppUser { Id = Guid.NewGuid(), Username = "mod", DisplayName = "Moderator", TeamId = teamA.Id, Role = UserRole.Moderator };
+        var sys = new ManagedSystem { Id = Guid.NewGuid(), Name = "ERP Core", Code = "ERP", OwnerTeamId = teamB.Id };
+
+        await using (var db = new SqliteAppDbContext(options))
+        {
+            await db.Database.EnsureCreatedAsync();
+            db.Teams.AddRange(teamA, teamB);
+            db.AppUsers.AddRange(userA, userB, noTeamUser, modUser);
+            db.ManagedSystems.Add(sys);
+            await db.SaveChangesAsync();
+        }
+
+        var clock = new FixedClock(now);
+        var dbFactory = new TestFactory(options);
+        var queryService = new ChangeQueryService(dbFactory, new ConflictDetector(new DependencyGraphResolver()), new UrlPatternMatcher(), clock);
+        var commandService = new ChangeCommandService(dbFactory, queryService, new ChangeStateMachine(), new AuditWriter(clock), clock);
+
+        var actorA = new CurrentUserInfo(userA.Id, userA.Username, userA.DisplayName, "", UserRole.TeamMember, teamA.Id, teamA.Name);
+        var actorB = new CurrentUserInfo(userB.Id, userB.Username, userB.DisplayName, "", UserRole.TeamMember, teamB.Id, teamB.Name);
+        var actorNoTeam = new CurrentUserInfo(noTeamUser.Id, noTeamUser.Username, noTeamUser.DisplayName, "", UserRole.TeamMember, null, "");
+        var actorMod = new CurrentUserInfo(modUser.Id, modUser.Username, modUser.DisplayName, "", UserRole.Moderator, teamA.Id, teamA.Name);
+
+        // TeamMember without team cannot create changes
+        var noTeamCreate = await commandService.SaveAsync(new SaveChangeRequest(
+            null, "No Team Draft", "", teamA.Id, [sys.Id], [], ChangeCategory.Normal, true,
+            null, null, ImpactLevel.None, 0, RiskLevel.Low, TestStatus.TestedOnStaging,
+            RollbackCapability.AutomatedOrSimple, "", "", "", []), actorNoTeam);
+        Assert.False(noTeamCreate.Success);
+
+        // TeamMember A cannot create a change for Team B
+        var crossCreate = await commandService.SaveAsync(new SaveChangeRequest(
+            null, "Cross Team Draft", "", teamB.Id, [sys.Id], [], ChangeCategory.Normal, true,
+            null, null, ImpactLevel.None, 0, RiskLevel.Low, TestStatus.TestedOnStaging,
+            RollbackCapability.AutomatedOrSimple, "", "", "", []), actorA);
+        Assert.False(crossCreate.Success);
+
+        // TeamMember B creates a draft for Team B
+        var draftB = await commandService.SaveAsync(new SaveChangeRequest(
+            null, "Team B Draft", "Notes", teamB.Id, [sys.Id], [], ChangeCategory.Normal, true,
+            null, null, ImpactLevel.None, 0, RiskLevel.Low, TestStatus.TestedOnStaging,
+            RollbackCapability.AutomatedOrSimple, "", "", "", []), actorB);
+        Assert.True(draftB.Success);
+
+        // TeamMember A cannot edit or schedule Team B's draft
+        var crossEdit = await commandService.SaveAsync(new SaveChangeRequest(
+            draftB.ChangeId, "Hijacked", "Notes", teamB.Id, [sys.Id], [], ChangeCategory.Normal, false,
+            now.AddDays(1), now.AddDays(1).AddHours(1), ImpactLevel.None, 0, RiskLevel.Low, TestStatus.TestedOnStaging,
+            RollbackCapability.AutomatedOrSimple, "", "", "", []), actorA);
+        Assert.False(crossEdit.Success);
+
+        // TeamMember A creates own draft and cannot reassign it to Team B
+        var draftA = await commandService.SaveAsync(new SaveChangeRequest(
+            null, "Team A Draft", "Notes", teamA.Id, [sys.Id], [], ChangeCategory.Normal, true,
+            null, null, ImpactLevel.None, 0, RiskLevel.Low, TestStatus.TestedOnStaging,
+            RollbackCapability.AutomatedOrSimple, "", "", "", []), actorA);
+        Assert.True(draftA.Success);
+
+        var reassignResult = await commandService.SaveAsync(new SaveChangeRequest(
+            draftA.ChangeId, "Reassigned", "Notes", teamB.Id, [sys.Id], [], ChangeCategory.Normal, true,
+            null, null, ImpactLevel.None, 0, RiskLevel.Low, TestStatus.TestedOnStaging,
+            RollbackCapability.AutomatedOrSimple, "", "", "", []), actorA);
+        Assert.False(reassignResult.Success);
+
+        // TeamMember A cannot submit outcome for Team B's change
+        var crossOutcome = await commandService.SubmitOutcomeAsync(
+            new SubmitOutcomeRequest(draftB.ChangeId!.Value, ChangeStatus.Completed, null, null, null),
+            actorA);
+        Assert.False(crossOutcome.Success);
+
+        // Duplicating Team B's change as TeamMember A puts the draft into Team A
+        var dupId = await commandService.DuplicateAsync(draftB.ChangeId!.Value, actorA);
+        Assert.NotNull(dupId);
+        var dupDetail = await queryService.GetDetailAsync(dupId!.Value);
+        Assert.Equal(teamA.Id, dupDetail!.Change.SubmittingTeamId);
+
+        // Moderator can edit and schedule Team B's draft
+        var modEdit = await commandService.SaveAsync(new SaveChangeRequest(
+            draftB.ChangeId, "Team B Scheduled", "Moderated", teamB.Id, [sys.Id], [], ChangeCategory.Normal, false,
+            now.AddDays(2), now.AddDays(2).AddHours(1), ImpactLevel.None, 0, RiskLevel.Low, TestStatus.TestedOnStaging,
+            RollbackCapability.AutomatedOrSimple, "", "", "", []), actorMod);
+        Assert.True(modEdit.Success);
+    }
+
     private sealed class TestFactory(DbContextOptions<SqliteAppDbContext> options) : IAppDbContextFactory
     {
         public Task<IAppDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)

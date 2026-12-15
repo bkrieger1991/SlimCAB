@@ -33,6 +33,7 @@
 <MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pt-4" Color="Color.Primary">
     <MudTabPanel Text="Teams" Icon="@Icons.Material.Outlined.Groups">
         <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+            <MudText Typo="Typo.subtitle1" Class="mb-3">@(_editingTeamId.HasValue ? "Edit Team" : "Add Team")</MudText>
             <MudGrid>
                 <MudItem xs="12" md="3">
                     <MudTextField @bind-Value="_teamCode" Label="Short Code" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="ERP" />
@@ -43,8 +44,14 @@
                 <MudItem xs="12" md="2">
                     <MudTextField @bind-Value="_teamColor" Label="Color Hex" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="#1985A1" />
                 </MudItem>
-                <MudItem xs="12" md="2" Class="d-flex align-center">
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddTeamAsync" FullWidth="true">Add Team</MudButton>
+                <MudItem xs="12" md="2" Class="d-flex align-center gap-2">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveTeamAsync" FullWidth="true">@(_editingTeamId.HasValue ? "Save Team" : "Add Team")</MudButton>
+                    @if (_editingTeamId.HasValue)
+                    {
+                        <MudTooltip Text="Cancel editing and reset form">
+                            <MudIconButton Icon="@Icons.Material.Outlined.Close" aria-label="Cancel editing" OnClick="ResetTeamForm" />
+                        </MudTooltip>
+                    }
                 </MudItem>
             </MudGrid>
         </MudPaper>
@@ -64,9 +71,14 @@
                     <span class="mono-text">@context.ColorHex</span>
                 </MudTd>
                 <MudTd>
-                    <MudTooltip Text="Archive team (preserves historical changes)">
-                        <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" aria-label="Archive team" OnClick="@(() => ArchiveTeamAsync(context.Id))" />
-                    </MudTooltip>
+                    <div class="d-flex align-center">
+                        <MudTooltip Text="Edit team">
+                            <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" aria-label="Edit team" OnClick="@(() => EditTeam(context))" />
+                        </MudTooltip>
+                        <MudTooltip Text="Archive team (preserves historical changes)">
+                            <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" aria-label="Archive team" OnClick="@(() => ArchiveTeamAsync(context.Id))" />
+                        </MudTooltip>
+                    </div>
                 </MudTd>
             </RowTemplate>
         </MudTable>
@@ -122,7 +134,15 @@
             <RowTemplate>
                 <MudTd><span class="mono-text">@context.Username</span></MudTd>
                 <MudTd>@context.DisplayName</MudTd>
-                <MudTd>@context.TeamName</MudTd>
+                <MudTd>
+                    <MudSelect T="Guid?" Value="context.TeamId" ValueChanged="@(t => UpdateUserTeamAsync(context, t))"
+                               Dense="true" Margin="Margin.Dense" Clearable="true" Placeholder="Unassigned">
+                        @foreach (var t in _teams)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)t.Id)">@t.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudTd>
                 <MudTd>
                     <MudSelect T="UserRole" Value="context.Role" ValueChanged="@(r => UpdateUserRoleAsync(context, r))" Dense="true" Margin="Margin.Dense">
                         @foreach (var r in Enum.GetValues<UserRole>())
@@ -257,6 +277,7 @@
     private IReadOnlyList<AppUserDto> _users = [];
     private IReadOnlyList<SecurityAuditEntryDto> _securityEvents = [];
 
+    private Guid? _editingTeamId;
     private string _teamCode = string.Empty;
     private string _teamName = string.Empty;
     private string _teamColor = "#1985A1";
@@ -310,7 +331,7 @@
         }
     }
 
-    private async Task AddTeamAsync()
+    private async Task SaveTeamAsync()
     {
         if (string.IsNullOrWhiteSpace(_teamCode) || string.IsNullOrWhiteSpace(_teamName))
         {
@@ -318,17 +339,37 @@
             return;
         }
 
-        await CatalogService.UpsertTeamAsync(new UpsertTeamRequest(null, _teamName, _teamCode, _teamColor));
-        _teamCode = string.Empty;
-        _teamName = string.Empty;
+        var isEdit = _editingTeamId.HasValue;
+        await CatalogService.UpsertTeamAsync(new UpsertTeamRequest(_editingTeamId, _teamName, _teamCode, _teamColor));
+        ResetTeamForm();
         await LoadAllAsync();
         AppState.NotifyCatalogModified();
-        Snackbar.Add("Team added.", Severity.Success);
+        Snackbar.Add(isEdit ? "Team updated." : "Team added.", Severity.Success);
+    }
+
+    private void EditTeam(TeamDto team)
+    {
+        _editingTeamId = team.Id;
+        _teamCode = team.ShortCode;
+        _teamName = team.Name;
+        _teamColor = team.ColorHex;
+    }
+
+    private void ResetTeamForm()
+    {
+        _editingTeamId = null;
+        _teamCode = string.Empty;
+        _teamName = string.Empty;
+        _teamColor = "#1985A1";
     }
 
     private async Task ArchiveTeamAsync(Guid id)
     {
         await CatalogService.ArchiveTeamAsync(id);
+        if (_editingTeamId == id)
+        {
+            ResetTeamForm();
+        }
         await LoadAllAsync();
         AppState.NotifyCatalogModified();
     }
@@ -364,6 +405,13 @@
         await UserAdminService.UpdateUserAsync(new UpdateUserRequest(user.Id, user.DisplayName, user.Email, role, user.TeamId, user.IsActive), _currentUser);
         await LoadAllAsync();
         Snackbar.Add("Role updated.", Severity.Success);
+    }
+
+    private async Task UpdateUserTeamAsync(AppUserDto user, Guid? teamId)
+    {
+        await UserAdminService.UpdateUserAsync(new UpdateUserRequest(user.Id, user.DisplayName, user.Email, user.Role, teamId, user.IsActive), _currentUser);
+        await LoadAllAsync();
+        Snackbar.Add("Team updated.", Severity.Success);
     }
 
     private async Task ToggleUserActiveAsync(AppUserDto user, bool isActive)

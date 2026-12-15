@@ -38,7 +38,7 @@
                                   Required="true" />
                 </MudItem>
                 <MudItem xs="12" md="5">
-                    <MudSelect T="Guid" @bind-Value="_teamId" Label="Team" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    <MudSelect T="Guid" @bind-Value="_teamId" Disabled="@(!CanSelectAnyTeam)" Label="Team" Variant="Variant.Outlined" Margin="Margin.Dense">
                         @foreach (var team in _teams)
                         {
                             <MudSelectItem T="Guid" Value="team.Id">@team.Name</MudSelectItem>
@@ -146,6 +146,13 @@
                     </MudExpansionPanels>
                 </MudItem>
 
+                @if (!string.IsNullOrWhiteSpace(_teamBlockMessage))
+                {
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true">@_teamBlockMessage</MudAlert>
+                    </MudItem>
+                }
+
                 @if (!string.IsNullOrWhiteSpace(_error))
                 {
                     <MudItem xs="12">
@@ -159,7 +166,7 @@
         <MudButton Variant="Variant.Text" OnClick="@(() => MudDialog.Cancel())">Cancel</MudButton>
         <MudButton Variant="Variant.Filled"
                    Color="Color.Primary"
-                   Disabled="@(_loading || _saving || _notFound)"
+                   Disabled="@(_loading || _saving || _notFound || !string.IsNullOrWhiteSpace(_teamBlockMessage))"
                    OnClick="SaveAsync">
             Save Series
         </MudButton>
@@ -175,8 +182,10 @@
     private bool _notFound;
     private bool _governanceExpanded;
     private string? _error;
+    private string? _teamBlockMessage;
 
     private CurrentUserInfo? _currentUser;
+    private bool CanSelectAnyTeam => _currentUser?.CanManageAllTeams == true;
     private IReadOnlyList<TeamDto> _teams = [];
     private IReadOnlyList<SystemDto> _systems = [];
 
@@ -230,6 +239,11 @@
             || _defaultImpactLevel != ImpactLevel.None
             || _defaultRiskLevel != RiskLevel.Low
             || !string.IsNullOrWhiteSpace(_defaultRollbackNotes);
+
+        if (_currentUser is not null && !_currentUser.CanManageTeam(template.TeamId))
+        {
+            _teamBlockMessage = "You can only edit recurring series belonging to your own team.";
+        }
 
         _loading = false;
     }

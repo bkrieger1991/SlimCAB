@@ -34,9 +34,15 @@ else
         <div class="d-flex flex-wrap gap-2">
             <StatusBadge Status="c.Status" Size="Size.Medium" />
             <AuthorizeView Policy="@AuthPolicies.TeamMember">
-                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Edit" OnClick="EditAsync">Edit</MudButton>
-                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ContentCopy" OnClick="DuplicateAsync">Duplicate</MudButton>
-                @if (c.Status is ChangeStatus.Approved or ChangeStatus.Scheduled)
+                @if (_currentUser?.CanManageTeam(c.SubmittingTeamId) == true)
+                {
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Edit" OnClick="EditAsync">Edit</MudButton>
+                }
+                @if (_currentUser?.CanCreateOwnTeamItems == true)
+                {
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ContentCopy" OnClick="DuplicateAsync">Duplicate</MudButton>
+                }
+                @if (_currentUser?.CanManageTeam(c.SubmittingTeamId) == true && c.Status is ChangeStatus.Approved or ChangeStatus.Scheduled)
                 {
                     <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Outlined.CheckCircle" OnClick="MarkCompletedAsync">
                         Mark Completed

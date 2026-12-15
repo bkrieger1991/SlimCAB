@@ -122,7 +122,7 @@
         @if (_isAdmin)
         {
             <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
-                <MudText Typo="Typo.subtitle1" Class="mb-3">Add System Dependency</MudText>
+                <MudText Typo="Typo.subtitle1" Class="mb-3">@(_editingDepId.HasValue ? "Edit System Dependency" : "Add System Dependency")</MudText>
                 <MudGrid>
                     <MudItem xs="12" md="3">
                         <SystemPicker Systems="_systems" @bind-Value="_depSourceId" Label="Source System" Clearable="false" />
@@ -136,11 +136,17 @@
                     <MudItem xs="12" md="3">
                         <SystemPicker Systems="_systems" @bind-Value="_depTargetId" Label="Target System" Clearable="false" />
                     </MudItem>
-                    <MudItem xs="12" md="3">
+                    <MudItem xs="12" md="2">
                         <MudTextField @bind-Value="_depNotes" Label="Notes" Variant="Variant.Outlined" Margin="Margin.Dense" />
                     </MudItem>
-                    <MudItem xs="12" md="1" Class="d-flex align-center">
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddDependencyAsync" FullWidth="true">Add</MudButton>
+                    <MudItem xs="12" md="2" Class="d-flex align-center gap-2">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveDependencyAsync" FullWidth="true">@(_editingDepId.HasValue ? "Save" : "Add")</MudButton>
+                        @if (_editingDepId.HasValue)
+                        {
+                            <MudTooltip Text="Cancel editing and reset form">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Close" aria-label="Cancel editing" OnClick="ResetDependencyForm" />
+                            </MudTooltip>
+                        }
                     </MudItem>
                 </MudGrid>
             </MudPaper>
@@ -162,9 +168,14 @@
                 @if (_isAdmin)
                 {
                     <MudTd>
-                        <MudTooltip Text="Remove dependency">
-                            <MudIconButton Icon="@Icons.Material.Outlined.DeleteOutline" Size="Size.Small" Color="Color.Error" aria-label="Remove dependency" OnClick="@(() => DeleteDependencyAsync(context.Id))" />
-                        </MudTooltip>
+                        <div class="d-flex align-center">
+                            <MudTooltip Text="Edit dependency">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" aria-label="Edit dependency" OnClick="@(() => EditDependency(context))" />
+                            </MudTooltip>
+                            <MudTooltip Text="Remove dependency">
+                                <MudIconButton Icon="@Icons.Material.Outlined.DeleteOutline" Size="Size.Small" Color="Color.Error" aria-label="Remove dependency" OnClick="@(() => DeleteDependencyAsync(context.Id))" />
+                            </MudTooltip>
+                        </div>
                     </MudTd>
                 }
             </RowTemplate>
@@ -178,7 +189,7 @@
         @if (_isAdmin)
         {
             <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
-                <MudText Typo="Typo.subtitle1" Class="mb-3">Add URL Match Rule</MudText>
+                <MudText Typo="Typo.subtitle1" Class="mb-3">@(_editingRuleId.HasValue ? "Edit URL Match Rule" : "Add URL Match Rule")</MudText>
                 <MudGrid>
                     <MudItem xs="12" md="3">
                         <SystemPicker Systems="_systems" @bind-Value="_ruleSystemId" Label="Target System" Clearable="false" />
@@ -189,7 +200,7 @@
                             <MudSelectItem T="UrlPatternType" Value="UrlPatternType.Regex">Regex</MudSelectItem>
                         </MudSelect>
                     </MudItem>
-                    <MudItem xs="12" md="3">
+                    <MudItem xs="12" md="2">
                         <MudTextField @bind-Value="_rulePattern" Label="Pattern" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="git.internal/erp/*" />
                     </MudItem>
                     <MudItem xs="12" md="2">
@@ -198,8 +209,14 @@
                     <MudItem xs="12" md="1">
                         <MudNumericField T="int" @bind-Value="_rulePriority" Label="Priority" Variant="Variant.Outlined" Margin="Margin.Dense" />
                     </MudItem>
-                    <MudItem xs="12" md="1" Class="d-flex align-center">
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveUrlRuleAsync" FullWidth="true">Add</MudButton>
+                    <MudItem xs="12" md="2" Class="d-flex align-center gap-2">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveUrlRuleAsync" FullWidth="true">@(_editingRuleId.HasValue ? "Save" : "Add")</MudButton>
+                        @if (_editingRuleId.HasValue)
+                        {
+                            <MudTooltip Text="Cancel editing and reset form">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Close" aria-label="Cancel editing" OnClick="ResetUrlRuleForm" />
+                            </MudTooltip>
+                        }
                     </MudItem>
                 </MudGrid>
             </MudPaper>
@@ -223,9 +240,14 @@
                 @if (_isAdmin)
                 {
                     <MudTd>
-                        <MudTooltip Text="Delete URL match rule">
-                            <MudIconButton Icon="@Icons.Material.Outlined.DeleteOutline" Size="Size.Small" Color="Color.Error" aria-label="Delete URL match rule" OnClick="@(() => DeleteUrlRuleAsync(context.Id))" />
-                        </MudTooltip>
+                        <div class="d-flex align-center">
+                            <MudTooltip Text="Edit URL match rule">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" aria-label="Edit URL match rule" OnClick="@(() => EditUrlRule(context))" />
+                            </MudTooltip>
+                            <MudTooltip Text="Delete URL match rule">
+                                <MudIconButton Icon="@Icons.Material.Outlined.DeleteOutline" Size="Size.Small" Color="Color.Error" aria-label="Delete URL match rule" OnClick="@(() => DeleteUrlRuleAsync(context.Id))" />
+                            </MudTooltip>
+                        </div>
                     </MudTd>
                 }
             </RowTemplate>
@@ -239,7 +261,7 @@
         @if (_isAdmin)
         {
             <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
-                <MudText Typo="Typo.subtitle1" Class="mb-3">Add Freeze Window</MudText>
+                <MudText Typo="Typo.subtitle1" Class="mb-3">@(_editingFreezeId.HasValue ? "Edit Freeze Window" : "Add Freeze Window")</MudText>
                 <MudGrid>
                     <MudItem xs="12" md="4">
                         <MudTextField @bind-Value="_freezeTitle" Label="Title" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="Month-End Closing" />
@@ -278,8 +300,14 @@
                             }
                         </MudSelect>
                     </MudItem>
-                    <MudItem xs="12" md="2" Class="d-flex align-center">
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveFreezeWindowAsync" FullWidth="true">Save Freeze</MudButton>
+                    <MudItem xs="12" md="2" Class="d-flex align-center gap-2">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveFreezeWindowAsync" FullWidth="true">@(_editingFreezeId.HasValue ? "Save Freeze" : "Add Freeze")</MudButton>
+                        @if (_editingFreezeId.HasValue)
+                        {
+                            <MudTooltip Text="Cancel editing and reset form">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Close" aria-label="Cancel editing" OnClick="ResetFreezeForm" />
+                            </MudTooltip>
+                        }
                     </MudItem>
                 </MudGrid>
             </MudPaper>
@@ -309,9 +337,14 @@
                 @if (_isAdmin)
                 {
                     <MudTd>
-                        <MudTooltip Text="Archive freeze window">
-                            <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" aria-label="Archive freeze window" OnClick="@(() => ArchiveFreezeAsync(context.Id))" />
-                        </MudTooltip>
+                        <div class="d-flex align-center">
+                            <MudTooltip Text="Edit freeze window">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" aria-label="Edit freeze window" OnClick="@(() => EditFreezeWindow(context))" />
+                            </MudTooltip>
+                            <MudTooltip Text="Archive freeze window">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" aria-label="Archive freeze window" OnClick="@(() => ArchiveFreezeAsync(context.Id))" />
+                            </MudTooltip>
+                        </div>
                     </MudTd>
                 }
             </RowTemplate>
@@ -325,6 +358,7 @@
         @if (_isAdmin)
         {
             <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+                <MudText Typo="Typo.subtitle1" Class="mb-3">@(_editingSiteId.HasValue ? "Edit Site" : "Add Site")</MudText>
                 <MudGrid>
                     <MudItem xs="12" md="3">
                         <MudTextField @bind-Value="_siteCode" Label="Code" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="PLANT-1" />
@@ -335,8 +369,14 @@
                     <MudItem xs="12" md="2" Class="d-flex align-center">
                         <MudSwitch T="bool" @bind-Value="_siteIsGlobal" Color="Color.Primary" Label="Global" />
                     </MudItem>
-                    <MudItem xs="12" md="2" Class="d-flex align-center">
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSiteAsync" FullWidth="true">Add Site</MudButton>
+                    <MudItem xs="12" md="2" Class="d-flex align-center gap-2">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSiteAsync" FullWidth="true">@(_editingSiteId.HasValue ? "Save Site" : "Add Site")</MudButton>
+                        @if (_editingSiteId.HasValue)
+                        {
+                            <MudTooltip Text="Cancel editing and reset form">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Close" aria-label="Cancel editing" OnClick="ResetSiteForm" />
+                            </MudTooltip>
+                        }
                     </MudItem>
                 </MudGrid>
             </MudPaper>
@@ -356,9 +396,14 @@
                 @if (_isAdmin)
                 {
                     <MudTd>
-                        <MudTooltip Text="Archive site">
-                            <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" aria-label="Archive site" OnClick="@(() => ArchiveSiteAsync(context.Id))" />
-                        </MudTooltip>
+                        <div class="d-flex align-center">
+                            <MudTooltip Text="Edit site">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" aria-label="Edit site" OnClick="@(() => EditSite(context))" />
+                            </MudTooltip>
+                            <MudTooltip Text="Archive site">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" aria-label="Archive site" OnClick="@(() => ArchiveSiteAsync(context.Id))" />
+                            </MudTooltip>
+                        </div>
                     </MudTd>
                 }
             </RowTemplate>
@@ -376,17 +421,20 @@
     private IReadOnlyList<FreezeWindowDto> _freezeWindows = [];
 
     private SystemFormModel _sysForm = new();
+    private Guid? _editingDepId;
     private Guid? _depSourceId;
     private Guid? _depTargetId;
     private DependencyType _depType = DependencyType.DependsOn;
     private string _depNotes = string.Empty;
 
+    private Guid? _editingRuleId;
     private Guid? _ruleSystemId;
     private UrlPatternType _ruleType = UrlPatternType.Prefix;
     private string _rulePattern = string.Empty;
     private string _ruleLabelTemplate = string.Empty;
     private int _rulePriority = 100;
 
+    private Guid? _editingFreezeId;
     private string _freezeTitle = string.Empty;
     private string _freezeReason = string.Empty;
     private FreezeSeverity _freezeSeverity = FreezeSeverity.SoftWarning;
@@ -396,6 +444,7 @@
     private IReadOnlyCollection<Guid> _freezeSiteIds = [];
     private IReadOnlyCollection<Guid> _freezeSystemIds = [];
 
+    private Guid? _editingSiteId;
     private string _siteCode = string.Empty;
     private string _siteName = string.Empty;
     private bool _siteIsGlobal;
@@ -470,7 +519,7 @@
         Snackbar.Add("System archived.", Severity.Info);
     }
 
-    private async Task AddDependencyAsync()
+    private async Task SaveDependencyAsync()
     {
         if (!_depSourceId.HasValue || !_depTargetId.HasValue)
         {
@@ -478,24 +527,50 @@
             return;
         }
 
-        var (ok, error) = await CatalogService.AddDependencyAsync(
-            new CreateDependencyRequest(_depSourceId.Value, _depTargetId.Value, _depType, _depNotes));
+        var isEdit = _editingDepId.HasValue;
+        var (ok, error) = isEdit
+            ? await CatalogService.UpdateDependencyAsync(
+                new UpdateDependencyRequest(_editingDepId!.Value, _depSourceId.Value, _depTargetId.Value, _depType, _depNotes))
+            : await CatalogService.AddDependencyAsync(
+                new CreateDependencyRequest(_depSourceId.Value, _depTargetId.Value, _depType, _depNotes));
 
         if (!ok)
         {
-            Snackbar.Add(error ?? "Could not add dependency.", Severity.Error);
+            Snackbar.Add(error ?? "Could not save dependency.", Severity.Error);
             return;
         }
 
-        _depNotes = string.Empty;
+        ResetDependencyForm();
         await LoadAllAsync();
         AppState.NotifyCatalogModified();
-        Snackbar.Add("Dependency added.", Severity.Success);
+        Snackbar.Add(isEdit ? "Dependency updated." : "Dependency added.", Severity.Success);
+    }
+
+    private void EditDependency(DependencyDto dep)
+    {
+        _editingDepId = dep.Id;
+        _depSourceId = dep.SourceSystemId;
+        _depTargetId = dep.TargetSystemId;
+        _depType = dep.DependencyType;
+        _depNotes = dep.Notes;
+    }
+
+    private void ResetDependencyForm()
+    {
+        _editingDepId = null;
+        _depSourceId = null;
+        _depTargetId = null;
+        _depType = DependencyType.DependsOn;
+        _depNotes = string.Empty;
     }
 
     private async Task DeleteDependencyAsync(Guid id)
     {
         await CatalogService.DeleteDependencyAsync(id);
+        if (_editingDepId == id)
+        {
+            ResetDependencyForm();
+        }
         await LoadAllAsync();
         AppState.NotifyCatalogModified();
     }
@@ -508,19 +583,43 @@
             return;
         }
 
+        var isEdit = _editingRuleId.HasValue;
         await CatalogService.UpsertUrlRuleAsync(new UpsertUrlRuleRequest(
-            null, _ruleSystemId.Value, _rulePattern, _ruleType, _ruleLabelTemplate, _rulePriority));
+            _editingRuleId, _ruleSystemId.Value, _rulePattern, _ruleType, _ruleLabelTemplate, _rulePriority));
 
-        _rulePattern = string.Empty;
-        _ruleLabelTemplate = string.Empty;
+        ResetUrlRuleForm();
         await LoadAllAsync();
         AppState.NotifyCatalogModified();
-        Snackbar.Add("URL match rule added.", Severity.Success);
+        Snackbar.Add(isEdit ? "URL match rule updated." : "URL match rule added.", Severity.Success);
+    }
+
+    private void EditUrlRule(UrlMatchRuleDto rule)
+    {
+        _editingRuleId = rule.Id;
+        _ruleSystemId = rule.ManagedSystemId;
+        _ruleType = rule.PatternType;
+        _rulePattern = rule.Pattern;
+        _ruleLabelTemplate = rule.LabelTemplate;
+        _rulePriority = rule.Priority;
+    }
+
+    private void ResetUrlRuleForm()
+    {
+        _editingRuleId = null;
+        _ruleSystemId = null;
+        _ruleType = UrlPatternType.Prefix;
+        _rulePattern = string.Empty;
+        _ruleLabelTemplate = string.Empty;
+        _rulePriority = 100;
     }
 
     private async Task DeleteUrlRuleAsync(Guid id)
     {
         await CatalogService.DeleteUrlRuleAsync(id);
+        if (_editingRuleId == id)
+        {
+            ResetUrlRuleForm();
+        }
         await LoadAllAsync();
         AppState.NotifyCatalogModified();
     }
@@ -536,20 +635,50 @@
             return;
         }
 
+        var isEdit = _editingFreezeId.HasValue;
         await FreezeWindowService.UpsertAsync(new UpsertFreezeWindowRequest(
-            null, _freezeTitle, _freezeReason, startUtc, endUtc, _freezeSeverity,
+            _editingFreezeId, _freezeTitle, _freezeReason, startUtc, endUtc, _freezeSeverity,
             _freezeAllSystems, _freezeSiteIds.ToList(), _freezeSystemIds.ToList()));
 
-        _freezeTitle = string.Empty;
-        _freezeReason = string.Empty;
+        ResetFreezeForm();
         await LoadAllAsync();
         AppState.NotifyCatalogModified();
-        Snackbar.Add("Freeze window saved.", Severity.Success);
+        Snackbar.Add(isEdit ? "Freeze window updated." : "Freeze window saved.", Severity.Success);
+    }
+
+    private void EditFreezeWindow(FreezeWindowDto fw)
+    {
+        _editingFreezeId = fw.Id;
+        _freezeTitle = fw.Title;
+        _freezeReason = fw.Reason;
+        _freezeSeverity = fw.Severity;
+        _freezeStartText = fw.StartUtc.ToString("yyyy-MM-dd HH:mm");
+        _freezeEndText = fw.EndUtc.ToString("yyyy-MM-dd HH:mm");
+        _freezeAllSystems = fw.AppliesToAllSystems;
+        _freezeSiteIds = fw.TargetSiteIds.ToHashSet();
+        _freezeSystemIds = fw.TargetSystemIds.ToHashSet();
+    }
+
+    private void ResetFreezeForm()
+    {
+        _editingFreezeId = null;
+        _freezeTitle = string.Empty;
+        _freezeReason = string.Empty;
+        _freezeSeverity = FreezeSeverity.SoftWarning;
+        _freezeStartText = DateTime.UtcNow.ToString("yyyy-MM-dd HH:00");
+        _freezeEndText = DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-dd HH:00");
+        _freezeAllSystems = true;
+        _freezeSiteIds = new HashSet<Guid>();
+        _freezeSystemIds = new HashSet<Guid>();
     }
 
     private async Task ArchiveFreezeAsync(Guid id)
     {
         await FreezeWindowService.ArchiveAsync(id);
+        if (_editingFreezeId == id)
+        {
+            ResetFreezeForm();
+        }
         await LoadAllAsync();
         AppState.NotifyCatalogModified();
     }
@@ -562,18 +691,37 @@
             return;
         }
 
-        await CatalogService.UpsertSiteAsync(new UpsertSiteRequest(null, _siteName, _siteCode, _siteIsGlobal));
+        var isEdit = _editingSiteId.HasValue;
+        await CatalogService.UpsertSiteAsync(new UpsertSiteRequest(_editingSiteId, _siteName, _siteCode, _siteIsGlobal));
+        ResetSiteForm();
+        await LoadAllAsync();
+        AppState.NotifyCatalogModified();
+        Snackbar.Add(isEdit ? "Site updated." : "Site added.", Severity.Success);
+    }
+
+    private void EditSite(SiteDto site)
+    {
+        _editingSiteId = site.Id;
+        _siteCode = site.Code;
+        _siteName = site.Name;
+        _siteIsGlobal = site.IsGlobal;
+    }
+
+    private void ResetSiteForm()
+    {
+        _editingSiteId = null;
         _siteCode = string.Empty;
         _siteName = string.Empty;
         _siteIsGlobal = false;
-        await LoadAllAsync();
-        AppState.NotifyCatalogModified();
-        Snackbar.Add("Site added.", Severity.Success);
     }
 
     private async Task ArchiveSiteAsync(Guid id)
     {
         await CatalogService.ArchiveSiteAsync(id);
+        if (_editingSiteId == id)
+        {
+            ResetSiteForm();
+        }
         await LoadAllAsync();
         AppState.NotifyCatalogModified();
     }

@@ -71,6 +71,15 @@ public sealed class FreezeWindowService
     public async Task<Guid> UpsertAsync(UpsertFreezeWindowRequest request, CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var targetSiteIds = request.AppliesToAllSystems
+            ? []
+            : request.TargetSiteIds.Where(id => id != Guid.Empty).Distinct().ToList();
+        var targetSystemIds = request.AppliesToAllSystems
+            ? []
+            : request.TargetSystemIds.Where(id => id != Guid.Empty).Distinct().ToList();
+        var targetSiteSet = targetSiteIds.ToHashSet();
+        var targetSystemSet = targetSystemIds.ToHashSet();
+
         FreezeWindow entity;
         if (request.Id.HasValue)
         {
@@ -78,8 +87,22 @@ public sealed class FreezeWindowService
                 .Include(f => f.TargetSites)
                 .Include(f => f.TargetSystems)
                 .FirstAsync(f => f.Id == request.Id.Value, ct);
-            db.FreezeWindowSites.RemoveRange(entity.TargetSites);
-            db.FreezeWindowSystems.RemoveRange(entity.TargetSystems);
+
+            var removedSites = entity.TargetSites
+                .Where(s => !targetSiteSet.Contains(s.SiteId))
+                .ToList();
+            if (removedSites.Count > 0)
+            {
+                db.FreezeWindowSites.RemoveRange(removedSites);
+            }
+
+            var removedSystems = entity.TargetSystems
+                .Where(s => !targetSystemSet.Contains(s.ManagedSystemId))
+                .ToList();
+            if (removedSystems.Count > 0)
+            {
+                db.FreezeWindowSystems.RemoveRange(removedSystems);
+            }
         }
         else
         {
@@ -95,17 +118,16 @@ public sealed class FreezeWindowService
         entity.AppliesToAllSystems = request.AppliesToAllSystems;
         entity.IsActive = true;
 
-        if (!request.AppliesToAllSystems)
+        var existingSiteIds = entity.TargetSites.Select(s => s.SiteId).ToHashSet();
+        foreach (var siteId in targetSiteIds.Where(id => !existingSiteIds.Contains(id)))
         {
-            foreach (var siteId in request.TargetSiteIds.Distinct())
-            {
-                entity.TargetSites.Add(new FreezeWindowSite { FreezeWindowId = entity.Id, SiteId = siteId });
-            }
+            db.FreezeWindowSites.Add(new FreezeWindowSite { FreezeWindowId = entity.Id, SiteId = siteId });
+        }
 
-            foreach (var systemId in request.TargetSystemIds.Distinct())
-            {
-                entity.TargetSystems.Add(new FreezeWindowSystem { FreezeWindowId = entity.Id, ManagedSystemId = systemId });
-            }
+        var existingSystemIds = entity.TargetSystems.Select(s => s.ManagedSystemId).ToHashSet();
+        foreach (var systemId in targetSystemIds.Where(id => !existingSystemIds.Contains(id)))
+        {
+            db.FreezeWindowSystems.Add(new FreezeWindowSystem { FreezeWindowId = entity.Id, ManagedSystemId = systemId });
         }
 
         await db.SaveChangesAsync(ct);

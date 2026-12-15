@@ -60,7 +60,17 @@ public sealed record CurrentUserInfo(
     UserRole Role,
     Guid? TeamId,
     string TeamName,
-    bool IsLocalAccount = false);
+    bool IsLocalAccount = false)
+{
+    public bool CanManageAllTeams => Role >= UserRole.Moderator;
+
+    public bool CanCreateOwnTeamItems
+        => Role >= UserRole.Moderator || (Role == UserRole.TeamMember && TeamId.HasValue);
+
+    public bool CanManageTeam(Guid teamId)
+        => Role >= UserRole.Moderator
+           || (Role == UserRole.TeamMember && TeamId.HasValue && TeamId.Value == teamId);
+}
 
 /// <summary>
 /// Resolves the current user for the active HTTP request or Blazor circuit.

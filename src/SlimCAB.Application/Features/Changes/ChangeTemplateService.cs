@@ -148,8 +148,42 @@ public sealed class ChangeTemplateService
             next == default ? null : next);
     }
 
-    public async Task<Guid> CreateAsync(CreateChangeTemplateRequest request, CancellationToken ct = default)
+    public async Task<(bool Success, Guid? TemplateId, string? Error)> CreateAsync(
+        CreateChangeTemplateRequest request,
+        CurrentUserInfo actor,
+        CancellationToken ct = default)
     {
+        if (actor.Role < UserRole.TeamMember)
+        {
+            return (false, null, "You do not have permission to create recurring series.");
+        }
+
+        if (!actor.CanManageAllTeams && !actor.TeamId.HasValue)
+        {
+            return (false, null, "Your account is not assigned to a team. Contact an administrator.");
+        }
+
+        if (!actor.CanManageTeam(request.TeamId))
+        {
+            return (false, null, "You can only create recurring series for your own team.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Name))
+        {
+            return (false, null, "Series name is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.DefaultTitle))
+        {
+            return (false, null, "Default change title is required.");
+        }
+
+        var systemIds = request.AffectedSystemIds.Where(id => id != Guid.Empty).Distinct().ToList();
+        if (systemIds.Count == 0)
+        {
+            return (false, null, "Select at least one affected system.");
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var entity = new ChangeTemplate
         {
@@ -158,7 +192,7 @@ public sealed class ChangeTemplateService
             TeamId = request.TeamId,
             DefaultCategory = request.DefaultCategory,
             DefaultImpactLevel = request.DefaultImpactLevel,
-            DefaultDowntimeMinutes = request.DefaultDowntimeMinutes,
+            DefaultDowntimeMinutes = request.DefaultImpactLevel == ImpactLevel.None ? 0 : Math.Max(0, request.DefaultDowntimeMinutes),
             DefaultRiskLevel = request.DefaultRiskLevel,
             DefaultTitle = request.DefaultTitle.Trim(),
             DefaultSummary = request.DefaultSummary.Trim(),
@@ -172,7 +206,7 @@ public sealed class ChangeTemplateService
             IsActive = true
         };
 
-        foreach (var sysId in request.AffectedSystemIds.Where(id => id != Guid.Empty).Distinct())
+        foreach (var sysId in systemIds)
         {
             entity.AffectedSystems.Add(new ChangeTemplateAffectedSystem
             {
@@ -182,8 +216,17 @@ public sealed class ChangeTemplateService
         }
 
         db.ChangeTemplates.Add(entity);
+        _auditWriter.Record(
+            db,
+            AuditEventType.Created,
+            nameof(ChangeTemplate),
+            entity.Id,
+            actor,
+            $"Recurring series \"{entity.Name}\" created",
+            details: new { entity.Name, entity.TeamId });
+
         await db.SaveChangesAsync(ct);
-        return entity.Id;
+        return (true, entity.Id, null);
     }
 
     public async Task<(bool Success, string? Error)> UpdateAsync(
@@ -215,6 +258,16 @@ public sealed class ChangeTemplateService
         if (entity is null)
         {
             return (false, "Recurring series not found.");
+        }
+
+        if (!actor.CanManageTeam(entity.TeamId))
+        {
+            return (false, "You can only edit recurring series belonging to your own team.");
+        }
+
+        if (!actor.CanManageTeam(request.TeamId))
+        {
+            return (false, "You cannot reassign a recurring series to another team.");
         }
 
         var validSystemIds = await db.ManagedSystems.AsNoTracking()
@@ -255,7 +308,7 @@ public sealed class ChangeTemplateService
         var existingSystemIds = entity.AffectedSystems.Select(s => s.ManagedSystemId).ToHashSet();
         foreach (var sysId in validSystemIds.Where(id => !existingSystemIds.Contains(id)))
         {
-            entity.AffectedSystems.Add(new ChangeTemplateAffectedSystem
+            db.ChangeTemplateAffectedSystems.Add(new ChangeTemplateAffectedSystem
             {
                 ChangeTemplateId = entity.Id,
                 ManagedSystemId = sysId
@@ -293,7 +346,7 @@ public sealed class ChangeTemplateService
         var template = await db.ChangeTemplates
             .Include(t => t.AffectedSystems)
             .FirstOrDefaultAsync(t => t.Id == templateId && t.IsActive, ct);
-        if (template is null) return 0;
+        if (template is null || !actor.CanManageTeam(template.TeamId)) return 0;
 
         var now = _clock.UtcNow;
         var occurrences = CalculateUpcomingOccurrences(template, now, horizonDays);
@@ -372,7 +425,7 @@ public sealed class ChangeTemplateService
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var template = await db.ChangeTemplates.FirstOrDefaultAsync(t => t.Id == templateId && t.IsActive, ct);
-        if (template is null) return null;
+        if (template is null || !actor.CanManageTeam(template.TeamId)) return null;
 
         var next = CalculateUpcomingOccurrences(template, _clock.UtcNow, 45).FirstOrDefault();
         if (next == default) return null;
@@ -410,13 +463,34 @@ public sealed class ChangeTemplateService
         return next;
     }
 
-    public async Task ArchiveAsync(Guid templateId, CancellationToken ct = default)
+    public async Task<(bool Success, string? Error)> ArchiveAsync(
+        Guid templateId,
+        CurrentUserInfo actor,
+        CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var template = await db.ChangeTemplates.FirstOrDefaultAsync(t => t.Id == templateId, ct);
-        if (template is null) return;
+        if (template is null)
+        {
+            return (false, "Recurring series not found.");
+        }
+
+        if (!actor.CanManageTeam(template.TeamId))
+        {
+            return (false, "You can only archive recurring series belonging to your own team.");
+        }
+
         template.IsActive = false;
+        _auditWriter.Record(
+            db,
+            AuditEventType.Updated,
+            nameof(ChangeTemplate),
+            template.Id,
+            actor,
+            $"Recurring series \"{template.Name}\" archived");
+
         await db.SaveChangesAsync(ct);
+        return (true, null);
     }
 
     public static IReadOnlyList<DateTime> CalculateUpcomingOccurrences(

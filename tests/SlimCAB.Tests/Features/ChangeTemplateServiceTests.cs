@@ -60,10 +60,12 @@ public class ChangeTemplateServiceTests
         var service = new ChangeTemplateService(new TestFactory(options), new AuditWriter(clock), clock);
         var actor = new CurrentUserInfo(user.Id, user.Username, user.DisplayName, "", UserRole.TeamMember, team.Id, team.Name);
 
-        var tplId = await service.CreateAsync(new CreateChangeTemplateRequest(
+        var created = await service.CreateAsync(new CreateChangeTemplateRequest(
             "WMS Weekly", team.Id, [sys.Id], ChangeCategory.Standard,
             ImpactLevel.None, 0, RiskLevel.Low, "WMS Routine", "Weekly release", "",
-            RecurrencePattern.Weekly, DayOfWeek.Thursday, 17, 0, 30));
+            RecurrencePattern.Weekly, DayOfWeek.Thursday, 17, 0, 30), actor);
+        Assert.True(created.Success);
+        var tplId = created.TemplateId!.Value;
 
         var firstCount = await service.GenerateUpcomingDraftsAsync(tplId, actor, horizonDays: 14);
         var secondCount = await service.GenerateUpcomingDraftsAsync(tplId, actor, horizonDays: 14);
@@ -105,12 +107,14 @@ public class ChangeTemplateServiceTests
 
         var clock = new FixedClock(now);
         var service = new ChangeTemplateService(new TestFactory(options), new AuditWriter(clock), clock);
-        var actor = new CurrentUserInfo(user.Id, user.Username, user.DisplayName, "", UserRole.TeamMember, team1.Id, team1.Name);
+        var actor = new CurrentUserInfo(user.Id, user.Username, user.DisplayName, "", UserRole.Moderator, team1.Id, team1.Name);
 
-        var tplId = await service.CreateAsync(new CreateChangeTemplateRequest(
+        var created = await service.CreateAsync(new CreateChangeTemplateRequest(
             "WMS Weekly", team1.Id, [sys1.Id, sys2.Id], ChangeCategory.Standard,
             ImpactLevel.None, 0, RiskLevel.Low, "WMS Routine", "Weekly release", "",
-            RecurrencePattern.Weekly, DayOfWeek.Thursday, 17, 0, 30));
+            RecurrencePattern.Weekly, DayOfWeek.Thursday, 17, 0, 30), actor);
+        Assert.True(created.Success);
+        var tplId = created.TemplateId!.Value;
 
         var (success, error) = await service.UpdateAsync(new UpdateChangeTemplateRequest(
             tplId, "WMS & ERP Train", team2.Id, [sys2.Id, sys3.Id], ChangeCategory.Normal,
@@ -186,6 +190,71 @@ public class ChangeTemplateServiceTests
             RecurrencePattern.Weekly, DayOfWeek.Monday, 10, 0, 30), actor);
         Assert.False(noSystems.Success);
         Assert.Equal("Select at least one affected system.", noSystems.Error);
+    }
+
+    [Fact]
+    public async Task TeamOwnership_BlocksTeamMemberFromManagingOtherTeamsSeries()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<SqliteAppDbContext>().UseSqlite(connection).Options;
+
+        var now = new DateTime(2026, 12, 14, 8, 0, 0, DateTimeKind.Utc);
+        var teamA = new Team { Id = Guid.NewGuid(), Name = "WMS", ShortCode = "WMS" };
+        var teamB = new Team { Id = Guid.NewGuid(), Name = "ERP", ShortCode = "ERP" };
+        var userA = new AppUser { Id = Guid.NewGuid(), Username = "wms", DisplayName = "WMS Dev", TeamId = teamA.Id };
+        var userB = new AppUser { Id = Guid.NewGuid(), Username = "erp", DisplayName = "ERP Dev", TeamId = teamB.Id };
+        var mod = new AppUser { Id = Guid.NewGuid(), Username = "mod", DisplayName = "CAB Mod", TeamId = teamA.Id, Role = UserRole.Moderator };
+        var sysB = new ManagedSystem { Id = Guid.NewGuid(), Name = "ERP Core", Code = "ERP", OwnerTeamId = teamB.Id };
+
+        await using (var db = new SqliteAppDbContext(options))
+        {
+            await db.Database.EnsureCreatedAsync();
+            db.Teams.AddRange(teamA, teamB);
+            db.AppUsers.AddRange(userA, userB, mod);
+            db.ManagedSystems.Add(sysB);
+            await db.SaveChangesAsync();
+        }
+
+        var clock = new FixedClock(now);
+        var service = new ChangeTemplateService(new TestFactory(options), new AuditWriter(clock), clock);
+        var actorA = new CurrentUserInfo(userA.Id, userA.Username, userA.DisplayName, "", UserRole.TeamMember, teamA.Id, teamA.Name);
+        var actorB = new CurrentUserInfo(userB.Id, userB.Username, userB.DisplayName, "", UserRole.TeamMember, teamB.Id, teamB.Name);
+        var actorMod = new CurrentUserInfo(mod.Id, mod.Username, mod.DisplayName, "", UserRole.Moderator, teamA.Id, teamA.Name);
+
+        var forbiddenCreate = await service.CreateAsync(new CreateChangeTemplateRequest(
+            "ERP Weekly", teamB.Id, [sysB.Id], ChangeCategory.Standard,
+            ImpactLevel.None, 0, RiskLevel.Low, "ERP Routine", "", "",
+            RecurrencePattern.Weekly, DayOfWeek.Thursday, 17, 0, 30), actorA);
+        Assert.False(forbiddenCreate.Success);
+
+        var createdB = await service.CreateAsync(new CreateChangeTemplateRequest(
+            "ERP Weekly", teamB.Id, [sysB.Id], ChangeCategory.Standard,
+            ImpactLevel.None, 0, RiskLevel.Low, "ERP Routine", "", "",
+            RecurrencePattern.Weekly, DayOfWeek.Thursday, 17, 0, 30), actorB);
+        Assert.True(createdB.Success);
+        var tplBId = createdB.TemplateId!.Value;
+
+        var forbiddenUpdate = await service.UpdateAsync(new UpdateChangeTemplateRequest(
+            tplBId, "Hijack", teamB.Id, [sysB.Id], ChangeCategory.Standard,
+            ImpactLevel.None, 0, RiskLevel.Low, "Hijack", "", "",
+            RecurrencePattern.Weekly, DayOfWeek.Friday, 18, 0, 30), actorA);
+        Assert.False(forbiddenUpdate.Success);
+
+        Assert.Equal(0, await service.GenerateUpcomingDraftsAsync(tplBId, actorA, 14));
+        Assert.Null(await service.SkipNextOccurrenceAsync(tplBId, actorA));
+
+        var forbiddenArchive = await service.ArchiveAsync(tplBId, actorA);
+        Assert.False(forbiddenArchive.Success);
+
+        var modUpdate = await service.UpdateAsync(new UpdateChangeTemplateRequest(
+            tplBId, "ERP BiWeekly", teamB.Id, [sysB.Id], ChangeCategory.Standard,
+            ImpactLevel.None, 0, RiskLevel.Low, "ERP Routine", "Maint", "",
+            RecurrencePattern.BiWeekly, DayOfWeek.Friday, 18, 0, 30), actorMod);
+        Assert.True(modUpdate.Success);
+
+        var modArchive = await service.ArchiveAsync(tplBId, actorMod);
+        Assert.True(modArchive.Success);
     }
 
     private sealed class TestFactory(DbContextOptions<SqliteAppDbContext> options) : IAppDbContextFactory

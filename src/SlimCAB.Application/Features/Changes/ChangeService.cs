@@ -334,7 +334,51 @@ public sealed class ChangeCommandService
         CurrentUserInfo actor,
         CancellationToken ct = default)
     {
+        if (actor.Role < UserRole.TeamMember)
+        {
+            return new SaveChangeResult(false, null, ["You do not have permission to create or edit changes."], []);
+        }
+
+        var isNew = !request.Id.HasValue;
+        if (isNew)
+        {
+            if (!actor.CanManageAllTeams && !actor.TeamId.HasValue)
+            {
+                return new SaveChangeResult(false, null, ["Your account is not assigned to a team. Contact an administrator."], []);
+            }
+
+            if (!actor.CanManageTeam(request.SubmittingTeamId))
+            {
+                return new SaveChangeResult(false, null, ["You can only create changes for your own team."], []);
+            }
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        ChangeRequest? existingEntity = null;
+        if (!isNew)
+        {
+            existingEntity = await db.ChangeRequests
+                .Include(c => c.AffectedSystems)
+                .Include(c => c.AffectedSites)
+                .Include(c => c.ReferenceLinks)
+                .FirstOrDefaultAsync(c => c.Id == request.Id!.Value, ct);
+
+            if (existingEntity is null)
+            {
+                return new SaveChangeResult(false, null, ["Change not found."], []);
+            }
+
+            if (!actor.CanManageTeam(existingEntity.SubmittingTeamId))
+            {
+                return new SaveChangeResult(false, null, ["You can only edit or schedule changes belonging to your own team."], []);
+            }
+
+            if (!actor.CanManageTeam(request.SubmittingTeamId))
+            {
+                return new SaveChangeResult(false, null, ["You cannot reassign a change to another team."], []);
+            }
+        }
 
         var systemIds = request.AffectedSystemIds.Where(id => id != Guid.Empty).Distinct().ToList();
         var systems = await db.ManagedSystems.AsNoTracking()
@@ -401,7 +445,6 @@ public sealed class ChangeCommandService
         }
 
         var now = _clock.UtcNow;
-        var isNew = !request.Id.HasValue;
         var targetSiteIds = request.AffectedSiteIds.Where(id => id != Guid.Empty).Distinct().ToList();
         var targetSystemSet = systemIds.ToHashSet();
         var targetSiteSet = targetSiteIds.ToHashSet();
@@ -419,18 +462,7 @@ public sealed class ChangeCommandService
         }
         else
         {
-            var existing = await db.ChangeRequests
-                .Include(c => c.AffectedSystems)
-                .Include(c => c.AffectedSites)
-                .Include(c => c.ReferenceLinks)
-                .FirstOrDefaultAsync(c => c.Id == request.Id!.Value, ct);
-
-            if (existing is null)
-            {
-                return new SaveChangeResult(false, null, ["Change not found."], []);
-            }
-
-            entity = existing;
+            entity = existingEntity!;
 
             var removedSystems = entity.AffectedSystems
                 .Where(s => !targetSystemSet.Contains(s.ManagedSystemId))
@@ -563,6 +595,11 @@ public sealed class ChangeCommandService
 
     public async Task<Guid?> DuplicateAsync(Guid sourceChangeId, CurrentUserInfo actor, CancellationToken ct = default)
     {
+        if (!actor.CanCreateOwnTeamItems)
+        {
+            return null;
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var source = await db.ChangeRequests.AsNoTracking()
             .Include(c => c.AffectedSystems)
@@ -579,7 +616,7 @@ public sealed class ChangeCommandService
             Id = Guid.NewGuid(),
             Title = $"{source.Title} (Copy)",
             Summary = source.Summary,
-            SubmittingTeamId = actor.TeamId ?? source.SubmittingTeamId,
+            SubmittingTeamId = actor.CanManageAllTeams ? (actor.TeamId ?? source.SubmittingTeamId) : actor.TeamId!.Value,
             Category = source.Category,
             Status = ChangeStatus.Draft,
             ImpactLevel = source.ImpactLevel,
@@ -628,6 +665,11 @@ public sealed class ChangeCommandService
         if (entity is null)
         {
             return (false, "Change not found.");
+        }
+
+        if (!actor.CanManageTeam(entity.SubmittingTeamId))
+        {
+            return (false, "You can only record outcomes for changes belonging to your own team.");
         }
 
         var now = _clock.UtcNow;

@@ -141,12 +141,18 @@
                             <MudIconButton Icon="@Icons.Material.Outlined.OpenInNew" Size="Size.Small" Href="@($"/changes/{context.Id}")" />
                         </MudTooltip>
                         <AuthorizeView Policy="@AuthPolicies.TeamMember" Context="authCtx">
-                            <MudTooltip Text="Edit">
-                                <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" OnClick="@(() => OpenChangeDialogAsync(context.Id))" />
-                            </MudTooltip>
-                            <MudTooltip Text="Duplicate">
-                                <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy" Size="Size.Small" OnClick="@(() => DuplicateAsync(context.Id))" />
-                            </MudTooltip>
+                            @if (CanManageTeam(context.SubmittingTeamId))
+                            {
+                                <MudTooltip Text="Edit">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" OnClick="@(() => OpenChangeDialogAsync(context.Id))" />
+                                </MudTooltip>
+                            }
+                            @if (CanCreateOwnTeamItems)
+                            {
+                                <MudTooltip Text="Duplicate into your team's drafts">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.ContentCopy" Size="Size.Small" OnClick="@(() => DuplicateAsync(context.Id))" />
+                                </MudTooltip>
+                            }
                             <MudTooltip Text="Toggle discussion requested">
                                 <MudIconButton Icon="@Icons.Material.Outlined.PanTool" Size="Size.Small"
                                                Color="@(context.DiscussionRequested ? Color.Warning : Color.Default)"
@@ -205,19 +211,22 @@
                                            Href="@($"/changes/{context.Id}")" />
                         </MudTooltip>
                         <AuthorizeView Policy="@AuthPolicies.TeamMember" Context="draftAuth">
-                            <MudTooltip Text="Edit draft">
-                                <MudIconButton Icon="@Icons.Material.Outlined.Edit"
-                                               Size="Size.Small"
-                                               aria-label="Edit draft"
-                                               OnClick="@(() => OpenChangeDialogAsync(context.Id))" />
-                            </MudTooltip>
-                            <MudTooltip Text="Review and schedule this draft for the next CAB meeting">
-                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
-                                           StartIcon="@Icons.Material.Outlined.Schedule"
-                                           OnClick="@(() => OpenChangeDialogAsync(context.Id))">
-                                    Schedule for CAB
-                                </MudButton>
-                            </MudTooltip>
+                            @if (CanManageTeam(context.SubmittingTeamId))
+                            {
+                                <MudTooltip Text="Edit draft">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.Edit"
+                                                   Size="Size.Small"
+                                                   aria-label="Edit draft"
+                                                   OnClick="@(() => OpenChangeDialogAsync(context.Id))" />
+                                </MudTooltip>
+                                <MudTooltip Text="Review and schedule this draft for the next CAB meeting">
+                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                               StartIcon="@Icons.Material.Outlined.Schedule"
+                                               OnClick="@(() => OpenChangeDialogAsync(context.Id))">
+                                        Schedule for CAB
+                                    </MudButton>
+                                </MudTooltip>
+                            }
                         </AuthorizeView>
                     </div>
                 </MudTd>
@@ -316,10 +325,15 @@
                 <MudTd>@context.SubmittingTeamName</MudTd>
                 <MudTd><span class="mono-text">@context.PlannedStartUtc?.ToString("yyyy-MM-dd HH:mm")</span></MudTd>
                 <MudTd>
-                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning"
-                               OnClick="@(() => OpenChangeDialogAsync(context.Id))">
-                        Review &amp; Update
-                    </MudButton>
+                    <AuthorizeView Policy="@AuthPolicies.TeamMember" Context="clarificationAuth">
+                        @if (CanManageTeam(context.SubmittingTeamId))
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning"
+                                       OnClick="@(() => OpenChangeDialogAsync(context.Id))">
+                                Review &amp; Update
+                            </MudButton>
+                        }
+                    </AuthorizeView>
                 </MudTd>
             </RowTemplate>
             <NoRecordsContent>
@@ -334,47 +348,67 @@
         <AuthorizeView Policy="@AuthPolicies.TeamMember" Context="seriesAuth">
             <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
                 <MudText Typo="Typo.subtitle1" Class="mb-3">Create Recurring Series</MudText>
-                <MudGrid Spacing="2">
-                    <MudItem xs="12" md="3">
-                        <MudTextField @bind-Value="_tplName" Label="Series Name" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="WMS Sprint Release" />
-                    </MudItem>
-                    <MudItem xs="12" md="3">
-                        <MultiSystemPicker Systems="_systems" @bind-Values="_tplSystemIds" PreferredTeamId="_currentUser?.TeamId" Label="Affected Systems" />
-                    </MudItem>
-                    <MudItem xs="12" md="2">
-                        <MudSelect T="RecurrencePattern" @bind-Value="_tplPattern" Label="Cadence" Variant="Variant.Outlined" Margin="Margin.Dense">
-                            @foreach (var p in Enum.GetValues<RecurrencePattern>())
-                            {
-                                <MudSelectItem T="RecurrencePattern" Value="p">@p</MudSelectItem>
-                            }
-                        </MudSelect>
-                    </MudItem>
-                    <MudItem xs="12" md="2">
-                        <MudSelect T="DayOfWeek" @bind-Value="_tplDay" Label="Day of Week" Variant="Variant.Outlined" Margin="Margin.Dense">
-                            @foreach (var d in Enum.GetValues<DayOfWeek>())
-                            {
-                                <MudSelectItem T="DayOfWeek" Value="d">@d</MudSelectItem>
-                            }
-                        </MudSelect>
-                    </MudItem>
-                    <MudItem xs="6" md="1">
-                        <MudNumericField T="int" @bind-Value="_tplHour" Label="Hour UTC" Min="0" Max="23" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                    </MudItem>
-                    <MudItem xs="6" md="1">
-                        <MudNumericField T="int" @bind-Value="_tplDuration" Label="Min" Min="5" Max="480" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                    </MudItem>
-                    <MudItem xs="12" md="4">
-                        <MudTextField @bind-Value="_tplTitle" Label="Default Change Title" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                    </MudItem>
-                    <MudItem xs="12" md="6">
-                        <MudTextField @bind-Value="_tplSummary" Label="Default Summary" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                    </MudItem>
-                    <MudItem xs="12" md="2" Class="d-flex align-center">
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="CreateTemplateAsync">
-                            Add Series
-                        </MudButton>
-                    </MudItem>
-                </MudGrid>
+                @if (!CanCreateOwnTeamItems)
+                {
+                    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true">
+                        Your account is not assigned to a team. Contact an administrator before creating recurring series.
+                    </MudAlert>
+                }
+                else
+                {
+                    <MudGrid Spacing="2">
+                        <MudItem xs="12" md="3">
+                            <MudTextField @bind-Value="_tplName" Label="Series Name" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="WMS Sprint Release" />
+                        </MudItem>
+                        @if (CanSelectAnyTeam)
+                        {
+                            <MudItem xs="12" md="2">
+                                <MudSelect T="Guid" @bind-Value="_tplTeamId" Label="Team" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                    @foreach (var team in _teams)
+                                    {
+                                        <MudSelectItem T="Guid" Value="team.Id">@team.Name</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                        }
+                        <MudItem xs="12" md="@(CanSelectAnyTeam ? 3 : 3)">
+                            <MultiSystemPicker Systems="_systems" @bind-Values="_tplSystemIds" PreferredTeamId="_currentUser?.TeamId" Label="Affected Systems" />
+                        </MudItem>
+                        <MudItem xs="12" md="@(CanSelectAnyTeam ? 2 : 2)">
+                            <MudSelect T="RecurrencePattern" @bind-Value="_tplPattern" Label="Cadence" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                @foreach (var p in Enum.GetValues<RecurrencePattern>())
+                                {
+                                    <MudSelectItem T="RecurrencePattern" Value="p">@p</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" md="2">
+                            <MudSelect T="DayOfWeek" @bind-Value="_tplDay" Label="Day of Week" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                @foreach (var d in Enum.GetValues<DayOfWeek>())
+                                {
+                                    <MudSelectItem T="DayOfWeek" Value="d">@d</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="6" md="1">
+                            <MudNumericField T="int" @bind-Value="_tplHour" Label="Hour UTC" Min="0" Max="23" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudItem>
+                        <MudItem xs="6" md="1">
+                            <MudNumericField T="int" @bind-Value="_tplDuration" Label="Min" Min="5" Max="480" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudTextField @bind-Value="_tplTitle" Label="Default Change Title" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudItem>
+                        <MudItem xs="12" md="@(CanSelectAnyTeam ? 4 : 6)">
+                            <MudTextField @bind-Value="_tplSummary" Label="Default Summary" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudItem>
+                        <MudItem xs="12" md="2" Class="d-flex align-center">
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="CreateTemplateAsync">
+                                Add Series
+                            </MudButton>
+                        </MudItem>
+                    </MudGrid>
+                }
             </MudPaper>
         </AuthorizeView>
 
@@ -396,32 +430,35 @@
                 <MudTd><span class="mono-text">@(context.NextOccurrenceUtc?.ToString("yyyy-MM-dd HH:mm") ?? "None")</span></MudTd>
                 <MudTd>
                     <AuthorizeView Policy="@AuthPolicies.TeamMember" Context="rowAuth">
-                        <div class="d-flex align-center gap-1">
-                            <MudTooltip Text="Create upcoming draft changes from this recurring series">
-                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
-                                           OnClick="@(() => GenerateDraftsAsync(context.Id))">
-                                    Generate Drafts
-                                </MudButton>
-                            </MudTooltip>
-                            <MudTooltip Text="Skip the next scheduled occurrence of this series">
-                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning"
-                                           OnClick="@(() => SkipNextOccurrenceAsync(context.Id))">
-                                    Skip Next
-                                </MudButton>
-                            </MudTooltip>
-                            <MudTooltip Text="Edit recurring series">
-                                <MudIconButton Icon="@Icons.Material.Outlined.Edit"
-                                               Size="Size.Small"
-                                               aria-label="Edit recurring series"
-                                               OnClick="@(() => OpenEditTemplateDialogAsync(context.Id))" />
-                            </MudTooltip>
-                            <MudTooltip Text="Archive recurring series (stops future draft generation)">
-                                <MudIconButton Icon="@Icons.Material.Outlined.Archive"
-                                               Size="Size.Small"
-                                               aria-label="Archive recurring series"
-                                               OnClick="@(() => ArchiveTemplateAsync(context.Id))" />
-                            </MudTooltip>
-                        </div>
+                        @if (CanManageTeam(context.TeamId))
+                        {
+                            <div class="d-flex align-center gap-1">
+                                <MudTooltip Text="Create upcoming draft changes from this recurring series">
+                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                               OnClick="@(() => GenerateDraftsAsync(context.Id))">
+                                        Generate Drafts
+                                    </MudButton>
+                                </MudTooltip>
+                                <MudTooltip Text="Skip the next scheduled occurrence of this series">
+                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning"
+                                               OnClick="@(() => SkipNextOccurrenceAsync(context.Id))">
+                                        Skip Next
+                                    </MudButton>
+                                </MudTooltip>
+                                <MudTooltip Text="Edit recurring series">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.Edit"
+                                                   Size="Size.Small"
+                                                   aria-label="Edit recurring series"
+                                                   OnClick="@(() => OpenEditTemplateDialogAsync(context.Id))" />
+                                </MudTooltip>
+                                <MudTooltip Text="Archive recurring series (stops future draft generation)">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.Archive"
+                                                   Size="Size.Small"
+                                                   aria-label="Archive recurring series"
+                                                   OnClick="@(() => ArchiveTemplateAsync(context.Id))" />
+                                </MudTooltip>
+                            </div>
+                        }
                     </AuthorizeView>
                 </MudTd>
             </RowTemplate>
@@ -445,6 +482,7 @@
     private List<IGrouping<DateTime, ChangeListItemDto>> _calendarGroups = [];
 
     private string _tplName = string.Empty;
+    private Guid _tplTeamId;
     private List<Guid> _tplSystemIds = [];
     private RecurrencePattern _tplPattern = RecurrencePattern.BiWeekly;
     private DayOfWeek _tplDay = DayOfWeek.Thursday;
@@ -452,6 +490,10 @@
     private int _tplDuration = 30;
     private string _tplTitle = string.Empty;
     private string _tplSummary = string.Empty;
+
+    private bool CanManageTeam(Guid teamId) => _currentUser?.CanManageTeam(teamId) == true;
+    private bool CanCreateOwnTeamItems => _currentUser?.CanCreateOwnTeamItems == true;
+    private bool CanSelectAnyTeam => _currentUser?.CanManageAllTeams == true;
 
     private string? _searchText;
     private Guid? _filterTeamId;
@@ -467,6 +509,7 @@
         _currentUser = await CurrentUserAccessor.GetCurrentUserAsync();
         _teams = await CatalogService.GetTeamsAsync();
         _systems = await CatalogService.GetSystemsAsync();
+        _tplTeamId = _currentUser?.TeamId ?? _teams.FirstOrDefault()?.Id ?? Guid.Empty;
         await LoadChangesAsync();
     }
 
@@ -535,11 +578,20 @@
             return;
         }
 
-        var teamId = _currentUser.TeamId ?? _teams.FirstOrDefault()?.Id ?? Guid.Empty;
-        await ChangeTemplateService.CreateAsync(new CreateChangeTemplateRequest(
+        var teamId = CanSelectAnyTeam
+            ? (_tplTeamId != Guid.Empty ? _tplTeamId : (_teams.FirstOrDefault()?.Id ?? Guid.Empty))
+            : (_currentUser.TeamId ?? Guid.Empty);
+
+        var (ok, _, error) = await ChangeTemplateService.CreateAsync(new CreateChangeTemplateRequest(
             _tplName, teamId, _tplSystemIds, ChangeCategory.Standard,
             ImpactLevel.None, 0, RiskLevel.Low, _tplTitle, _tplSummary, string.Empty,
-            _tplPattern, _tplDay, _tplHour, 0, _tplDuration));
+            _tplPattern, _tplDay, _tplHour, 0, _tplDuration), _currentUser);
+
+        if (!ok)
+        {
+            Snackbar.Add(error ?? "Could not create recurring series.", Severity.Error);
+            return;
+        }
 
         _tplName = string.Empty;
         _tplSystemIds = [];
@@ -570,8 +622,16 @@
 
     private async Task ArchiveTemplateAsync(Guid templateId)
     {
-        await ChangeTemplateService.ArchiveAsync(templateId);
+        if (_currentUser is null) return;
+        var (ok, error) = await ChangeTemplateService.ArchiveAsync(templateId, _currentUser);
+        if (!ok)
+        {
+            Snackbar.Add(error ?? "Could not archive recurring series.", Severity.Error);
+            return;
+        }
+
         await LoadChangesAsync();
+        Snackbar.Add("Recurring series archived.", Severity.Info);
     }
 
     private async Task OpenChangeDialogAsync(Guid? changeId)
