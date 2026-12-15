@@ -67,7 +67,7 @@ jobs:
           tags: slimcab:ci
 
       - name: Run Trivy vulnerability scan (SARIF report)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: slimcab:ci
           format: sarif
@@ -84,7 +84,7 @@ jobs:
           sarif_file: trivy-results.sarif
 
       - name: Enforce Trivy gate (CRITICAL and HIGH fixable CVEs)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: slimcab:ci
           format: table
