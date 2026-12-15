@@ -6,11 +6,11 @@
 @inject IOptions<AuthOptions> AuthOptionsAccessor
 @inject IOptions<BrandingOptions> BrandingOptionsAccessor
 
-<div style="min-height: 100vh; background-color: #1B1F23; color: #DCDCDD; display: flex; align-items: center; justify-content: center; padding: 24px;">
-    <div style="width: 100%; max-width: 420px; background-color: #242A30; border: 1px solid #46494C; border-radius: 8px; padding: 32px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);">
+<div style="min-height: 100vh; background-color: var(--sc-bg-canvas); color: var(--sc-text-primary); display: flex; align-items: center; justify-content: center; padding: 24px;">
+    <div style="width: 100%; max-width: 420px; background-color: var(--sc-bg-surface); border: 1px solid var(--sc-border); border-radius: 8px; padding: 32px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);">
         <div style="margin-bottom: 24px;">
-            <h1 style="margin: 0 0 6px 0; font-size: 1.5rem; font-weight: 700; color: #DCDCDD;">@BrandingOptionsAccessor.Value.EffectiveAppTitle</h1>
-            <p style="margin: 0; font-size: 0.875rem; color: #C5C3C6;">IT Change Coordination and CAB Meetings</p>
+            <h1 style="margin: 0 0 6px 0; font-size: 1.5rem; font-weight: 700; color: var(--sc-text-primary);">@BrandingOptionsAccessor.Value.EffectiveAppTitle</h1>
+            <p style="margin: 0; font-size: 0.875rem; color: var(--sc-text-secondary);">IT Change Coordination and CAB Meetings</p>
         </div>
 
         @if (Error is not null)
@@ -26,7 +26,7 @@
         {
             <div style="margin-bottom: 20px;">
                 <a href="@($"/auth/oidc-login?returnUrl={Uri.EscapeDataString(ReturnUrl ?? "/")}")"
-                   style="display: block; text-align: center; background-color: #1985A1; color: #FFFFFF; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600; font-size: 0.9rem;">
+                   style="display: block; text-align: center; background-color: var(--sc-accent); color: var(--sc-accent-contrast); text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600; font-size: 0.9rem;">
                     Sign in with Single Sign-On
                 </a>
             </div>
@@ -36,7 +36,7 @@
         {
             @if (ShowOidc)
             {
-                <div style="text-align: center; color: #C5C3C6; font-size: 0.78rem; margin: 16px 0; border-top: 1px solid #46494C; padding-top: 16px;">
+                <div style="text-align: center; color: var(--sc-text-secondary); font-size: 0.78rem; margin: 16px 0; border-top: 1px solid var(--sc-border); padding-top: 16px;">
                     Or sign in with a local account
                 </div>
             }
@@ -44,17 +44,17 @@
             <form method="post" action="/auth/local-login">
                 <input type="hidden" name="returnUrl" value="@(ReturnUrl ?? "/")" />
                 <div style="margin-bottom: 14px;">
-                    <label for="username" style="display: block; font-size: 0.8rem; color: #C5C3C6; margin-bottom: 6px;">Username</label>
+                    <label for="username" style="display: block; font-size: 0.8rem; color: var(--sc-text-secondary); margin-bottom: 6px;">Username</label>
                     <input id="username" name="username" type="text" required autocomplete="username"
-                           style="width: 100%; box-sizing: border-box; padding: 10px 12px; background-color: #1E2329; border: 1px solid #46494C; border-radius: 6px; color: #DCDCDD; font-size: 0.9rem;" />
+                           style="width: 100%; box-sizing: border-box; padding: 10px 12px; background-color: var(--sc-bg-inset); border: 1px solid var(--sc-border); border-radius: 6px; color: var(--sc-text-primary); font-size: 0.9rem;" />
                 </div>
                 <div style="margin-bottom: 20px;">
-                    <label for="password" style="display: block; font-size: 0.8rem; color: #C5C3C6; margin-bottom: 6px;">Password</label>
+                    <label for="password" style="display: block; font-size: 0.8rem; color: var(--sc-text-secondary); margin-bottom: 6px;">Password</label>
                     <input id="password" name="password" type="password" required autocomplete="current-password"
-                           style="width: 100%; box-sizing: border-box; padding: 10px 12px; background-color: #1E2329; border: 1px solid #46494C; border-radius: 6px; color: #DCDCDD; font-size: 0.9rem;" />
+                           style="width: 100%; box-sizing: border-box; padding: 10px 12px; background-color: var(--sc-bg-inset); border: 1px solid var(--sc-border); border-radius: 6px; color: var(--sc-text-primary); font-size: 0.9rem;" />
                 </div>
                 <button type="submit"
-                        style="width: 100%; padding: 10px 16px; background-color: #1985A1; border: none; border-radius: 6px; color: #FFFFFF; font-weight: 600; font-size: 0.9rem; cursor: pointer;">
+                        style="width: 100%; padding: 10px 16px; background-color: var(--sc-accent); border: none; border-radius: 6px; color: var(--sc-accent-contrast); font-weight: 600; font-size: 0.9rem; cursor: pointer;">
                     Sign in
                 </button>
             </form>

@@ -103,6 +103,7 @@ app.Use(async (context, next) =>
             || path.StartsWithSegments("/auth/local-change-password")
             || path.StartsWithSegments("/auth/logout")
             || path.StartsWithSegments("/Error")
+            || path.StartsWithSegments("/branding")
             || path.StartsWithSegments("/health")
             || path.StartsWithSegments("/css")
             || path.StartsWithSegments("/_content")
@@ -121,6 +122,7 @@ app.Use(async (context, next) =>
 app.UseAntiforgery();
 
 app.MapAuthAndHealthEndpoints();
+app.MapBrandingEndpoints();
 app.MapReportEndpoints();
 app.MapFeedEndpoints();
 app.MapRazorComponents<App>()

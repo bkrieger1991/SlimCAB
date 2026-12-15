@@ -151,7 +151,22 @@ Settings can be provided in `src/SlimCAB.Web/appsettings.json` or via ASP.NET Co
 | `ChangeScheduling__DateMode` | `DateTimeRange` | `DateTimeRange` (start/end UTC time) or `DateOnly` (single calendar day) |
 | `ChangeScheduling__DateOptional` | `false` | Allow submitting changes for CAB review without a planned date (`TBD`) |
 | `Branding__AppTitle` | `SlimCAB` | Custom application title displayed in the top header and login page |
+| `Branding__CustomCssPath` | `data/custom.css` | Path to an optional CSS file overriding `--sc-*` variables (`/data/custom.css` in Docker) |
 | `Feeds__AllowAnonymous` | `false` | Keep `false` in production; use `Feeds__ReadOnlyToken` (supports `_FILE`) |
+
+### Custom Styling
+
+You can override theme colors, backgrounds, and CSS rules without rebuilding the image by mounting a CSS file into `/data/custom.css` (served at `/branding/custom.css` and bridged into MudBlazor's palette variables):
+
+```yaml
+services:
+  slimcab:
+    volumes:
+      - slimcab_data:/data
+      - ./my-theme.css:/data/custom.css:ro
+```
+
+See [docs/custom-theme.example.css](docs/custom-theme.example.css) for the list of supported `--sc-*` variables.
 
 ---
 

@@ -4,11 +4,59 @@
     --sc-bg-surface: #242A30;
     --sc-bg-inset: #1E2329;
     --sc-bg-elevated: #2E3740;
+    --sc-table-head: #2B333C;
     --sc-border: #46494C;
+    --sc-border-inset: #3C4249;
     --sc-border-strong: #4C5C68;
     --sc-text-primary: #E8EAEB;
     --sc-text-secondary: #C5C3C6;
+    --sc-text-disabled: #8A929A;
+    --sc-secondary: #B8BDC2;
+    --sc-secondary-contrast: #15181C;
     --sc-accent: #1985A1;
+    --sc-accent-darken: #136A82;
+    --sc-accent-lighten: #25A3C4;
+    --sc-accent-contrast: #FFFFFF;
+    --sc-info: #6CAEC4;
+    --sc-success: #5FB388;
+    --sc-warning: #D4A04A;
+    --sc-error: #D96B6B;
+}
+
+/* Bridge --sc-* variables into MudBlazor's palette so a mounted custom.css overrides both seamlessly */
+body {
+    --mud-palette-background: var(--sc-bg-canvas);
+    --mud-palette-background-gray: var(--sc-bg-elevated);
+    --mud-palette-surface: var(--sc-bg-surface);
+    --mud-palette-drawer-background: var(--sc-bg-shell);
+    --mud-palette-drawer-text: var(--sc-text-primary);
+    --mud-palette-drawer-icon: var(--sc-text-secondary);
+    --mud-palette-appbar-background: var(--sc-bg-shell);
+    --mud-palette-appbar-text: var(--sc-text-primary);
+    --mud-palette-lines-default: var(--sc-border);
+    --mud-palette-lines-inputs: var(--sc-border);
+    --mud-palette-divider: var(--sc-border);
+    --mud-palette-table-lines: var(--sc-border);
+    --mud-palette-text-primary: var(--sc-text-primary);
+    --mud-palette-text-secondary: var(--sc-text-secondary);
+    --mud-palette-text-disabled: var(--sc-text-disabled);
+    --mud-palette-primary: var(--sc-accent);
+    --mud-palette-primary-darken: var(--sc-accent-darken);
+    --mud-palette-primary-lighten: var(--sc-accent-lighten);
+    --mud-palette-primary-text: var(--sc-accent-contrast);
+    --mud-palette-primary-hover: color-mix(in srgb, var(--sc-accent) 16%, transparent);
+    --mud-palette-secondary: var(--sc-secondary);
+    --mud-palette-secondary-text: var(--sc-secondary-contrast);
+    --mud-palette-secondary-hover: color-mix(in srgb, var(--sc-secondary) 14%, transparent);
+    --mud-palette-info: var(--sc-info);
+    --mud-palette-info-hover: color-mix(in srgb, var(--sc-info) 14%, transparent);
+    --mud-palette-success: var(--sc-success);
+    --mud-palette-success-hover: color-mix(in srgb, var(--sc-success) 14%, transparent);
+    --mud-palette-warning: var(--sc-warning);
+    --mud-palette-warning-hover: color-mix(in srgb, var(--sc-warning) 14%, transparent);
+    --mud-palette-error: var(--sc-error);
+    --mud-palette-error-hover: color-mix(in srgb, var(--sc-error) 14%, transparent);
+    --mud-palette-action-default: var(--sc-text-secondary);
 }
 
 html, body {
@@ -30,7 +78,7 @@ html, body {
 }
 
 .slimcab-inset {
-    border: 1px solid #3C4249;
+    border: 1px solid var(--sc-border-inset);
     background-color: var(--sc-bg-inset);
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);
 }
@@ -52,12 +100,12 @@ html, body {
 }
 
 .slimcab-card .mud-table-head {
-    background-color: #2B333C;
+    background-color: var(--sc-table-head);
     border-bottom: 1px solid var(--sc-border-strong);
 }
 
 .slimcab-card .mud-table-row:hover {
-    background-color: rgba(76, 92, 104, 0.24) !important;
+    background-color: color-mix(in srgb, var(--sc-border-strong) 24%, transparent) !important;
 }
 
 .mud-tabs-toolbar {
@@ -89,7 +137,7 @@ html, body {
 }
 
 .slimcab-title-link:hover {
-    color: #25A3C4 !important;
+    color: var(--sc-accent-lighten) !important;
     text-decoration: underline;
 }
 

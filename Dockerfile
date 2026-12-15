@@ -36,6 +36,7 @@ USER app
 ENV ASPNETCORE_URLS=http://+:8080
 ENV Database__Provider=Sqlite
 ENV Database__ConnectionString="Data Source=/data/slimcab.db"
+ENV Branding__CustomCssPath=/data/custom.css
 
 EXPOSE 8080
 VOLUME ["/data"]

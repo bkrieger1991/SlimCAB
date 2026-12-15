@@ -161,7 +161,7 @@
                     <MudExpansionPanels Elevation="0">
                         <MudExpansionPanel Text="Additional Details (Risk, Downtime, Rollback, Sites)"
                                            @bind-Expanded="_detailsExpanded"
-                                           Style="border: 1px solid #46494C; background-color: #1E2329;">
+                                           Style="border: 1px solid var(--sc-border); background-color: var(--sc-bg-inset);">
                             <MudGrid Spacing="2">
                                 <MudItem xs="12" md="4">
                                     <MudSelect T="ImpactLevel" Value="_impactLevel" ValueChanged="OnImpactChanged" Label="Expected Impact" Variant="Variant.Outlined" Margin="Margin.Dense">

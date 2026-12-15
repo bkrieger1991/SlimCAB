@@ -15,7 +15,7 @@
 <MudSnackbarProvider />
 
 <MudLayout>
-    <MudAppBar Elevation="0" Style="border-bottom: 1px solid #46494C;">
+    <MudAppBar Elevation="0" Style="border-bottom: 1px solid var(--sc-border);">
         <MudIconButton Icon="@Icons.Material.Outlined.Menu"
                        Color="Color.Inherit"
                        Edge="Edge.Start"
@@ -67,7 +67,7 @@
     </MudAppBar>
 
     <MudDrawer @bind-Open="_drawerOpen" Elevation="0" Variant="DrawerVariant.Mini" OpenMiniOnHover="false"
-               Style="border-right: 1px solid #46494C;">
+               Style="border-right: 1px solid var(--sc-border);">
         <MudNavMenu Class="pt-2">
             <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.ListAlt">Changes</MudNavLink>
             <MudNavLink Href="/cab-meeting" Icon="@Icons.Material.Outlined.Groups">CAB Meeting</MudNavLink>

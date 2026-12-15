@@ -1,0 +1,48 @@
+/*
+ * SlimCAB Custom Theme Override Example
+ *
+ * Mount this file into your Docker container at /data/custom.css (default),
+ * or point Branding__CustomCssPath to a custom file path:
+ *
+ *   volumes:
+ *     - ./my-theme.css:/data/custom.css:ro
+ *
+ * Override only the variables you want to change. Any omitted variables
+ * keep the built-in Industrial Blue defaults.
+ */
+
+:root {
+    /* Primary brand accent (buttons, active tabs, links, focus borders) */
+    --sc-accent: #2563EB;
+    --sc-accent-darken: #1D4ED8;
+    --sc-accent-lighten: #60A5FA;
+    --sc-accent-contrast: #FFFFFF;
+
+    /* Layout backgrounds (shell, main canvas, cards, inset rows, popovers) */
+    /*
+    --sc-bg-shell: #111827;
+    --sc-bg-canvas: #161E2E;
+    --sc-bg-surface: #1F2937;
+    --sc-bg-inset: #18212F;
+    --sc-bg-elevated: #283548;
+    --sc-table-head: #253142;
+    */
+
+    /* Borders & text */
+    /*
+    --sc-border: #374151;
+    --sc-border-inset: #2D3748;
+    --sc-border-strong: #4B5563;
+    --sc-text-primary: #F3F4F6;
+    --sc-text-secondary: #D1D5DB;
+    --sc-secondary: #9CA3AF;
+    */
+
+    /* Semantic status colors */
+    /*
+    --sc-info: #60A5FA;
+    --sc-success: #34D399;
+    --sc-warning: #FBBF24;
+    --sc-error: #F87171;
+    */
+}
