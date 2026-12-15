@@ -14,7 +14,10 @@ RUN dotnet publish src/SlimCAB.Web/SlimCAB.Web.csproj -c Release -o /app/publish
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends fonts-dejavu-core curl \
+    && rm -rf /var/lib/apt/lists/*
 RUN mkdir -p /data && chown -R app:app /data /app
 USER app
 
