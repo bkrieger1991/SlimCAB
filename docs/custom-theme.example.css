@@ -65,6 +65,15 @@
     --sc-shadow-dialog: 0 12px 32px rgba(0, 0, 0, 0.20);
     */
 
+    /* Navigation tab bar (e.g., white tab bar with colored active underline) */
+    /*
+    --sc-tabbar-bg: #FFFFFF;
+    --sc-tabbar-text: #595959;
+    --sc-tabbar-active-text: #2563EB;
+    --sc-tabbar-hover-bg: #F3F4F6;
+    --sc-tabbar-slider: #2563EB;
+    */
+
     /* Semantic status colors */
     /*
     --sc-info: #60A5FA;

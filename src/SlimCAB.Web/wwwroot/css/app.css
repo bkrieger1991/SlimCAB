@@ -48,6 +48,12 @@
     --sc-shadow-drawer: 2px 0 10px rgba(0, 0, 0, 0.28);
     --sc-shadow-tabs: 0 2px 8px rgba(0, 0, 0, 0.22);
     --sc-shadow-dialog: 0 16px 40px rgba(0, 0, 0, 0.55);
+
+    --sc-tabbar-bg: var(--sc-accent);
+    --sc-tabbar-text: rgba(255, 255, 255, 0.78);
+    --sc-tabbar-active-text: var(--sc-accent-contrast);
+    --sc-tabbar-hover-bg: rgba(255, 255, 255, 0.08);
+    --sc-tabbar-slider: var(--sc-accent-contrast);
 }
 
 /* Bridge --sc-* variables into MudBlazor's palette so a mounted custom.css overrides both seamlessly */
@@ -148,9 +154,31 @@ html, body {
     background-color: var(--sc-table-hover) !important;
 }
 
-.mud-tabs-toolbar {
+.mud-tabs-toolbar,
+.mud-tabs-tabbar,
+.mud-tabs-tabbar.mud-theme-primary {
+    background-color: var(--sc-tabbar-bg) !important;
+    color: var(--sc-tabbar-text) !important;
     border-bottom: 1px solid var(--sc-border);
     box-shadow: var(--sc-shadow-tabs);
+}
+
+.mud-tabs-tabbar .mud-tab {
+    color: var(--sc-tabbar-text) !important;
+}
+
+.mud-tabs-tabbar .mud-tab:hover {
+    background-color: var(--sc-tabbar-hover-bg);
+    color: var(--sc-tabbar-active-text) !important;
+}
+
+.mud-tabs-tabbar .mud-tab.mud-tab-active,
+.mud-tabs-tabbar .mud-tab.mud-tab-active .mud-icon-root {
+    color: var(--sc-tabbar-active-text) !important;
+}
+
+.mud-tabs-tabbar .mud-tab-slider {
+    background-color: var(--sc-tabbar-slider) !important;
 }
 
 .mud-dialog {
