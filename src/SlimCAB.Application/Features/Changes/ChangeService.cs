@@ -402,6 +402,10 @@ public sealed class ChangeCommandService
 
         var now = _clock.UtcNow;
         var isNew = !request.Id.HasValue;
+        var targetSiteIds = request.AffectedSiteIds.Where(id => id != Guid.Empty).Distinct().ToList();
+        var targetSystemSet = systemIds.ToHashSet();
+        var targetSiteSet = targetSiteIds.ToHashSet();
+
         ChangeRequest entity;
         if (isNew)
         {
@@ -415,15 +419,40 @@ public sealed class ChangeCommandService
         }
         else
         {
-            entity = await db.ChangeRequests
+            var existing = await db.ChangeRequests
                 .Include(c => c.AffectedSystems)
                 .Include(c => c.AffectedSites)
                 .Include(c => c.ReferenceLinks)
-                .FirstAsync(c => c.Id == request.Id!.Value, ct);
+                .FirstOrDefaultAsync(c => c.Id == request.Id!.Value, ct);
 
-            db.ChangeAffectedSystems.RemoveRange(entity.AffectedSystems);
-            db.ChangeAffectedSites.RemoveRange(entity.AffectedSites);
-            db.ChangeReferenceLinks.RemoveRange(entity.ReferenceLinks);
+            if (existing is null)
+            {
+                return new SaveChangeResult(false, null, ["Change not found."], []);
+            }
+
+            entity = existing;
+
+            var removedSystems = entity.AffectedSystems
+                .Where(s => !targetSystemSet.Contains(s.ManagedSystemId))
+                .ToList();
+            if (removedSystems.Count > 0)
+            {
+                db.ChangeAffectedSystems.RemoveRange(removedSystems);
+            }
+
+            var removedSites = entity.AffectedSites
+                .Where(s => !targetSiteSet.Contains(s.SiteId))
+                .ToList();
+            if (removedSites.Count > 0)
+            {
+                db.ChangeAffectedSites.RemoveRange(removedSites);
+            }
+
+            var oldLinks = entity.ReferenceLinks.ToList();
+            if (oldLinks.Count > 0)
+            {
+                db.ChangeReferenceLinks.RemoveRange(oldLinks);
+            }
         }
 
         var targetStatus = request.SaveAsDraft ? ChangeStatus.Draft : ChangeStatus.Scheduled;
@@ -451,18 +480,20 @@ public sealed class ChangeCommandService
             entity.NeedsPostReview = true;
         }
 
-        foreach (var sysId in systemIds)
+        var existingSystemIds = entity.AffectedSystems.Select(s => s.ManagedSystemId).ToHashSet();
+        foreach (var sysId in systemIds.Where(id => !existingSystemIds.Contains(id)))
         {
-            entity.AffectedSystems.Add(new ChangeAffectedSystem
+            db.ChangeAffectedSystems.Add(new ChangeAffectedSystem
             {
                 ChangeRequestId = entity.Id,
                 ManagedSystemId = sysId
             });
         }
 
-        foreach (var siteId in request.AffectedSiteIds.Distinct())
+        var existingSiteIds = entity.AffectedSites.Select(s => s.SiteId).ToHashSet();
+        foreach (var siteId in targetSiteIds.Where(id => !existingSiteIds.Contains(id)))
         {
-            entity.AffectedSites.Add(new ChangeAffectedSite
+            db.ChangeAffectedSites.Add(new ChangeAffectedSite
             {
                 ChangeRequestId = entity.Id,
                 SiteId = siteId
@@ -476,7 +507,7 @@ public sealed class ChangeCommandService
                 ? UrlPatternMatcher.BuildFallbackLabel(cleanUrl)
                 : link.Label.Trim();
 
-            entity.ReferenceLinks.Add(new ChangeReferenceLink
+            db.ChangeReferenceLinks.Add(new ChangeReferenceLink
             {
                 ChangeRequestId = entity.Id,
                 Url = cleanUrl,

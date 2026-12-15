@@ -197,11 +197,29 @@
                 </MudTd>
                 <MudTd><span class="mono-text">@context.CreatedAtUtc.ToString("yyyy-MM-dd")</span></MudTd>
                 <MudTd>
-                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
-                               StartIcon="@Icons.Material.Outlined.Schedule"
-                               OnClick="@(() => OpenChangeDialogAsync(context.Id))">
-                        Schedule for CAB
-                    </MudButton>
+                    <div class="d-flex align-center gap-1">
+                        <MudTooltip Text="View draft details and audit history">
+                            <MudIconButton Icon="@Icons.Material.Outlined.OpenInNew"
+                                           Size="Size.Small"
+                                           aria-label="View draft details"
+                                           Href="@($"/changes/{context.Id}")" />
+                        </MudTooltip>
+                        <AuthorizeView Policy="@AuthPolicies.TeamMember" Context="draftAuth">
+                            <MudTooltip Text="Edit draft">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Edit"
+                                               Size="Size.Small"
+                                               aria-label="Edit draft"
+                                               OnClick="@(() => OpenChangeDialogAsync(context.Id))" />
+                            </MudTooltip>
+                            <MudTooltip Text="Review and schedule this draft for the next CAB meeting">
+                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                           StartIcon="@Icons.Material.Outlined.Schedule"
+                                           OnClick="@(() => OpenChangeDialogAsync(context.Id))">
+                                    Schedule for CAB
+                                </MudButton>
+                            </MudTooltip>
+                        </AuthorizeView>
+                    </div>
                 </MudTd>
             </RowTemplate>
             <NoRecordsContent>
@@ -391,6 +409,12 @@
                                     Skip Next
                                 </MudButton>
                             </MudTooltip>
+                            <MudTooltip Text="Edit recurring series">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Edit"
+                                               Size="Size.Small"
+                                               aria-label="Edit recurring series"
+                                               OnClick="@(() => OpenEditTemplateDialogAsync(context.Id))" />
+                            </MudTooltip>
                             <MudTooltip Text="Archive recurring series (stops future draft generation)">
                                 <MudIconButton Icon="@Icons.Material.Outlined.Archive"
                                                Size="Size.Small"
@@ -563,6 +587,17 @@
             changeId.HasValue ? "Edit Change" : "New Change",
             parameters,
             options);
+        await dialog.Result;
+    }
+
+    private async Task OpenEditTemplateDialogAsync(Guid templateId)
+    {
+        var parameters = new DialogParameters<EditRecurringSeriesDialog>
+        {
+            { x => x.TemplateId, templateId }
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await DialogService.ShowAsync<EditRecurringSeriesDialog>("Edit Recurring Series", parameters, options);
         await dialog.Result;
     }
 

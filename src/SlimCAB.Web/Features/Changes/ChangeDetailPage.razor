@@ -189,7 +189,7 @@ else
     private async Task EditAsync()
     {
         var parameters = new DialogParameters<QuickAddChangeDialog> { { x => x.ChangeId, Id } };
-        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true };
         var dialog = await DialogService.ShowAsync<QuickAddChangeDialog>("Edit Change", parameters, options);
         await dialog.Result;
     }

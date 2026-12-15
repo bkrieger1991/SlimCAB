@@ -1,0 +1,286 @@
+@using SlimCAB.Application.Features.Catalog
+@using SlimCAB.Application.Features.Changes
+@inject CatalogService CatalogService
+@inject ChangeTemplateService ChangeTemplateService
+@inject ICurrentUserAccessor CurrentUserAccessor
+@inject ISnackbar Snackbar
+@inject AppStateNotifier AppState
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center gap-2">
+            <MudIcon Icon="@Icons.Material.Outlined.Edit" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">Edit Recurring Series</MudText>
+            <HelpTip Title="Edit Recurring Series"
+                     Text="Updates apply to future generated occurrences. Drafts already created in Team Drafts can be edited individually." />
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        }
+        else if (_notFound)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+                Recurring series not found or already archived.
+            </MudAlert>
+        }
+        else
+        {
+            <MudGrid Spacing="2">
+                <MudItem xs="12" md="7">
+                    <MudTextField @bind-Value="_name"
+                                  Label="Series Name"
+                                  Placeholder="WMS Sprint Release"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  Required="true" />
+                </MudItem>
+                <MudItem xs="12" md="5">
+                    <MudSelect T="Guid" @bind-Value="_teamId" Label="Team" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var team in _teams)
+                        {
+                            <MudSelectItem T="Guid" Value="team.Id">@team.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MultiSystemPicker Systems="_systems"
+                                       Values="_affectedSystemIds"
+                                       ValuesChanged="@(v => _affectedSystemIds = v)"
+                                       PreferredTeamId="_currentUser?.TeamId"
+                                       Label="Affected Systems (1 or more)"
+                                       Required="true" />
+                </MudItem>
+
+                <MudItem xs="12" md="3">
+                    <MudSelect T="RecurrencePattern" @bind-Value="_pattern" Label="Cadence" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var p in Enum.GetValues<RecurrencePattern>())
+                        {
+                            <MudSelectItem T="RecurrencePattern" Value="p">@p</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="3">
+                    <MudSelect T="DayOfWeek" @bind-Value="_dayOfWeek" Label="Day of Week" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var d in Enum.GetValues<DayOfWeek>())
+                        {
+                            <MudSelectItem T="DayOfWeek" Value="d">@d</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="4" md="2">
+                    <MudNumericField T="int" @bind-Value="_hourUtc" Label="Hour (UTC)" Min="0" Max="23" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="4" md="2">
+                    <MudNumericField T="int" @bind-Value="_minuteUtc" Label="Minute (UTC)" Min="0" Max="59" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="4" md="2">
+                    <MudNumericField T="int" @bind-Value="_durationMinutes" Label="Duration (min)" Min="5" Max="480" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_defaultTitle"
+                                  Label="Default Change Title"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  Required="true" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_defaultSummary"
+                                  Label="Default Summary"
+                                  Lines="2"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudExpansionPanels Elevation="0">
+                        <MudExpansionPanel Text="Default Governance Settings (Category, Risk, Impact, Rollback)"
+                                           @bind-Expanded="_governanceExpanded"
+                                           Style="border: 1px solid var(--sc-border); background-color: var(--sc-bg-inset);">
+                            <MudGrid Spacing="2">
+                                <MudItem xs="12" md="4">
+                                    <MudSelect T="ChangeCategory" @bind-Value="_defaultCategory" Label="Default Category" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                        @foreach (var cat in Enum.GetValues<ChangeCategory>())
+                                        {
+                                            <MudSelectItem T="ChangeCategory" Value="cat">@cat</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudItem>
+                                <MudItem xs="12" md="4">
+                                    <MudSelect T="RiskLevel" @bind-Value="_defaultRiskLevel" Label="Default Risk Level" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                        @foreach (var risk in Enum.GetValues<RiskLevel>())
+                                        {
+                                            <MudSelectItem T="RiskLevel" Value="risk">@risk</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudItem>
+                                <MudItem xs="12" md="4">
+                                    <MudSelect T="ImpactLevel" Value="_defaultImpactLevel" ValueChanged="OnImpactChanged" Label="Default Impact" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                        @foreach (var imp in Enum.GetValues<ImpactLevel>())
+                                        {
+                                            <MudSelectItem T="ImpactLevel" Value="imp">@imp</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudItem>
+                                <MudItem xs="12" md="4">
+                                    <MudNumericField T="int" @bind-Value="_defaultDowntimeMinutes"
+                                                     Label="Default Downtime (minutes)"
+                                                     Min="0"
+                                                     Disabled="@(_defaultImpactLevel == ImpactLevel.None)"
+                                                     Variant="Variant.Outlined"
+                                                     Margin="Margin.Dense" />
+                                </MudItem>
+                                <MudItem xs="12">
+                                    <MudTextField @bind-Value="_defaultRollbackNotes"
+                                                  Label="Default Rollback Plan"
+                                                  Lines="2"
+                                                  Variant="Variant.Outlined"
+                                                  Margin="Margin.Dense" />
+                                </MudItem>
+                            </MudGrid>
+                        </MudExpansionPanel>
+                    </MudExpansionPanels>
+                </MudItem>
+
+                @if (!string.IsNullOrWhiteSpace(_error))
+                {
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Dense="true">@_error</MudAlert>
+                    </MudItem>
+                }
+            </MudGrid>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="@(() => MudDialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   Disabled="@(_loading || _saving || _notFound)"
+                   OnClick="SaveAsync">
+            Save Series
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Guid TemplateId { get; set; }
+
+    private bool _loading = true;
+    private bool _saving;
+    private bool _notFound;
+    private bool _governanceExpanded;
+    private string? _error;
+
+    private CurrentUserInfo? _currentUser;
+    private IReadOnlyList<TeamDto> _teams = [];
+    private IReadOnlyList<SystemDto> _systems = [];
+
+    private string _name = string.Empty;
+    private Guid _teamId;
+    private List<Guid> _affectedSystemIds = [];
+    private RecurrencePattern _pattern = RecurrencePattern.Weekly;
+    private DayOfWeek _dayOfWeek = DayOfWeek.Thursday;
+    private int _hourUtc = 17;
+    private int _minuteUtc;
+    private int _durationMinutes = 30;
+    private string _defaultTitle = string.Empty;
+    private string _defaultSummary = string.Empty;
+    private ChangeCategory _defaultCategory = ChangeCategory.Standard;
+    private ImpactLevel _defaultImpactLevel = ImpactLevel.None;
+    private int _defaultDowntimeMinutes;
+    private RiskLevel _defaultRiskLevel = RiskLevel.Low;
+    private string _defaultRollbackNotes = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _currentUser = await CurrentUserAccessor.GetCurrentUserAsync();
+        _teams = await CatalogService.GetTeamsAsync();
+        _systems = await CatalogService.GetSystemsAsync();
+
+        var template = await ChangeTemplateService.GetByIdAsync(TemplateId);
+        if (template is null)
+        {
+            _notFound = true;
+            _loading = false;
+            return;
+        }
+
+        _name = template.Name;
+        _teamId = template.TeamId;
+        _affectedSystemIds = template.AffectedSystems.Select(s => s.Id).ToList();
+        _pattern = template.RecurrencePattern;
+        _dayOfWeek = template.DayOfWeek;
+        _hourUtc = template.StartHourUtc;
+        _minuteUtc = template.StartMinuteUtc;
+        _durationMinutes = template.DurationMinutes;
+        _defaultTitle = template.DefaultTitle;
+        _defaultSummary = template.DefaultSummary;
+        _defaultCategory = template.DefaultCategory;
+        _defaultImpactLevel = template.DefaultImpactLevel;
+        _defaultDowntimeMinutes = template.DefaultDowntimeMinutes;
+        _defaultRiskLevel = template.DefaultRiskLevel;
+        _defaultRollbackNotes = template.DefaultRollbackNotes;
+
+        _governanceExpanded = _defaultCategory != ChangeCategory.Standard
+            || _defaultImpactLevel != ImpactLevel.None
+            || _defaultRiskLevel != RiskLevel.Low
+            || !string.IsNullOrWhiteSpace(_defaultRollbackNotes);
+
+        _loading = false;
+    }
+
+    private void OnImpactChanged(ImpactLevel impact)
+    {
+        _defaultImpactLevel = impact;
+        if (impact != ImpactLevel.None && _defaultDowntimeMinutes <= 0)
+        {
+            _defaultDowntimeMinutes = 15;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_currentUser is null) return;
+        _error = null;
+        _saving = true;
+        try
+        {
+            var (success, error) = await ChangeTemplateService.UpdateAsync(new UpdateChangeTemplateRequest(
+                TemplateId,
+                _name,
+                _teamId,
+                _affectedSystemIds,
+                _defaultCategory,
+                _defaultImpactLevel,
+                _defaultDowntimeMinutes,
+                _defaultRiskLevel,
+                _defaultTitle,
+                _defaultSummary,
+                _defaultRollbackNotes,
+                _pattern,
+                _dayOfWeek,
+                _hourUtc,
+                _minuteUtc,
+                _durationMinutes), _currentUser);
+
+            if (!success)
+            {
+                _error = error;
+                return;
+            }
+
+            Snackbar.Add("Recurring series updated.", Severity.Success);
+            AppState.NotifyChangesModified();
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

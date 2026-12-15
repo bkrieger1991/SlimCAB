@@ -47,6 +47,24 @@ public sealed record CreateChangeTemplateRequest(
     int StartMinuteUtc,
     int DurationMinutes);
 
+public sealed record UpdateChangeTemplateRequest(
+    Guid Id,
+    string Name,
+    Guid TeamId,
+    IReadOnlyList<Guid> AffectedSystemIds,
+    ChangeCategory DefaultCategory,
+    ImpactLevel DefaultImpactLevel,
+    int DefaultDowntimeMinutes,
+    RiskLevel DefaultRiskLevel,
+    string DefaultTitle,
+    string DefaultSummary,
+    string DefaultRollbackNotes,
+    RecurrencePattern RecurrencePattern,
+    DayOfWeek DayOfWeek,
+    int StartHourUtc,
+    int StartMinuteUtc,
+    int DurationMinutes);
+
 /// <summary>
 /// Manages recurring change series templates, occurrence calculation, draft generation, and 1-click skips.
 /// </summary>
@@ -82,39 +100,52 @@ public sealed class ChangeTemplateService
         var list = await query.OrderBy(t => t.Name).ToListAsync(ct);
         var now = _clock.UtcNow;
 
-        return list.Select(t =>
-        {
-            var next = CalculateUpcomingOccurrences(t, now, 45).FirstOrDefault();
-            var systems = t.AffectedSystems
-                .Where(s => s.ManagedSystem is not null)
-                .OrderBy(s => s.ManagedSystem!.Code)
-                .Select(s => new AffectedSystemRefDto(
-                    s.ManagedSystemId,
-                    s.ManagedSystem!.Code,
-                    s.ManagedSystem.Name,
-                    s.ManagedSystem.Criticality))
-                .ToList();
+        return list.Select(t => MapDto(t, now)).ToList();
+    }
 
-            return new ChangeTemplateDto(
-                t.Id,
-                t.Name,
-                t.TeamId,
-                t.Team?.Name ?? string.Empty,
-                systems,
-                t.DefaultCategory,
-                t.DefaultImpactLevel,
-                t.DefaultDowntimeMinutes,
-                t.DefaultRiskLevel,
-                t.DefaultTitle,
-                t.DefaultSummary,
-                t.DefaultRollbackNotes,
-                t.RecurrencePattern,
-                t.DayOfWeek,
-                t.StartHourUtc,
-                t.StartMinuteUtc,
-                t.DurationMinutes,
-                next == default ? null : next);
-        }).ToList();
+    public async Task<ChangeTemplateDto?> GetByIdAsync(Guid templateId, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var entity = await db.ChangeTemplates.AsNoTracking()
+            .Include(t => t.Team)
+            .Include(t => t.AffectedSystems).ThenInclude(s => s.ManagedSystem)
+            .FirstOrDefaultAsync(t => t.Id == templateId && t.IsActive, ct);
+
+        return entity is null ? null : MapDto(entity, _clock.UtcNow);
+    }
+
+    private static ChangeTemplateDto MapDto(ChangeTemplate t, DateTime now)
+    {
+        var next = CalculateUpcomingOccurrences(t, now, 45).FirstOrDefault();
+        var systems = t.AffectedSystems
+            .Where(s => s.ManagedSystem is not null)
+            .OrderBy(s => s.ManagedSystem!.Code)
+            .Select(s => new AffectedSystemRefDto(
+                s.ManagedSystemId,
+                s.ManagedSystem!.Code,
+                s.ManagedSystem.Name,
+                s.ManagedSystem.Criticality))
+            .ToList();
+
+        return new ChangeTemplateDto(
+            t.Id,
+            t.Name,
+            t.TeamId,
+            t.Team?.Name ?? string.Empty,
+            systems,
+            t.DefaultCategory,
+            t.DefaultImpactLevel,
+            t.DefaultDowntimeMinutes,
+            t.DefaultRiskLevel,
+            t.DefaultTitle,
+            t.DefaultSummary,
+            t.DefaultRollbackNotes,
+            t.RecurrencePattern,
+            t.DayOfWeek,
+            t.StartHourUtc,
+            t.StartMinuteUtc,
+            t.DurationMinutes,
+            next == default ? null : next);
     }
 
     public async Task<Guid> CreateAsync(CreateChangeTemplateRequest request, CancellationToken ct = default)
@@ -153,6 +184,103 @@ public sealed class ChangeTemplateService
         db.ChangeTemplates.Add(entity);
         await db.SaveChangesAsync(ct);
         return entity.Id;
+    }
+
+    public async Task<(bool Success, string? Error)> UpdateAsync(
+        UpdateChangeTemplateRequest request,
+        CurrentUserInfo actor,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name))
+        {
+            return (false, "Series name is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.DefaultTitle))
+        {
+            return (false, "Default change title is required.");
+        }
+
+        var targetSystemIds = request.AffectedSystemIds.Where(id => id != Guid.Empty).Distinct().ToList();
+        if (targetSystemIds.Count == 0)
+        {
+            return (false, "Select at least one affected system.");
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var entity = await db.ChangeTemplates
+            .Include(t => t.AffectedSystems)
+            .FirstOrDefaultAsync(t => t.Id == request.Id && t.IsActive, ct);
+
+        if (entity is null)
+        {
+            return (false, "Recurring series not found.");
+        }
+
+        var validSystemIds = await db.ManagedSystems.AsNoTracking()
+            .Where(s => targetSystemIds.Contains(s.Id))
+            .Select(s => s.Id)
+            .ToListAsync(ct);
+
+        if (validSystemIds.Count == 0)
+        {
+            return (false, "Select at least one valid affected system.");
+        }
+
+        var validSystemSet = validSystemIds.ToHashSet();
+
+        entity.Name = request.Name.Trim();
+        entity.TeamId = request.TeamId;
+        entity.DefaultCategory = request.DefaultCategory;
+        entity.DefaultImpactLevel = request.DefaultImpactLevel;
+        entity.DefaultDowntimeMinutes = request.DefaultImpactLevel == ImpactLevel.None ? 0 : Math.Max(0, request.DefaultDowntimeMinutes);
+        entity.DefaultRiskLevel = request.DefaultRiskLevel;
+        entity.DefaultTitle = request.DefaultTitle.Trim();
+        entity.DefaultSummary = request.DefaultSummary.Trim();
+        entity.DefaultRollbackNotes = request.DefaultRollbackNotes.Trim();
+        entity.RecurrencePattern = request.RecurrencePattern;
+        entity.DayOfWeek = request.DayOfWeek;
+        entity.StartHourUtc = Math.Clamp(request.StartHourUtc, 0, 23);
+        entity.StartMinuteUtc = Math.Clamp(request.StartMinuteUtc, 0, 59);
+        entity.DurationMinutes = Math.Max(5, request.DurationMinutes);
+
+        var removedSystems = entity.AffectedSystems
+            .Where(s => !validSystemSet.Contains(s.ManagedSystemId))
+            .ToList();
+        if (removedSystems.Count > 0)
+        {
+            db.ChangeTemplateAffectedSystems.RemoveRange(removedSystems);
+        }
+
+        var existingSystemIds = entity.AffectedSystems.Select(s => s.ManagedSystemId).ToHashSet();
+        foreach (var sysId in validSystemIds.Where(id => !existingSystemIds.Contains(id)))
+        {
+            entity.AffectedSystems.Add(new ChangeTemplateAffectedSystem
+            {
+                ChangeTemplateId = entity.Id,
+                ManagedSystemId = sysId
+            });
+        }
+
+        _auditWriter.Record(
+            db,
+            AuditEventType.Updated,
+            nameof(ChangeTemplate),
+            entity.Id,
+            actor,
+            $"Recurring series \"{entity.Name}\" updated",
+            details: new
+            {
+                entity.Name,
+                Recurrence = entity.RecurrencePattern.ToString(),
+                Day = entity.DayOfWeek.ToString(),
+                entity.StartHourUtc,
+                entity.StartMinuteUtc,
+                entity.DurationMinutes
+            });
+
+        await db.SaveChangesAsync(ct);
+        return (true, null);
     }
 
     public async Task<int> GenerateUpcomingDraftsAsync(

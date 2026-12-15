@@ -14,8 +14,8 @@
 <MudDialog>
     <TitleContent>
         <div class="d-flex align-center gap-2">
-            <MudIcon Icon="@Icons.Material.Outlined.AddCircleOutline" Color="Color.Primary" />
-            <MudText Typo="Typo.h6">@(ChangeId.HasValue ? "Edit Change" : "New Change")</MudText>
+            <MudIcon Icon="@(ChangeId.HasValue ? Icons.Material.Outlined.Edit : Icons.Material.Outlined.AddCircleOutline)" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">@(ChangeId.HasValue ? (_loadedStatus == ChangeStatus.Draft ? "Edit Draft" : "Edit Change") : "New Change")</MudText>
             <HelpTip Title="Quick Change Entry"
                      Text="Paste reference links to auto-suggest affected systems. Additional risk and rollback fields expand automatically when downtime, high risk, critical systems, or freeze windows apply." />
         </div>
@@ -248,7 +248,7 @@
     <DialogActions>
         <MudButton Variant="Variant.Text" OnClick="@(() => MudDialog.Cancel())">Cancel</MudButton>
         <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="@(() => SaveAsync(asDraft: true))" Disabled="_saving">
-            Save as Draft
+            @(_loadedStatus == ChangeStatus.Draft ? "Save Draft" : "Save as Draft")
         </MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => SaveAsync(asDraft: false))" Disabled="_saving">
             @(IsDateEmpty() && SchedulingOptions.DateOptional ? "Submit for CAB (TBD)" : "Schedule Change")
@@ -263,6 +263,7 @@
     private bool _loading = true;
     private bool _saving;
     private bool _detailsExpanded;
+    private ChangeStatus? _loadedStatus;
     private CurrentUserInfo? _currentUser;
 
     private IReadOnlyList<TeamDto> _teams = [];
@@ -308,6 +309,7 @@
             if (detail is not null)
             {
                 var c = detail.Change;
+                _loadedStatus = c.Status;
                 _title = c.Title;
                 _summary = c.Summary;
                 _submittingTeamId = c.SubmittingTeamId;
@@ -526,7 +528,7 @@
         _errors = [];
 
         var (startUtc, endUtc, parseError) = ResolvePlannedWindow();
-        if (!asDraft && parseError is not null)
+        if (parseError is not null)
         {
             _errors = [parseError];
             return;
@@ -567,7 +569,10 @@
                 return;
             }
 
-            Snackbar.Add(asDraft ? "Saved to team drafts." : "Change scheduled.", Severity.Success);
+            var snackbarMessage = asDraft
+                ? (ChangeId.HasValue && _loadedStatus == ChangeStatus.Draft ? "Draft updated." : "Saved to team drafts.")
+                : (ChangeId.HasValue && _loadedStatus != ChangeStatus.Draft ? "Change updated." : "Change scheduled.");
+            Snackbar.Add(snackbarMessage, Severity.Success);
             AppState.NotifyChangesModified();
             MudDialog.Close(DialogResult.Ok(result.ChangeId));
         }
