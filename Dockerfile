@@ -11,7 +11,7 @@ RUN dotnet restore src/SlimCAB.Web/SlimCAB.Web.csproj
 COPY src/ src/
 RUN dotnet publish src/SlimCAB.Web/SlimCAB.Web.csproj -c Release -o /app/publish --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 
 RUN set -eux; \
