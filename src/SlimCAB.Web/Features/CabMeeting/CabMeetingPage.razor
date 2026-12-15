@@ -188,11 +188,13 @@ else
         <div class="d-flex flex-wrap gap-2">
             @if (_isModerator && _unflaggedStandardPendingCount > 0)
             {
-                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success"
-                           StartIcon="@Icons.Material.Outlined.DoneAll"
-                           OnClick="ApproveRemainingStandardAsync">
-                    Approve Remaining Standard (@_unflaggedStandardPendingCount)
-                </MudButton>
+                <MudTooltip Text="Approve all unflagged Standard changes in For Information Only">
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success"
+                               StartIcon="@Icons.Material.Outlined.DoneAll"
+                               OnClick="ApproveRemainingStandardAsync">
+                        Approve Remaining Standard (@_unflaggedStandardPendingCount)
+                    </MudButton>
+                </MudTooltip>
             }
             @if (_isModerator)
             {
@@ -317,21 +319,25 @@ else
                                            OnClick="MoveNextAsync" Disabled="@(_focusedIndex >= _activeMeeting.Items.Count - 1)">
                                     Next (J)
                                 </MudButton>
-                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Secondary"
-                                           StartIcon="@Icons.Material.Outlined.NoteAdd"
-                                           OnClick="@(() => _showConditionsPanel = !_showConditionsPanel)">
-                                    Conditions &amp; Note
-                                </MudButton>
+                                <MudTooltip Text="Attach approval conditions or a moderator note">
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Secondary"
+                                               StartIcon="@Icons.Material.Outlined.NoteAdd"
+                                               OnClick="@(() => _showConditionsPanel = !_showConditionsPanel)">
+                                        Conditions &amp; Note
+                                    </MudButton>
+                                </MudTooltip>
                             </div>
 
                             <div class="d-flex flex-wrap gap-2">
-                                <MudButton Size="Size.Small"
-                                           Variant="@(c.DiscussionRequested ? Variant.Filled : Variant.Outlined)"
-                                           Color="Color.Warning"
-                                           StartIcon="@Icons.Material.Outlined.PanTool"
-                                           OnClick="@(() => ToggleDiscussionLiveAsync(c.Id))">
-                                    @(c.DiscussionRequested ? "Flagged (F)" : "Flag (F)")
-                                </MudButton>
+                                <MudTooltip Text="Request or clear discussion for this change (Shortcut: F)">
+                                    <MudButton Size="Size.Small"
+                                               Variant="@(c.DiscussionRequested ? Variant.Filled : Variant.Outlined)"
+                                               Color="Color.Warning"
+                                               StartIcon="@Icons.Material.Outlined.PanTool"
+                                               OnClick="@(() => ToggleDiscussionLiveAsync(c.Id))">
+                                        @(c.DiscussionRequested ? "Flagged (F)" : "Flag (F)")
+                                    </MudButton>
+                                </MudTooltip>
                                 <MudTooltip Text="@(_isSelfApprovalBlocked ? "Four-eyes policy: another moderator must approve changes you created." : "Approve change")">
                                     <MudButton Variant="Variant.Filled" Color="Color.Success"
                                                Disabled="_isSelfApprovalBlocked"
@@ -340,29 +346,35 @@ else
                                         Approve (A)
                                     </MudButton>
                                 </MudTooltip>
-                                <MudButton Variant="Variant.Outlined" Color="Color.Warning"
-                                           StartIcon="@Icons.Material.Outlined.QuestionAnswer"
-                                           OnClick="@(() => _showParkingLot = true)">
-                                    Park (C)
-                                </MudButton>
-                                <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
-                                           StartIcon="@Icons.Material.Outlined.EventRepeat"
-                                           OnClick="@(() => RecordDecisionAsync(CabItemDecision.Deferred))">
-                                    Defer (D)
-                                </MudButton>
+                                <MudTooltip Text="Park change for bilateral clarification between teams (Shortcut: C)">
+                                    <MudButton Variant="Variant.Outlined" Color="Color.Warning"
+                                               StartIcon="@Icons.Material.Outlined.QuestionAnswer"
+                                               OnClick="@(() => _showParkingLot = true)">
+                                        Park (C)
+                                    </MudButton>
+                                </MudTooltip>
+                                <MudTooltip Text="Defer change to a later CAB meeting (Shortcut: D)">
+                                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
+                                               StartIcon="@Icons.Material.Outlined.EventRepeat"
+                                               OnClick="@(() => RecordDecisionAsync(CabItemDecision.Deferred))">
+                                        Defer (D)
+                                    </MudButton>
+                                </MudTooltip>
                             </div>
                         </div>
                     }
                     else
                     {
                         <div class="d-flex justify-end pt-1">
-                            <MudButton Size="Size.Small"
-                                       Variant="@(c.DiscussionRequested ? Variant.Filled : Variant.Outlined)"
-                                       Color="Color.Warning"
-                                       StartIcon="@Icons.Material.Outlined.PanTool"
-                                       OnClick="@(() => ToggleDiscussionLiveAsync(c.Id))">
-                                @(c.DiscussionRequested ? "Discussion Requested" : "Request Discussion")
-                            </MudButton>
+                            <MudTooltip Text="Request or clear discussion for this change during the meeting">
+                                <MudButton Size="Size.Small"
+                                           Variant="@(c.DiscussionRequested ? Variant.Filled : Variant.Outlined)"
+                                           Color="Color.Warning"
+                                           StartIcon="@Icons.Material.Outlined.PanTool"
+                                           OnClick="@(() => ToggleDiscussionLiveAsync(c.Id))">
+                                    @(c.DiscussionRequested ? "Discussion Requested" : "Request Discussion")
+                                </MudButton>
+                            </MudTooltip>
                         </div>
                     }
                 </MudPaper>
@@ -451,13 +463,15 @@ else
                                     }
                                     else
                                     {
-                                        <MudButton Size="Size.Small"
-                                                   Variant="@(t.ConfirmedNoChanges ? Variant.Filled : Variant.Outlined)"
-                                                   Color="@(t.ConfirmedNoChanges ? Color.Success : Color.Default)"
-                                                   Disabled="@(!_isModerator)"
-                                                   OnClick="@(() => ConfirmTeamNoChangesAsync(t.TeamId))">
-                                            @(t.ConfirmedNoChanges ? "0 Confirmed" : "Confirm 0")
-                                        </MudButton>
+                                        <MudTooltip Text="Confirm this team has no changes for this CAB meeting">
+                                            <MudButton Size="Size.Small"
+                                                       Variant="@(t.ConfirmedNoChanges ? Variant.Filled : Variant.Outlined)"
+                                                       Color="@(t.ConfirmedNoChanges ? Color.Success : Color.Default)"
+                                                       Disabled="@(!_isModerator)"
+                                                       OnClick="@(() => ConfirmTeamNoChangesAsync(t.TeamId))">
+                                                @(t.ConfirmedNoChanges ? "0 Confirmed" : "Confirm 0")
+                                            </MudButton>
+                                        </MudTooltip>
                                     }
                                 </div>
                             }
@@ -513,7 +527,9 @@ else
         <MudPaper Class="pa-5 slimcab-card" Style="width: 720px; max-width: 94vw; max-height: 85vh; overflow-y: auto;">
             <div class="d-flex align-center justify-space-between mb-3">
                 <MudText Typo="Typo.h6">CAB Meeting Minutes</MudText>
-                <MudIconButton Icon="@Icons.Material.Outlined.Close" OnClick="@(() => _viewingMinutes = null)" />
+                <MudTooltip Text="Close minutes">
+                    <MudIconButton Icon="@Icons.Material.Outlined.Close" aria-label="Close minutes" OnClick="@(() => _viewingMinutes = null)" />
+                </MudTooltip>
             </div>
             <pre class="mono-text pa-3 rounded slimcab-inset" style="white-space:pre-wrap; font-size:0.82rem;">@_viewingMinutes.SummaryMarkdownSnapshot</pre>
             <div class="d-flex justify-end gap-2 mt-4">

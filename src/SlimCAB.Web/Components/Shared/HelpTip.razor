@@ -5,12 +5,14 @@
 @if (GuidePrefs.ShowGuides)
 {
     <span class="d-inline-flex align-center" style="position: relative;">
-        <MudIconButton Icon="@Icons.Material.Outlined.HelpOutline"
-                       Size="Size.Small"
-                       Color="Color.Secondary"
-                       aria-label="@($"Help: {Title}")"
-                       OnClick="Toggle"
-                       Class="pa-1" />
+        <MudTooltip Text="Show guide tip">
+            <MudIconButton Icon="@Icons.Material.Outlined.HelpOutline"
+                           Size="Size.Small"
+                           Color="Color.Secondary"
+                           aria-label="@($"Help: {Title}")"
+                           OnClick="Toggle"
+                           Class="pa-1" />
+        </MudTooltip>
 
         <MudPopover Open="_open"
                     AnchorOrigin="Origin.BottomLeft"
@@ -20,7 +22,9 @@
                     Style="max-width: 340px;">
             <div class="d-flex align-center justify-space-between gap-2 mb-1">
                 <MudText Typo="Typo.subtitle2">@Title</MudText>
-                <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="@(() => _open = false)" Class="pa-0" />
+                <MudTooltip Text="Close tip">
+                    <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" aria-label="Close tip" OnClick="@(() => _open = false)" Class="pa-0" />
+                </MudTooltip>
             </div>
             <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">@Text</MudText>
             <div class="d-flex justify-end">

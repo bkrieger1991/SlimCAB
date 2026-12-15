@@ -64,7 +64,9 @@
                     <span class="mono-text">@context.ColorHex</span>
                 </MudTd>
                 <MudTd>
-                    <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" OnClick="@(() => ArchiveTeamAsync(context.Id))" />
+                    <MudTooltip Text="Archive team (preserves historical changes)">
+                        <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" aria-label="Archive team" OnClick="@(() => ArchiveTeamAsync(context.Id))" />
+                    </MudTooltip>
                 </MudTd>
             </RowTemplate>
         </MudTable>

@@ -64,7 +64,9 @@
                         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSystemAsync" FullWidth="true">Save</MudButton>
                         @if (_sysForm.Id.HasValue)
                         {
-                            <MudIconButton Icon="@Icons.Material.Outlined.Close" OnClick="ResetSystemForm" />
+                            <MudTooltip Text="Cancel editing and reset form">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Close" aria-label="Cancel editing" OnClick="ResetSystemForm" />
+                            </MudTooltip>
                         }
                     </MudItem>
                 </MudGrid>
@@ -99,8 +101,14 @@
                 @if (_isAdmin)
                 {
                     <MudTd>
-                        <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" OnClick="@(() => EditSystem(context))" />
-                        <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" OnClick="@(() => ArchiveSystemAsync(context.Id))" />
+                        <div class="d-flex align-center">
+                            <MudTooltip Text="Edit system">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" aria-label="Edit system" OnClick="@(() => EditSystem(context))" />
+                            </MudTooltip>
+                            <MudTooltip Text="Archive system (preserves historical changes)">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" aria-label="Archive system" OnClick="@(() => ArchiveSystemAsync(context.Id))" />
+                            </MudTooltip>
+                        </div>
                     </MudTd>
                 }
             </RowTemplate>
@@ -154,7 +162,9 @@
                 @if (_isAdmin)
                 {
                     <MudTd>
-                        <MudIconButton Icon="@Icons.Material.Outlined.DeleteOutline" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteDependencyAsync(context.Id))" />
+                        <MudTooltip Text="Remove dependency">
+                            <MudIconButton Icon="@Icons.Material.Outlined.DeleteOutline" Size="Size.Small" Color="Color.Error" aria-label="Remove dependency" OnClick="@(() => DeleteDependencyAsync(context.Id))" />
+                        </MudTooltip>
                     </MudTd>
                 }
             </RowTemplate>
@@ -213,7 +223,9 @@
                 @if (_isAdmin)
                 {
                     <MudTd>
-                        <MudIconButton Icon="@Icons.Material.Outlined.DeleteOutline" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteUrlRuleAsync(context.Id))" />
+                        <MudTooltip Text="Delete URL match rule">
+                            <MudIconButton Icon="@Icons.Material.Outlined.DeleteOutline" Size="Size.Small" Color="Color.Error" aria-label="Delete URL match rule" OnClick="@(() => DeleteUrlRuleAsync(context.Id))" />
+                        </MudTooltip>
                     </MudTd>
                 }
             </RowTemplate>
@@ -297,7 +309,9 @@
                 @if (_isAdmin)
                 {
                     <MudTd>
-                        <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" OnClick="@(() => ArchiveFreezeAsync(context.Id))" />
+                        <MudTooltip Text="Archive freeze window">
+                            <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" aria-label="Archive freeze window" OnClick="@(() => ArchiveFreezeAsync(context.Id))" />
+                        </MudTooltip>
                     </MudTd>
                 }
             </RowTemplate>
@@ -342,7 +356,9 @@
                 @if (_isAdmin)
                 {
                     <MudTd>
-                        <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" OnClick="@(() => ArchiveSiteAsync(context.Id))" />
+                        <MudTooltip Text="Archive site">
+                            <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" aria-label="Archive site" OnClick="@(() => ArchiveSiteAsync(context.Id))" />
+                        </MudTooltip>
                     </MudTd>
                 }
             </RowTemplate>

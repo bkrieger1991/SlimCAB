@@ -16,10 +16,13 @@
 
 <MudLayout>
     <MudAppBar Elevation="0" Style="border-bottom: 1px solid var(--sc-border);">
-        <MudIconButton Icon="@Icons.Material.Outlined.Menu"
-                       Color="Color.Inherit"
-                       Edge="Edge.Start"
-                       OnClick="@(() => _drawerOpen = !_drawerOpen)" />
+        <MudTooltip Text="Toggle navigation menu">
+            <MudIconButton Icon="@Icons.Material.Outlined.Menu"
+                           Color="Color.Inherit"
+                           Edge="Edge.Start"
+                           aria-label="Toggle navigation menu"
+                           OnClick="@(() => _drawerOpen = !_drawerOpen)" />
+        </MudTooltip>
         <MudText Typo="Typo.h6" Class="ml-2 mr-4" Style="font-weight: 700; letter-spacing: 0.02em;">@BrandingOptionsAccessor.Value.EffectiveAppTitle</MudText>
         <MudSpacer />
         <MudTooltip Text="Incident Lookup (Shortcut: /)">

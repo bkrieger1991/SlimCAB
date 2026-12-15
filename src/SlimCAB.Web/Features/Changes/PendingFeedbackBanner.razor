@@ -31,21 +31,27 @@
                         </MudText>
                     </div>
                     <div class="d-flex flex-wrap gap-1">
-                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success"
-                                   StartIcon="@Icons.Material.Outlined.CheckCircle"
-                                   OnClick="@(() => MarkCompletedAsync(item.Id))">
-                            Completed
-                        </MudButton>
-                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
-                                   StartIcon="@Icons.Material.Outlined.Undo"
-                                   OnClick="@(() => OpenRollbackPrompt(item.Id))">
-                            Rolled Back
-                        </MudButton>
-                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info"
-                                   StartIcon="@Icons.Material.Outlined.Event"
-                                   OnClick="@(() => RescheduleAsync(item))">
-                            Reschedule
-                        </MudButton>
+                        <MudTooltip Text="Mark change as completed">
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success"
+                                       StartIcon="@Icons.Material.Outlined.CheckCircle"
+                                       OnClick="@(() => MarkCompletedAsync(item.Id))">
+                                Completed
+                            </MudButton>
+                        </MudTooltip>
+                        <MudTooltip Text="Record rollback with reason and queue for CAB review">
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
+                                       StartIcon="@Icons.Material.Outlined.Undo"
+                                       OnClick="@(() => OpenRollbackPrompt(item.Id))">
+                                Rolled Back
+                            </MudButton>
+                        </MudTooltip>
+                        <MudTooltip Text="Pick a new planned date or window">
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info"
+                                       StartIcon="@Icons.Material.Outlined.Event"
+                                       OnClick="@(() => RescheduleAsync(item))">
+                                Reschedule
+                            </MudButton>
+                        </MudTooltip>
                     </div>
                 </div>
             }

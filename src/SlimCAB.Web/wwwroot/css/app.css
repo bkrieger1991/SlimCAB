@@ -213,3 +213,34 @@ html, body {
     border-color: var(--sc-border);
     color: var(--sc-text-secondary);
 }
+
+.mud-button-outlined.mud-button-outlined-primary {
+    border-color: color-mix(in srgb, var(--sc-accent) 60%, transparent);
+}
+.mud-button-outlined.mud-button-outlined-primary:hover {
+    border-color: var(--sc-accent);
+}
+.mud-button-outlined.mud-button-outlined-warning {
+    border-color: color-mix(in srgb, var(--sc-warning) 60%, transparent);
+}
+.mud-button-outlined.mud-button-outlined-warning:hover {
+    border-color: var(--sc-warning);
+}
+.mud-button-outlined.mud-button-outlined-success {
+    border-color: color-mix(in srgb, var(--sc-success) 60%, transparent);
+}
+.mud-button-outlined.mud-button-outlined-success:hover {
+    border-color: var(--sc-success);
+}
+.mud-button-outlined.mud-button-outlined-error {
+    border-color: color-mix(in srgb, var(--sc-error) 60%, transparent);
+}
+.mud-button-outlined.mud-button-outlined-error:hover {
+    border-color: var(--sc-error);
+}
+.mud-button-outlined.mud-button-outlined-info {
+    border-color: color-mix(in srgb, var(--sc-info) 60%, transparent);
+}
+.mud-button-outlined.mud-button-outlined-info:hover {
+    border-color: var(--sc-info);
+}
