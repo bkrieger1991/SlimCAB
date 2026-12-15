@@ -7,7 +7,7 @@
 @inject IOptions<BrandingOptions> BrandingOptionsAccessor
 
 <div style="min-height: 100vh; background-color: var(--sc-bg-canvas); color: var(--sc-text-primary); display: flex; align-items: center; justify-content: center; padding: 24px;">
-    <div style="width: 100%; max-width: 420px; background-color: var(--sc-bg-surface); border: 1px solid var(--sc-border); border-radius: 8px; padding: 32px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);">
+    <div style="width: 100%; max-width: 420px; background-color: var(--sc-bg-surface); border: 1px solid var(--sc-border); border-radius: var(--sc-radius); padding: 32px; box-shadow: var(--sc-shadow-dialog);">
         <div style="margin-bottom: 24px;">
             <h1 style="margin: 0 0 6px 0; font-size: 1.5rem; font-weight: 700; color: var(--sc-text-primary);">@BrandingOptionsAccessor.Value.EffectiveAppTitle</h1>
             <p style="margin: 0; font-size: 0.875rem; color: var(--sc-text-secondary);">IT Change Coordination and CAB Meetings</p>
@@ -15,7 +15,7 @@
 
         @if (Error is not null)
         {
-            <div style="margin-bottom: 16px; padding: 10px 12px; border: 1px solid #EF4444; background-color: rgba(239,68,68,0.12); border-radius: 6px; color: #FCA5A5; font-size: 0.85rem;">
+            <div style="margin-bottom: 16px; padding: 10px 12px; border: 1px solid var(--sc-error); background-color: color-mix(in srgb, var(--sc-error) 12%, transparent); border-radius: var(--sc-radius); color: var(--sc-error-text); font-size: 0.85rem;">
                 @(string.Equals(Error, "locked", StringComparison.OrdinalIgnoreCase)
                     ? "Account is temporarily locked due to repeated failed sign-in attempts. Please wait and try again."
                     : "Invalid username or password. Please check your credentials and try again.")

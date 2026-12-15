@@ -10,7 +10,7 @@
 @if (_overdueItems.Count > 0)
 {
     <MudPaper Class="pa-3 mb-4" Elevation="0"
-              Style="border: 1px solid #F59E0B; background-color: rgba(245, 158, 11, 0.08);">
+              Style="border: 1px solid var(--sc-warning); background-color: color-mix(in srgb, var(--sc-warning) 10%, transparent);">
         <div class="d-flex align-center gap-2 mb-2">
             <MudIcon Icon="@Icons.Material.Outlined.Schedule" Color="Color.Warning" Size="Size.Small" />
             <MudText Typo="Typo.subtitle2" Color="Color.Warning">

@@ -8,17 +8,23 @@
  *     - ./my-theme.css:/data/custom.css:ro
  *
  * Override only the variables you want to change. Any omitted variables
- * keep the built-in Industrial Blue defaults.
+ * keep the built-in Industrial Blue defaults. Set --sc-color-scheme: light
+ * when building a light theme so scrollbars and light shadows adapt cleanly.
  */
 
 :root {
+    /* --sc-color-scheme: dark; */
+    /* --sc-font-family: Inter, "Segoe UI", system-ui, sans-serif; */
+    /* --sc-radius: 6px; */
+
     /* Primary brand accent (buttons, active tabs, links, focus borders) */
     --sc-accent: #2563EB;
     --sc-accent-darken: #1D4ED8;
     --sc-accent-lighten: #60A5FA;
     --sc-accent-contrast: #FFFFFF;
+    /* --sc-link-hover: var(--sc-accent-lighten); */
 
-    /* Layout backgrounds (shell, main canvas, cards, inset rows, popovers) */
+    /* Layout backgrounds (shell, main canvas, cards, inset rows, popovers, table header) */
     /*
     --sc-bg-shell: #111827;
     --sc-bg-canvas: #161E2E;
@@ -35,7 +41,28 @@
     --sc-border-strong: #4B5563;
     --sc-text-primary: #F3F4F6;
     --sc-text-secondary: #D1D5DB;
+    --sc-text-disabled: #9CA3AF;
     --sc-secondary: #9CA3AF;
+    --sc-secondary-contrast: #111827;
+    */
+
+    /* Interactive states & shadows (override for light themes) */
+    /*
+    --sc-action-disabled: #9CA3AF;
+    --sc-action-disabled-bg: rgba(0, 0, 0, 0.08);
+    --sc-action-hover: rgba(0, 0, 0, 0.05);
+    --sc-table-striped: rgba(0, 0, 0, 0.02);
+    --sc-table-hover: rgba(0, 0, 0, 0.04);
+    --sc-chip-bg: rgba(0, 0, 0, 0.06);
+    --sc-chip-hover: rgba(0, 0, 0, 0.12);
+    --sc-overlay: rgba(0, 0, 0, 0.45);
+    --sc-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.10);
+    --sc-shadow-inset: none;
+    --sc-shadow-elevated: 0 4px 12px rgba(0, 0, 0, 0.12);
+    --sc-shadow-shell: 0 2px 7px rgba(0, 0, 0, 0.12);
+    --sc-shadow-drawer: 1px 0 6px rgba(0, 0, 0, 0.08);
+    --sc-shadow-tabs: 0 1px 4px rgba(0, 0, 0, 0.06);
+    --sc-shadow-dialog: 0 12px 32px rgba(0, 0, 0, 0.20);
     */
 
     /* Semantic status colors */
@@ -44,5 +71,6 @@
     --sc-success: #34D399;
     --sc-warning: #FBBF24;
     --sc-error: #F87171;
+    --sc-error-text: #FCA5A5;
     */
 }

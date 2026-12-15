@@ -1,4 +1,9 @@
 :root {
+    --sc-color-scheme: dark;
+    --sc-font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    --sc-font-mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+    --sc-radius: 6px;
+
     --sc-bg-canvas: #1B1F23;
     --sc-bg-shell: #15181C;
     --sc-bg-surface: #242A30;
@@ -8,23 +13,48 @@
     --sc-border: #46494C;
     --sc-border-inset: #3C4249;
     --sc-border-strong: #4C5C68;
+
     --sc-text-primary: #E8EAEB;
     --sc-text-secondary: #C5C3C6;
     --sc-text-disabled: #8A929A;
     --sc-secondary: #B8BDC2;
     --sc-secondary-contrast: #15181C;
+
     --sc-accent: #1985A1;
     --sc-accent-darken: #136A82;
     --sc-accent-lighten: #25A3C4;
     --sc-accent-contrast: #FFFFFF;
+    --sc-link-hover: var(--sc-accent-lighten);
+
     --sc-info: #6CAEC4;
     --sc-success: #5FB388;
     --sc-warning: #D4A04A;
     --sc-error: #D96B6B;
+    --sc-error-text: #FCA5A5;
+
+    --sc-action-disabled: #6D737A;
+    --sc-action-disabled-bg: rgba(255, 255, 255, 0.12);
+    --sc-action-hover: rgba(255, 255, 255, 0.06);
+    --sc-table-striped: rgba(255, 255, 255, 0.02);
+    --sc-table-hover: color-mix(in srgb, var(--sc-border-strong) 24%, transparent);
+    --sc-chip-bg: rgba(255, 255, 255, 0.08);
+    --sc-chip-hover: rgba(255, 255, 255, 0.14);
+    --sc-overlay: rgba(15, 18, 22, 0.78);
+
+    --sc-shadow-card: 0 4px 14px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(220, 220, 221, 0.04);
+    --sc-shadow-inset: inset 0 1px 2px rgba(0, 0, 0, 0.22);
+    --sc-shadow-elevated: 0 6px 18px rgba(0, 0, 0, 0.36);
+    --sc-shadow-shell: 0 2px 10px rgba(0, 0, 0, 0.35);
+    --sc-shadow-drawer: 2px 0 10px rgba(0, 0, 0, 0.28);
+    --sc-shadow-tabs: 0 2px 8px rgba(0, 0, 0, 0.22);
+    --sc-shadow-dialog: 0 16px 40px rgba(0, 0, 0, 0.55);
 }
 
 /* Bridge --sc-* variables into MudBlazor's palette so a mounted custom.css overrides both seamlessly */
 body {
+    --mud-typography-default-family: var(--sc-font-family);
+    --mud-default-borderradius: var(--sc-radius);
+
     --mud-palette-background: var(--sc-bg-canvas);
     --mud-palette-background-gray: var(--sc-bg-elevated);
     --mud-palette-surface: var(--sc-bg-surface);
@@ -37,6 +67,8 @@ body {
     --mud-palette-lines-inputs: var(--sc-border);
     --mud-palette-divider: var(--sc-border);
     --mud-palette-table-lines: var(--sc-border);
+    --mud-palette-table-striped: var(--sc-table-striped);
+    --mud-palette-table-hover: var(--sc-table-hover);
     --mud-palette-text-primary: var(--sc-text-primary);
     --mud-palette-text-secondary: var(--sc-text-secondary);
     --mud-palette-text-disabled: var(--sc-text-disabled);
@@ -57,46 +89,54 @@ body {
     --mud-palette-error: var(--sc-error);
     --mud-palette-error-hover: color-mix(in srgb, var(--sc-error) 14%, transparent);
     --mud-palette-action-default: var(--sc-text-secondary);
+    --mud-palette-action-default-hover: var(--sc-action-hover);
+    --mud-palette-action-disabled: var(--sc-action-disabled);
+    --mud-palette-action-disabled-background: var(--sc-action-disabled-bg);
+    --mud-palette-chip-default: var(--sc-chip-bg);
+    --mud-palette-chip-default-hover: var(--sc-chip-hover);
+    --mud-palette-chip-default-text: var(--sc-text-primary);
+    --mud-palette-overlay-dark: var(--sc-overlay);
 }
 
 html, body {
+    color-scheme: var(--sc-color-scheme);
     background-color: var(--sc-bg-canvas);
     color: var(--sc-text-primary);
     margin: 0;
     padding: 0;
-    font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-family: var(--sc-font-family);
 }
 
 .mono-text {
-    font-family: "JetBrains Mono", Consolas, "Courier New", monospace;
+    font-family: var(--sc-font-mono);
 }
 
 .slimcab-card {
     border: 1px solid var(--sc-border);
     background-color: var(--sc-bg-surface);
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(220, 220, 221, 0.04);
+    box-shadow: var(--sc-shadow-card);
 }
 
 .slimcab-inset {
     border: 1px solid var(--sc-border-inset);
     background-color: var(--sc-bg-inset);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);
+    box-shadow: var(--sc-shadow-inset);
 }
 
 .slimcab-elevated {
     border: 1px solid var(--sc-border-strong);
     background-color: var(--sc-bg-elevated);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
+    box-shadow: var(--sc-shadow-elevated);
 }
 
 .mud-appbar {
     border-bottom: 1px solid var(--sc-border) !important;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35) !important;
+    box-shadow: var(--sc-shadow-shell) !important;
 }
 
 .mud-drawer {
     border-right: 1px solid var(--sc-border) !important;
-    box-shadow: 2px 0 10px rgba(0, 0, 0, 0.28) !important;
+    box-shadow: var(--sc-shadow-drawer) !important;
 }
 
 .slimcab-card .mud-table-head {
@@ -105,18 +145,18 @@ html, body {
 }
 
 .slimcab-card .mud-table-row:hover {
-    background-color: color-mix(in srgb, var(--sc-border-strong) 24%, transparent) !important;
+    background-color: var(--sc-table-hover) !important;
 }
 
 .mud-tabs-toolbar {
     border-bottom: 1px solid var(--sc-border);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+    box-shadow: var(--sc-shadow-tabs);
 }
 
 .mud-dialog {
     border: 1px solid var(--sc-border-strong);
     background-color: var(--sc-bg-surface) !important;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55) !important;
+    box-shadow: var(--sc-shadow-dialog) !important;
 }
 
 .spotlight-title {
@@ -137,7 +177,7 @@ html, body {
 }
 
 .slimcab-title-link:hover {
-    color: var(--sc-accent-lighten) !important;
+    color: var(--sc-link-hover) !important;
     text-decoration: underline;
 }
 
