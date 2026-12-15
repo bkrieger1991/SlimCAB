@@ -1,9 +1,11 @@
 @inherits LayoutComponentBase
 @implements IDisposable
+@using Microsoft.Extensions.Options
 @using SlimCAB.Web.Features.Changes
 @inject NavigationManager Navigation
 @inject ICurrentUserAccessor CurrentUserAccessor
 @inject GuidePreferenceService GuidePrefs
+@inject IOptions<BrandingOptions> BrandingOptionsAccessor
 @inject IDialogService DialogService
 @inject IJSRuntime JS
 
@@ -18,7 +20,7 @@
                        Color="Color.Inherit"
                        Edge="Edge.Start"
                        OnClick="@(() => _drawerOpen = !_drawerOpen)" />
-        <MudText Typo="Typo.h6" Class="ml-2 mr-4" Style="font-weight: 700; letter-spacing: 0.02em;">SlimCAB</MudText>
+        <MudText Typo="Typo.h6" Class="ml-2 mr-4" Style="font-weight: 700; letter-spacing: 0.02em;">@BrandingOptionsAccessor.Value.EffectiveAppTitle</MudText>
         <MudSpacer />
         <MudTooltip Text="Incident Lookup (Shortcut: /)">
             <MudIconButton Icon="@Icons.Material.Outlined.ManageSearch"

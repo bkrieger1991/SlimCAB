@@ -4,11 +4,12 @@
 @using Microsoft.Extensions.Options
 @using SlimCAB.Infrastructure.Persistence
 @inject IOptions<AuthOptions> AuthOptionsAccessor
+@inject IOptions<BrandingOptions> BrandingOptionsAccessor
 
 <div style="min-height: 100vh; background-color: #1B1F23; color: #DCDCDD; display: flex; align-items: center; justify-content: center; padding: 24px;">
     <div style="width: 100%; max-width: 420px; background-color: #242A30; border: 1px solid #46494C; border-radius: 8px; padding: 32px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);">
         <div style="margin-bottom: 24px;">
-            <h1 style="margin: 0 0 6px 0; font-size: 1.5rem; font-weight: 700; color: #DCDCDD;">SlimCAB</h1>
+            <h1 style="margin: 0 0 6px 0; font-size: 1.5rem; font-weight: 700; color: #DCDCDD;">@BrandingOptionsAccessor.Value.EffectiveAppTitle</h1>
             <p style="margin: 0; font-size: 0.875rem; color: #C5C3C6;">IT Change Coordination and CAB Meetings</p>
         </div>
 

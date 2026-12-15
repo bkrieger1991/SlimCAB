@@ -1,10 +1,12 @@
+@using Microsoft.Extensions.Options
+@inject IOptions<BrandingOptions> BrandingOptionsAccessor
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
-    <title>SlimCAB - IT Change Coordination</title>
+    <title>@BrandingOptionsAccessor.Value.EffectiveAppTitle - IT Change Coordination</title>
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
     <link href="css/app.css" rel="stylesheet" />
     <HeadOutlet @rendermode="RenderModeForPage" />

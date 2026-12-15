@@ -150,6 +150,7 @@ Settings can be provided in `src/SlimCAB.Web/appsettings.json` or via ASP.NET Co
 | `Security__EnforceFourEyesPrinciple` | `false` | Block creators from self-approving non-Standard changes |
 | `ChangeScheduling__DateMode` | `DateTimeRange` | `DateTimeRange` (start/end UTC time) or `DateOnly` (single calendar day) |
 | `ChangeScheduling__DateOptional` | `false` | Allow submitting changes for CAB review without a planned date (`TBD`) |
+| `Branding__AppTitle` | `SlimCAB` | Custom application title displayed in the top header and login page |
 | `Feeds__AllowAnonymous` | `false` | Keep `false` in production; use `Feeds__ReadOnlyToken` (supports `_FILE`) |
 
 ---
