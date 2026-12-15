@@ -14,10 +14,22 @@ RUN dotnet publish src/SlimCAB.Web/SlimCAB.Web.csproj -c Release -o /app/publish
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 
-RUN apt-get update \
-    && apt-get upgrade -y --no-install-recommends \
-    && apt-get install -y --no-install-recommends fonts-dejavu-core curl \
-    && rm -rf /var/lib/apt/lists/*
+RUN set -eux; \
+    export DEBIAN_FRONTEND=noninteractive; \
+    apt_opts='-o Acquire::http::No-Cache=true -o Acquire::BrokenProxy=true -o Acquire::Retries=3'; \
+    for attempt in 1 2 3; do \
+        rm -rf /var/lib/apt/lists/*; \
+        if apt-get update $apt_opts \
+            && apt-get upgrade -y --no-install-recommends $apt_opts \
+            && apt-get install -y --no-install-recommends $apt_opts fonts-dejavu-core curl; then \
+            break; \
+        fi; \
+        if [ "$attempt" -eq 3 ]; then \
+            exit 1; \
+        fi; \
+        sleep 10; \
+    done; \
+    rm -rf /var/lib/apt/lists/*
 RUN mkdir -p /data && chown -R app:app /data /app
 USER app
 
