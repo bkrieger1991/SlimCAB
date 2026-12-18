@@ -315,6 +315,176 @@ public class IntegrationSecurityAndProvidersTests
         Assert.Equal("netadmin@corp.internal", pr.AuthorEmail);
     }
 
+    [Fact]
+    public async Task GitLabChangeSource_FallsBackFromProjectToSubgroupOn404_AndSkipsClosedUnmergedMrs()
+    {
+        const string gitlabPayload = """
+        [
+          {
+            "id": 9001,
+            "iid": 54,
+            "title": "[CAB:ERP] Add SEPA XML validation",
+            "description": "Validated against schema v3",
+            "state": "opened",
+            "draft": false,
+            "updated_at": "2026-12-18T11:30:00Z",
+            "web_url": "https://gitlab.corp.internal/org/erp/erp-payments/-/merge_requests/54",
+            "references": { "full": "org/erp/erp-payments!54" },
+            "labels": [ "cab-relevant", "sepa" ],
+            "author": { "username": "alice", "name": "Alice Dev", "public_email": "alice@corp.internal" }
+          },
+          {
+            "id": 9002,
+            "iid": 55,
+            "title": "[CAB] Closed without merge",
+            "state": "closed",
+            "updated_at": "2026-12-18T11:40:00Z",
+            "web_url": "https://gitlab.corp.internal/org/erp/erp-payments/-/merge_requests/55"
+          }
+        ]
+        """;
+
+        var requestedPaths = new List<string>();
+        using var factory = new SafeExternalHttpClientFactory(new StubHttpHandler(req =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            requestedPaths.Add(path);
+            if (path.Contains("/projects/", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+
+            return JsonOk(gitlabPayload);
+        }));
+
+        var source = new GitLabChangeSource(factory);
+        var ctx = BuildContext(
+            ExternalProviderType.GitLab,
+            "https://gitlab.corp.internal",
+            ExternalAuthMode.BearerToken,
+            scope: "org/erp");
+
+        var outcome = await source.FetchItemsAsync(ctx);
+
+        Assert.True(outcome.Success);
+        Assert.Equal(2, requestedPaths.Count);
+        Assert.Contains(requestedPaths, p => p.Contains("/api/v4/projects/org%2Ferp/merge_requests", StringComparison.Ordinal));
+        Assert.Contains(requestedPaths, p => p.Contains("/api/v4/groups/org%2Ferp/merge_requests", StringComparison.Ordinal));
+
+        var mr = Assert.Single(outcome.Items);
+        Assert.Equal("erp-payments!54", mr.DisplayKey);
+        Assert.Equal("MR Open", mr.ExternalStatus);
+        Assert.Equal("alice@corp.internal", mr.AuthorEmail);
+        Assert.Contains("cab-relevant", mr.Labels);
+    }
+
+    [Fact]
+    public async Task YouTrackChangeSource_ParsesTagsStateAndEpochTimestamps()
+    {
+        var epochMs = new DateTimeOffset(2026, 12, 18, 13, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        var payload = $$"""
+        [
+          {
+            "id": "2-881",
+            "idReadable": "MES-881",
+            "summary": "Upgrade OPC-UA telemetry collector",
+            "description": "Scheduled for shift handover",
+            "updated": {{epochMs}},
+            "tags": [ { "name": "cab-relevant" } ],
+            "reporter": { "login": "mes.dev", "fullName": "MES Developer", "email": "mes.dev@corp.internal" },
+            "customFields": [
+              { "name": "State", "value": { "name": "Ready for Deployment" } }
+            ]
+          }
+        ]
+        """;
+
+        using var factory = new SafeExternalHttpClientFactory(new StubHttpHandler(_ => JsonOk(payload)));
+        var source = new YouTrackChangeSource(factory);
+        var ctx = BuildContext(
+            ExternalProviderType.YouTrack,
+            "https://youtrack.corp.internal",
+            ExternalAuthMode.BearerToken,
+            scope: "MES, ERP");
+
+        var query = YouTrackChangeSource.BuildQuery("MES, ERP", ctx.CutoffUtc);
+        Assert.Contains("project: {MES}, {ERP}", query, StringComparison.Ordinal);
+
+        var outcome = await source.FetchItemsAsync(ctx);
+        Assert.True(outcome.Success);
+        var issue = Assert.Single(outcome.Items);
+        Assert.Equal("MES-881", issue.DisplayKey);
+        Assert.Equal("https://youtrack.corp.internal/issue/MES-881", issue.WebUrl);
+        Assert.Equal("YouTrack: Ready for Deployment", issue.ExternalStatus);
+        Assert.Equal("mes.dev@corp.internal", issue.AuthorEmail);
+        Assert.Contains("cab-relevant", issue.Labels);
+    }
+
+    [Fact]
+    public async Task OpenProjectChangeSource_DefaultsBasicUsernameToApikey_AndParsesHalWorkPackages()
+    {
+        const string halPayload = """
+        {
+          "_type": "WorkPackageCollection",
+          "_embedded": {
+            "elements": [
+              {
+                "id": 742,
+                "subject": "[CAB:INFRA] Replace core switch transceiver",
+                "description": {
+                  "format": "markdown",
+                  "raw": "Redundant uplink stays active during swap."
+                },
+                "updatedAt": "2026-12-18T14:15:00Z",
+                "_links": {
+                  "status": { "title": "Scheduled" },
+                  "type": { "title": "Change" },
+                  "category": { "title": "cab-relevant" },
+                  "author": { "title": "Network Lead" }
+                },
+                "_embedded": {
+                  "author": { "email": "netlead@corp.internal", "login": "netlead" }
+                }
+              }
+            ]
+          }
+        }
+        """;
+
+        string? basicDecodedUser = null;
+        using var factory = new SafeExternalHttpClientFactory(new StubHttpHandler(req =>
+        {
+            var param = req.Headers.Authorization?.Parameter;
+            if (!string.IsNullOrEmpty(param))
+            {
+                var decoded = Encoding.UTF8.GetString(Convert.FromBase64String(param));
+                basicDecodedUser = decoded.Split(':')[0];
+            }
+
+            return JsonOk(halPayload);
+        }));
+
+        var source = new OpenProjectChangeSource(factory);
+        var ctx = BuildContext(
+            ExternalProviderType.OpenProject,
+            "https://openproject.corp.internal",
+            ExternalAuthMode.BasicCredentials,
+            username: "", // Should default automatically to "apikey"
+            scope: "infra-ops");
+
+        var outcome = await source.FetchItemsAsync(ctx);
+
+        Assert.True(outcome.Success);
+        Assert.Equal("apikey", basicDecodedUser);
+        var wp = Assert.Single(outcome.Items);
+        Assert.Equal("WP-742", wp.DisplayKey);
+        Assert.Equal("https://openproject.corp.internal/work_packages/742", wp.WebUrl);
+        Assert.Equal("OpenProject: Scheduled", wp.ExternalStatus);
+        Assert.Equal("netlead@corp.internal", wp.AuthorEmail);
+        Assert.Contains("Change", wp.Labels);
+        Assert.Contains("cab-relevant", wp.Labels);
+    }
+
     private static ExternalConnectionContext BuildContext(
         ExternalProviderType provider,
         string baseUrl,
