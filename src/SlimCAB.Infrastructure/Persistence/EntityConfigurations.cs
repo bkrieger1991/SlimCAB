@@ -131,16 +131,27 @@ internal sealed class ChangeRequestConfiguration : IEntityTypeConfiguration<Chan
         builder.Property(x => x.FreezeExceptionReason).HasMaxLength(1000);
         builder.Property(x => x.IncidentReferenceUrl).HasMaxLength(500);
         builder.Property(x => x.IncidentNotes).HasMaxLength(1000);
+        builder.Property(x => x.ExternalItemId).HasMaxLength(200);
+        builder.Property(x => x.ExternalDisplayKey).HasMaxLength(80);
+        builder.Property(x => x.ExternalStatus).HasMaxLength(80);
 
         builder.HasIndex(x => new { x.PlannedStartUtc, x.PlannedEndUtc });
         builder.HasIndex(x => x.ActualCompletedAtUtc);
         builder.HasIndex(x => x.Status);
         builder.HasIndex(x => new { x.SubmittingTeamId, x.Status });
+        builder.HasIndex(x => new { x.ExternalIntegrationId, x.ExternalItemId }).IsUnique();
 
         builder.HasOne(x => x.SubmittingTeam)
             .WithMany()
             .HasForeignKey(x => x.SubmittingTeamId)
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(x => x.ExternalIntegration)
+            .WithMany()
+            .HasForeignKey(x => x.ExternalIntegrationId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.SetNull);
 
         builder.HasOne(x => x.CreatedByUser)
             .WithMany()
@@ -397,5 +408,42 @@ internal sealed class CommentSnippetConfiguration : IEntityTypeConfiguration<Com
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Label).HasMaxLength(80).IsRequired();
         builder.Property(x => x.Content).HasMaxLength(500).IsRequired();
+    }
+}
+
+internal sealed class ExternalIntegrationConfiguration : IEntityTypeConfiguration<ExternalIntegration>
+{
+    public void Configure(EntityTypeBuilder<ExternalIntegration> builder)
+    {
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Name).HasMaxLength(150).IsRequired();
+        builder.Property(x => x.ProviderType).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.BaseUrl).HasMaxLength(500).IsRequired();
+        builder.Property(x => x.AuthMode).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.AuthUsername).HasMaxLength(200);
+        builder.Property(x => x.EncryptedToken).HasMaxLength(4000).IsRequired();
+        builder.Property(x => x.MaskedTokenHint).HasMaxLength(32);
+        builder.Property(x => x.ScopeFilter).HasMaxLength(1000);
+        builder.Property(x => x.LabelMarkersCsv).HasMaxLength(500);
+        builder.Property(x => x.TitleMarkersCsv).HasMaxLength(500);
+        builder.Property(x => x.BodyMarkersCsv).HasMaxLength(500);
+        builder.Property(x => x.ImportMode).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.DefaultCategory).HasConversion<string>().HasMaxLength(24);
+        builder.Property(x => x.LastSyncOutcome).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.LastSyncMessage).HasMaxLength(1000);
+
+        builder.HasIndex(x => x.IsActive);
+
+        builder.HasOne(x => x.DefaultTeam)
+            .WithMany()
+            .HasForeignKey(x => x.DefaultTeamId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne(x => x.DefaultManagedSystem)
+            .WithMany()
+            .HasForeignKey(x => x.DefaultManagedSystemId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }

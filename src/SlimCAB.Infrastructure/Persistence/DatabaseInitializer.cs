@@ -253,6 +253,25 @@ public sealed class DatabaseInitializer
                 });
         }
 
+        if (!await db.AppUsers.AnyAsync(u => u.Username == SlimCAB.Application.Features.Admin.UserAdminService.SystemIntegrationUsername, ct))
+        {
+            db.AppUsers.Add(new AppUser
+            {
+                ExternalSubject = "system:external-integration",
+                Username = SlimCAB.Application.Features.Admin.UserAdminService.SystemIntegrationUsername,
+                DisplayName = "External Integration",
+                Email = string.Empty,
+                Role = UserRole.Viewer,
+                TeamId = null,
+                IsLocalAccount = false,
+                PasswordHash = string.Empty,
+                MustChangePassword = false,
+                SecurityStamp = Guid.NewGuid().ToString("N"),
+                IsActive = false,
+                CreatedAtUtc = DateTime.UtcNow
+            });
+        }
+
         await db.SaveChangesAsync(ct);
     }
 

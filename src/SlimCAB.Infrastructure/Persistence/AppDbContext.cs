@@ -34,6 +34,7 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<FreezeWindowSite> FreezeWindowSites => Set<FreezeWindowSite>();
     public DbSet<FreezeWindowSystem> FreezeWindowSystems => Set<FreezeWindowSystem>();
     public DbSet<CommentSnippet> CommentSnippets => Set<CommentSnippet>();
+    public DbSet<ExternalIntegration> ExternalIntegrations => Set<ExternalIntegration>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<AppUser> AppUsers => Set<AppUser>();
 

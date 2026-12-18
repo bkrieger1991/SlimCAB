@@ -410,6 +410,23 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
                     b.Property<int>("DowntimeMinutes")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ExternalDisplayKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<Guid?>("ExternalIntegrationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ExternalItemId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ExternalStatus")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
                     b.Property<string>("FreezeExceptionReason")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -467,7 +484,7 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
-                    b.Property<Guid>("SubmittingTeamId")
+                    b.Property<Guid?>("SubmittingTeamId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Summary")
@@ -498,6 +515,9 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
                     b.HasIndex("CreatedByUserId");
 
                     b.HasIndex("Status");
+
+                    b.HasIndex("ExternalIntegrationId", "ExternalItemId")
+                        .IsUnique();
 
                     b.HasIndex("PlannedStartUtc", "PlannedEndUtc");
 
@@ -630,6 +650,134 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
                     b.HasKey("Id");
 
                     b.ToTable("CommentSnippets");
+                });
+
+            modelBuilder.Entity("SlimCAB.Domain.Entities.ExternalIntegration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AuthMode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("AuthUsername")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("BaseUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("BodyMarkersCsv")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("ConsecutiveAuthFailures")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DefaultCategory")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<Guid?>("DefaultManagedSystemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("DefaultTeamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EncryptedToken")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("ImportMode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<bool>("IncludeDraftPullRequests")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsAutoPaused")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LabelMarkersCsv")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("LastSyncImportedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LastSyncMessage")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("LastSyncOutcome")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime?>("LastSyncedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("LookbackDays")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("MaskedTokenHint")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<int>("PollingIntervalMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ProviderType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ScopeFilter")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("TitleMarkersCsv")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DefaultManagedSystemId");
+
+                    b.HasIndex("DefaultTeamId");
+
+                    b.HasIndex("IsActive");
+
+                    b.ToTable("ExternalIntegrations");
                 });
 
             modelBuilder.Entity("SlimCAB.Domain.Entities.FreezeWindow", b =>
@@ -1040,13 +1188,19 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("SlimCAB.Domain.Entities.ExternalIntegration", "ExternalIntegration")
+                        .WithMany()
+                        .HasForeignKey("ExternalIntegrationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("SlimCAB.Domain.Entities.Team", "SubmittingTeam")
                         .WithMany()
                         .HasForeignKey("SubmittingTeamId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("CreatedByUser");
+
+                    b.Navigation("ExternalIntegration");
 
                     b.Navigation("SubmittingTeam");
                 });
@@ -1079,6 +1233,23 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
                     b.Navigation("ChangeTemplate");
 
                     b.Navigation("ManagedSystem");
+                });
+
+            modelBuilder.Entity("SlimCAB.Domain.Entities.ExternalIntegration", b =>
+                {
+                    b.HasOne("SlimCAB.Domain.Entities.ManagedSystem", "DefaultManagedSystem")
+                        .WithMany()
+                        .HasForeignKey("DefaultManagedSystemId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SlimCAB.Domain.Entities.Team", "DefaultTeam")
+                        .WithMany()
+                        .HasForeignKey("DefaultTeamId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("DefaultManagedSystem");
+
+                    b.Navigation("DefaultTeam");
                 });
 
             modelBuilder.Entity("SlimCAB.Domain.Entities.FreezeWindowSite", b =>
