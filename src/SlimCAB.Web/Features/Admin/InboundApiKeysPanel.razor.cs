@@ -136,7 +136,15 @@ public partial class InboundApiKeysPanel
             $"curl -X POST \"{endpoint}\" \\\n" +
             $"  -H \"Authorization: Bearer {apiKey}\" \\\n" +
             "  -H \"Content-Type: application/json\" \\\n" +
-            "  -d '{\"externalId\":\"deploy-2026-001\",\"displayKey\":\"erp-api#142\",\"title\":\"Deploy ERP Service v2.4\",\"summary\":\"Tested on staging\",\"referenceUrl\":\"https://git.internal/erp/pipelines/142\",\"teamCode\":\"ERP\",\"systemCodes\":[\"ERP-CORE\"]}'";
+            "  -d '{\n" +
+            "    \"externalId\": \"deploy-2026-001\",\n" +
+            "    \"displayKey\": \"erp-api#142\",\n" +
+            "    \"title\": \"Deploy ERP Service v2.4\",\n" +
+            "    \"summary\": \"Tested on staging\",\n" +
+            "    \"referenceUrl\": \"https://git.internal/erp/pipelines/142\",\n" +
+            "    \"teamCode\": \"ERP\",\n" +
+            "    \"systemCodes\": [\"ERP-CORE\"]\n" +
+            "  }'";
     }
 
     private static Color GetKeyStatusColor(InboundApiKeyDto item)

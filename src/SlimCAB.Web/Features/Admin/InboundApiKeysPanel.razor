@@ -10,20 +10,20 @@
     </div>
 
     <MudGrid Spacing="2">
-        <MudItem xs="12" md="3">
+        <MudItem xs="12" md="4">
             <MudTextField @bind-Value="_keyName"
                           Label="API Key Name"
                           Placeholder="GitLab CI - ERP Release Pipeline"
                           Variant="Variant.Outlined"
                           Margin="Margin.Dense" />
         </MudItem>
-        <MudItem xs="12" md="2">
+        <MudItem xs="12" md="4">
             <MudSelect T="IntegrationImportMode" @bind-Value="_importMode" Label="Default Target Status" Variant="Variant.Outlined" Margin="Margin.Dense">
                 <MudSelectItem T="IntegrationImportMode" Value="IntegrationImportMode.Draft">Team Draft</MudSelectItem>
                 <MudSelectItem T="IntegrationImportMode" Value="IntegrationImportMode.ScheduledTbd">Scheduled (Date TBD)</MudSelectItem>
             </MudSelect>
         </MudItem>
-        <MudItem xs="12" md="2">
+        <MudItem xs="12" md="4">
             <MudSelect T="ChangeCategory" @bind-Value="_defaultCategory" Label="Default Category" Variant="Variant.Outlined" Margin="Margin.Dense">
                 @foreach (var cat in Enum.GetValues<ChangeCategory>())
                 {
@@ -31,10 +31,10 @@
                 }
             </MudSelect>
         </MudItem>
-        <MudItem xs="12" md="3">
+        <MudItem xs="12" md="4">
             <SystemPicker Systems="Systems" @bind-Value="_defaultSystemId" Label="Fallback System (optional)" Clearable="true" />
         </MudItem>
-        <MudItem xs="12" md="2">
+        <MudItem xs="12" md="3">
             <MudSelect T="Guid?" @bind-Value="_defaultTeamId" Label="Fallback Team (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
                 @foreach (var t in Teams)
                 {
@@ -49,30 +49,37 @@
                            Variant="Variant.Outlined"
                            Margin="Margin.Dense" />
         </MudItem>
-        <MudItem xs="12" md="3" Class="d-flex align-center">
+        <MudItem xs="12" md="2" Class="d-flex align-center">
             <MudButton Variant="Variant.Filled"
                        Color="Color.Primary"
                        StartIcon="@Icons.Material.Outlined.VpnKey"
+                       FullWidth="true"
                        Disabled="_creating"
                        OnClick="CreateKeyAsync">
-                Generate API Key
+                Generate Key
             </MudButton>
         </MudItem>
 
         @if (!string.IsNullOrEmpty(_justCreatedKey))
         {
             <MudItem xs="12">
-                <MudAlert Severity="Severity.Success" Variant="Variant.Outlined" Class="mt-2">
-                    <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-2">
-                        <MudText Typo="Typo.body2">
-                            <strong>Copy this API key now.</strong> Only its SHA-256 hash is stored in the database, so it will never be displayed again.
-                        </MudText>
-                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="DismissCreatedKey">Dismiss</MudButton>
+                <MudPaper Class="pa-4 mt-2 slimcab-inset" Elevation="0" Style="border-color: var(--sc-success); max-width: 100%; overflow: hidden;">
+                    <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-3">
+                        <div class="d-flex align-center gap-2">
+                            <MudIcon Icon="@Icons.Material.Outlined.CheckCircleOutline" Color="Color.Success" Size="Size.Small" />
+                            <MudText Typo="Typo.body2">
+                                <strong>Copy this API key now.</strong> Only its SHA-256 hash is stored in the database, so it will never be displayed again.
+                            </MudText>
+                        </div>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Close" OnClick="DismissCreatedKey">
+                            Dismiss
+                        </MudButton>
                     </div>
 
                     <MudTextField Value="@_justCreatedKey"
                                   Label="One-Time API Key"
                                   ReadOnly="true"
+                                  FullWidth="true"
                                   Variant="Variant.Outlined"
                                   Margin="Margin.Dense"
                                   Class="mb-3 mono-text"
@@ -80,7 +87,7 @@
                                   AdornmentIcon="@Icons.Material.Outlined.ContentCopy"
                                   OnAdornmentClick="CopyKeyAsync" />
 
-                    <div class="d-flex align-center justify-space-between mb-1">
+                    <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-1">
                         <MudText Typo="Typo.caption" Color="Color.Secondary">Example pipeline request (idempotent via externalId):</MudText>
                         <MudButton Size="Size.Small"
                                    Variant="Variant.Outlined"
@@ -89,8 +96,8 @@
                             Copy curl Example
                         </MudButton>
                     </div>
-                    <pre class="mono-text pa-2 rounded slimcab-inset" style="overflow-x: auto; font-size: 0.78rem; margin: 0;">@BuildCurlExample(_justCreatedKey)</pre>
-                </MudAlert>
+                    <pre class="mono-text pa-3 rounded slimcab-card" style="white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; font-size: 0.78rem; margin: 0;">@BuildCurlExample(_justCreatedKey)</pre>
+                </MudPaper>
             </MudItem>
         }
     </MudGrid>
