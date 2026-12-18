@@ -31,6 +31,7 @@ public interface IAppDbContext : IAsyncDisposable, IDisposable
     DbSet<FreezeWindowSystem> FreezeWindowSystems { get; }
     DbSet<CommentSnippet> CommentSnippets { get; }
     DbSet<ExternalIntegration> ExternalIntegrations { get; }
+    DbSet<InboundApiKey> InboundApiKeys { get; }
     DbSet<AuditEvent> AuditEvents { get; }
     DbSet<AppUser> AppUsers { get; }
 

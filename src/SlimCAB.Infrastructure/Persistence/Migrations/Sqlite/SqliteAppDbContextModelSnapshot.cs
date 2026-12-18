@@ -432,6 +432,9 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.Sqlite
                         .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("InboundApiKeyId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("IncidentNotes")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -512,6 +515,9 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.Sqlite
                     b.HasIndex("Status");
 
                     b.HasIndex("ExternalIntegrationId", "ExternalItemId")
+                        .IsUnique();
+
+                    b.HasIndex("InboundApiKeyId", "ExternalItemId")
                         .IsUnique();
 
                     b.HasIndex("PlannedStartUtc", "PlannedEndUtc");
@@ -843,6 +849,75 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.Sqlite
                     b.HasIndex("ManagedSystemId");
 
                     b.ToTable("FreezeWindowSystems");
+                });
+
+            modelBuilder.Entity("SlimCAB.Domain.Entities.InboundApiKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DefaultCategory")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DefaultImportMode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("DefaultManagedSystemId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("DefaultTeamId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("KeyHashSha256")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("KeyPrefix")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastUsedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("TotalIngestedCount")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DefaultManagedSystemId");
+
+                    b.HasIndex("DefaultTeamId");
+
+                    b.HasIndex("KeyHashSha256")
+                        .IsUnique();
+
+                    b.HasIndex("KeyPrefix");
+
+                    b.ToTable("InboundApiKeys");
                 });
 
             modelBuilder.Entity("SlimCAB.Domain.Entities.ManagedSystem", b =>
@@ -1188,6 +1263,11 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.Sqlite
                         .HasForeignKey("ExternalIntegrationId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("SlimCAB.Domain.Entities.InboundApiKey", "InboundApiKey")
+                        .WithMany()
+                        .HasForeignKey("InboundApiKeyId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("SlimCAB.Domain.Entities.Team", "SubmittingTeam")
                         .WithMany()
                         .HasForeignKey("SubmittingTeamId")
@@ -1196,6 +1276,8 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.Sqlite
                     b.Navigation("CreatedByUser");
 
                     b.Navigation("ExternalIntegration");
+
+                    b.Navigation("InboundApiKey");
 
                     b.Navigation("SubmittingTeam");
                 });
@@ -1283,6 +1365,23 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.Sqlite
                     b.Navigation("FreezeWindow");
 
                     b.Navigation("ManagedSystem");
+                });
+
+            modelBuilder.Entity("SlimCAB.Domain.Entities.InboundApiKey", b =>
+                {
+                    b.HasOne("SlimCAB.Domain.Entities.ManagedSystem", "DefaultManagedSystem")
+                        .WithMany()
+                        .HasForeignKey("DefaultManagedSystemId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SlimCAB.Domain.Entities.Team", "DefaultTeam")
+                        .WithMany()
+                        .HasForeignKey("DefaultTeamId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("DefaultManagedSystem");
+
+                    b.Navigation("DefaultTeam");
                 });
 
             modelBuilder.Entity("SlimCAB.Domain.Entities.ManagedSystem", b =>

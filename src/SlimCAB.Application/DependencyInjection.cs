@@ -39,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<CommentSnippetService>();
         services.AddScoped<ExternalIntegrationAdminService>();
         services.AddScoped<ExternalIntegrationSyncService>();
+        services.AddScoped<InboundIntegrationService>();
 
         return services;
     }

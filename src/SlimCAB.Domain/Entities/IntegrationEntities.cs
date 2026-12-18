@@ -46,3 +46,31 @@ public class ExternalIntegration
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 }
+
+/// <summary>
+/// Scoped, revocable API key hashed at rest (SHA-256) authorizing inbound change ingestion from CI/CD pipelines or external tools.
+/// </summary>
+public class InboundApiKey
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = string.Empty;
+    public string KeyPrefix { get; set; } = string.Empty;
+    public string KeyHashSha256 { get; set; } = string.Empty;
+
+    public IntegrationImportMode DefaultImportMode { get; set; } = IntegrationImportMode.Draft;
+    public ChangeCategory DefaultCategory { get; set; } = ChangeCategory.Normal;
+
+    public Guid? DefaultTeamId { get; set; }
+    public Team? DefaultTeam { get; set; }
+    public Guid? DefaultManagedSystemId { get; set; }
+    public ManagedSystem? DefaultManagedSystem { get; set; }
+
+    public DateTime? ExpiresAtUtc { get; set; }
+    public bool IsActive { get; set; } = true;
+
+    public DateTime? LastUsedAtUtc { get; set; }
+    public int TotalIngestedCount { get; set; }
+
+    public Guid CreatedByUserId { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}

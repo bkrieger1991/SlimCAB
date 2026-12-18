@@ -140,6 +140,7 @@ internal sealed class ChangeRequestConfiguration : IEntityTypeConfiguration<Chan
         builder.HasIndex(x => x.Status);
         builder.HasIndex(x => new { x.SubmittingTeamId, x.Status });
         builder.HasIndex(x => new { x.ExternalIntegrationId, x.ExternalItemId }).IsUnique();
+        builder.HasIndex(x => new { x.InboundApiKeyId, x.ExternalItemId }).IsUnique();
 
         builder.HasOne(x => x.SubmittingTeam)
             .WithMany()
@@ -150,6 +151,12 @@ internal sealed class ChangeRequestConfiguration : IEntityTypeConfiguration<Chan
         builder.HasOne(x => x.ExternalIntegration)
             .WithMany()
             .HasForeignKey(x => x.ExternalIntegrationId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne(x => x.InboundApiKey)
+            .WithMany()
+            .HasForeignKey(x => x.InboundApiKeyId)
             .IsRequired(false)
             .OnDelete(DeleteBehavior.SetNull);
 
@@ -433,6 +440,34 @@ internal sealed class ExternalIntegrationConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.LastSyncMessage).HasMaxLength(1000);
 
         builder.HasIndex(x => x.IsActive);
+
+        builder.HasOne(x => x.DefaultTeam)
+            .WithMany()
+            .HasForeignKey(x => x.DefaultTeamId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne(x => x.DefaultManagedSystem)
+            .WithMany()
+            .HasForeignKey(x => x.DefaultManagedSystemId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+internal sealed class InboundApiKeyConfiguration : IEntityTypeConfiguration<InboundApiKey>
+{
+    public void Configure(EntityTypeBuilder<InboundApiKey> builder)
+    {
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Name).HasMaxLength(150).IsRequired();
+        builder.Property(x => x.KeyPrefix).HasMaxLength(24).IsRequired();
+        builder.Property(x => x.KeyHashSha256).HasMaxLength(128).IsRequired();
+        builder.Property(x => x.DefaultImportMode).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.DefaultCategory).HasConversion<string>().HasMaxLength(24);
+
+        builder.HasIndex(x => x.KeyPrefix);
+        builder.HasIndex(x => x.KeyHashSha256).IsUnique();
 
         builder.HasOne(x => x.DefaultTeam)
             .WithMany()

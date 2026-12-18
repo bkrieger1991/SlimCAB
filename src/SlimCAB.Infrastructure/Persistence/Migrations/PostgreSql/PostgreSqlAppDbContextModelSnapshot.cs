@@ -437,6 +437,9 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<Guid?>("InboundApiKeyId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("IncidentNotes")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -517,6 +520,9 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
                     b.HasIndex("Status");
 
                     b.HasIndex("ExternalIntegrationId", "ExternalItemId")
+                        .IsUnique();
+
+                    b.HasIndex("InboundApiKeyId", "ExternalItemId")
                         .IsUnique();
 
                     b.HasIndex("PlannedStartUtc", "PlannedEndUtc");
@@ -848,6 +854,75 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
                     b.HasIndex("ManagedSystemId");
 
                     b.ToTable("FreezeWindowSystems");
+                });
+
+            modelBuilder.Entity("SlimCAB.Domain.Entities.InboundApiKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DefaultCategory")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("DefaultImportMode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid?>("DefaultManagedSystemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("DefaultTeamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("KeyHashSha256")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("KeyPrefix")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<DateTime?>("LastUsedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<int>("TotalIngestedCount")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DefaultManagedSystemId");
+
+                    b.HasIndex("DefaultTeamId");
+
+                    b.HasIndex("KeyHashSha256")
+                        .IsUnique();
+
+                    b.HasIndex("KeyPrefix");
+
+                    b.ToTable("InboundApiKeys");
                 });
 
             modelBuilder.Entity("SlimCAB.Domain.Entities.ManagedSystem", b =>
@@ -1193,6 +1268,11 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
                         .HasForeignKey("ExternalIntegrationId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("SlimCAB.Domain.Entities.InboundApiKey", "InboundApiKey")
+                        .WithMany()
+                        .HasForeignKey("InboundApiKeyId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("SlimCAB.Domain.Entities.Team", "SubmittingTeam")
                         .WithMany()
                         .HasForeignKey("SubmittingTeamId")
@@ -1201,6 +1281,8 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
                     b.Navigation("CreatedByUser");
 
                     b.Navigation("ExternalIntegration");
+
+                    b.Navigation("InboundApiKey");
 
                     b.Navigation("SubmittingTeam");
                 });
@@ -1288,6 +1370,23 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.PostgreSql
                     b.Navigation("FreezeWindow");
 
                     b.Navigation("ManagedSystem");
+                });
+
+            modelBuilder.Entity("SlimCAB.Domain.Entities.InboundApiKey", b =>
+                {
+                    b.HasOne("SlimCAB.Domain.Entities.ManagedSystem", "DefaultManagedSystem")
+                        .WithMany()
+                        .HasForeignKey("DefaultManagedSystemId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SlimCAB.Domain.Entities.Team", "DefaultTeam")
+                        .WithMany()
+                        .HasForeignKey("DefaultTeamId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("DefaultManagedSystem");
+
+                    b.Navigation("DefaultTeam");
                 });
 
             modelBuilder.Entity("SlimCAB.Domain.Entities.ManagedSystem", b =>

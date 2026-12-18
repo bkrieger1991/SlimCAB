@@ -41,6 +41,8 @@ public class ChangeRequest
 
     public Guid? ExternalIntegrationId { get; set; }
     public ExternalIntegration? ExternalIntegration { get; set; }
+    public Guid? InboundApiKeyId { get; set; }
+    public InboundApiKey? InboundApiKey { get; set; }
     public string? ExternalItemId { get; set; }
     public string ExternalDisplayKey { get; set; } = string.Empty;
     public string ExternalStatus { get; set; } = string.Empty;
