@@ -65,6 +65,9 @@ All sensitive settings support the `_FILE` suffix convention:
   * **Least-privilege read-only scopes:** Issue dedicated service tokens with read-only scopes (`Pull requests: Read` / `Code: Read` / `Browse Projects`).
   * **Outbound HTTPS & SSRF guardrails:** Keep `Integrations:AllowInsecureHttp = false` and `Integrations:AllowLoopbackHosts = false` in production. `SafeExternalHttpClientFactory` disables HTTP redirects (`AllowAutoRedirect = false`) and blocks loopback, link-local, and cloud-metadata IP ranges (`169.254.0.0/16`, `100.100.100.200`, `fe80::/10`) at DNS connection time.
   * **AD/LDAP lockout protection:** Automatic polling pauses after 3 consecutive HTTP `401`/`403` responses (`AutoPausedAuthError`) so expired service tokens cannot lock out corporate directory accounts.
+* **Inbound Change Ingestion API (`POST /api/integrations/ingest`):**
+  * **One-way SHA-256 key hashing:** Inbound API keys (`scab_...`) are displayed once on creation and persisted only as a SHA-256 hash + short prefix, verified in constant time (`CryptographicOperations.FixedTimeEquals`).
+  * **Expiry, revocation & rate limiting:** Keys support optional expiration dates, immediate administrator revocation, and IP rate limiting (`60 req/min`, HTTP `429`), allowing CI/CD pipelines and segmented OT/network tools to register changes without granting SlimCAB outbound network access.
 * **No sample data in production:** Never pass `--seed-sample-data` or `Seed__SampleData=true` on production instances.
 
 ---

@@ -14,7 +14,7 @@
    * Clear, concise language suitable for non-technical users (`TeamMember`, `Viewer`, `Moderator`, QM).
    * **Zero emojis** in UI markup, strings, icons, documentation, or logs.
    * **No AI clichés** (no *"Awesome!"*, *"Let's dive in"*, *"Seamlessly"*, *"Empower"*).
-   * **Vendor-neutral core workflows:** Core change, CAB, and OIDC UI/code use generic terms (`Reference Link`, `Identity Provider / OIDC`); external provider names (`GitHub`, `AzureDevOps`, `Jira`, `Bitbucket`) are scoped strictly to the modular `IExternalChangeSource` integration feature.
+   * **Vendor-neutral core workflows:** Core change, CAB, and OIDC UI/code use generic terms (`Reference Link`, `Identity Provider / OIDC`); external provider names (`GitHub`, `GitLab`, `AzureDevOps`, `Bitbucket`, `Jira`, `YouTrack`, `OpenProject`) are scoped strictly to the modular `IExternalChangeSource` integration feature.
 
 ---
 

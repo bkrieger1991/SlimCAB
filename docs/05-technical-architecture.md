@@ -33,7 +33,7 @@ SlimCAB.Infrastructure ----+
 ### 2.1 Project Responsibilities
 
 1. **`SlimCAB.Domain`** *(no external NuGet or framework dependencies)*
-   * `Entities/`: Domain entities (`ChangeRequest`, `ManagedSystem`, `SystemDependency`, `UrlMatchRule`, `FreezeWindow`, `CabMeeting`, `AuditEvent`, `Team`, `Site`, `ChangeTemplate`, `AppUser`, `ExternalIntegration`).
+   * `Entities/`: Domain entities (`ChangeRequest`, `ManagedSystem`, `SystemDependency`, `UrlMatchRule`, `FreezeWindow`, `CabMeeting`, `AuditEvent`, `Team`, `Site`, `ChangeTemplate`, `AppUser`, `ExternalIntegration`, `InboundApiKey`).
    * `Enums/`: `ChangeCategory`, `ChangeStatus`, `ImpactLevel`, `RiskLevel`, `TestStatus`, `RollbackCapability`, `SystemCriticality`, `FreezeSeverity`, `UserRole`, `AuditEventType`, `DependencyType`, `RecurrencePattern`, `ExternalProviderType`, `ExternalAuthMode`, `IntegrationImportMode`, `IntegrationSyncOutcome`.
    * `Services/` *(pure, stateless domain logic)*:
      * `ChangeStateMachine`: Validates state transitions and progressive disclosure / `HardFreeze` field rules (including unassigned imported drafts).
@@ -46,14 +46,14 @@ SlimCAB.Infrastructure ----+
 
 2. **`SlimCAB.Application`** *(references only `SlimCAB.Domain`)*
    * Feature-grouped (`Features/Changes`, `Features/CabMeeting`, `Features/IncidentLookup`, `Features/Governance`, `Features/Catalog`, `Features/Admin`, `Features/Integrations`).
-   * Use-case services (`ChangeCommandService`, `ChangeQueryService`, `ChangeTemplateService`, `CabMeetingService`, `IncidentLookupService`, `GovernanceReportService`, `CatalogService`, `FreezeWindowService`, `UserAdminService`, `SecurityAuditQueryService`, `ExternalIntegrationAdminService`, `ExternalIntegrationSyncService`).
+   * Use-case services (`ChangeCommandService`, `ChangeQueryService`, `ChangeTemplateService`, `CabMeetingService`, `IncidentLookupService`, `GovernanceReportService`, `CatalogService`, `FreezeWindowService`, `UserAdminService`, `SecurityAuditQueryService`, `ExternalIntegrationAdminService`, `ExternalIntegrationSyncService`, `InboundIntegrationService`).
    * DTOs / request and response records.
    * Ports/interfaces implemented in infrastructure (`IAppDbContextFactory`, `IAuditWriter`, `ICsvAuditExporter`, `IPdfManagementReportExporter`, `IIcsFeedGenerator`, `IMeetingSyncService`, `ISampleDataSeeder`, `ICurrentUserAccessor`, `IExternalChangeSource`, `ITokenProtector`, `IExternalUrlValidator`).
 
 3. **`SlimCAB.Infrastructure`** *(references `SlimCAB.Application` & `SlimCAB.Domain`)*
    * `Persistence/`: `AppDbContext`, provider-specific contexts (`SqliteAppDbContext`, `PostgreSqlAppDbContext`), `ProviderDbContextFactory`, separate EF Core migrations, `DatabaseInitializer`, `SampleDataSeeder`.
    * `Auth/`: Generic OIDC registration, claim-to-role mapping (`GroupToRoleMapping`), hardened `LocalAuthService` (lockout, `PasswordHasher<AppUser>`, `SecurityStamp` cookie validation), `CurrentUserAccessor`.
-   * `Integrations/`: `DataProtectionTokenProtector`, `ExternalUrlValidator`, `SafeExternalHttpClientFactory` (HTTPS + DNS-rebinding SSRF guard), modular read-only `IExternalChangeSource` adapters (`GitHubChangeSource`, `AzureDevOpsChangeSource`, `JiraChangeSource`, `BitbucketChangeSource`), and `ExternalIntegrationPollingHostedService`.
+   * `Integrations/`: `DataProtectionTokenProtector`, `ExternalUrlValidator`, `SafeExternalHttpClientFactory` (HTTPS + DNS-rebinding SSRF guard), modular read-only `IExternalChangeSource` adapters (`GitHubChangeSource`, `GitLabChangeSource`, `AzureDevOpsChangeSource`, `BitbucketChangeSource`, `JiraChangeSource`, `YouTrackChangeSource`, `OpenProjectChangeSource`), and `ExternalIntegrationPollingHostedService`.
    * `Exports/`: CSV, PDF (`PDFsharp`), and `.ics` feed generators.
    * `Auditing/`: `AuditWriter` (append-only DB persistence + structured `stdout` JSON logs).
    * `Configuration/`: `DockerSecretExtensions` (`*_FILE` configuration provider).
@@ -65,7 +65,7 @@ SlimCAB.Infrastructure ----+
    * `Components/Shared/`: Reusable components (`StatusBadge.razor`, `RiskImpactBadge.razor`, `SystemPicker.razor`, `SystemMultiPicker.razor`, `ConflictAlertList.razor`, `ReferenceLinkEditor.razor`, `HelpTip.razor`).
    * `Components/Theme/`: `SlimCabTheme.cs`.
    * `Features/`: Feature pages and dialogs (`Changes/`, `CabMeeting/`, `IncidentLookup/`, `Governance/`, `Catalog/`, `Admin/`, `Auth/`).
-   * `Endpoints/`: Minimal HTTP endpoints (`/health`, `/auth/*`, `/feeds/*`, `/api/reports/*`, `/api/changes/{id}/audit.csv`).
+   * `Endpoints/`: Minimal HTTP endpoints (`/health`, `/auth/*`, `/feeds/*`, `/api/reports/*`, `/api/changes/{id}/audit.csv`, `/api/integrations/ingest`).
 
 5. **`SlimCAB.Tests`**
    * xUnit tests covering `SlimCAB.Domain`, reporting, and export services.
@@ -314,7 +314,7 @@ The application uses standard `OpenIdConnectOptions` with no identity-provider-s
 ## 7. Self-Hosting & Deployment (Zero-Integration Default + Opt-In External Sources)
 
 * **Multi-stage Dockerfile:** Built with `mcr.microsoft.com/dotnet/sdk:10.0` and run on `mcr.microsoft.com/dotnet/aspnet:10.0` as a non-root user.
-* **Zero-outbound default:** Out of the box, the container makes no outbound network requests (all MudBlazor CSS/JS assets, fonts, and Material Icons are bundled locally with no external CDNs). Outbound HTTPS requests occur strictly on an opt-in basis toward administrator-configured `Authority` (OIDC) or read-only `ExternalIntegration` endpoints (`GitHub`, `Azure DevOps`, `Jira`, `Bitbucket`) protected by `SafeExternalHttpClientFactory` (no redirects, SSRF IP filtering).
+* **Zero-outbound default:** Out of the box, the container makes no outbound network requests (all MudBlazor CSS/JS assets, fonts, and Material Icons are bundled locally with no external CDNs). Inbound CI/CD or ticket push automation uses `POST /api/integrations/ingest` with SHA-256-hashed API keys (requiring zero outbound firewall access), while outbound HTTPS polling occurs strictly on an opt-in basis toward administrator-configured `Authority` (OIDC) or read-only `ExternalIntegration` endpoints (`GitHub`, `GitLab`, `Azure DevOps`, `Bitbucket`, `Jira`, `YouTrack`, `OpenProject`) protected by `SafeExternalHttpClientFactory`.
 * **Health check:** `/health` verifies HTTP availability and database connectivity.
 * **Compose options:**
   1. `docker-compose.yml`: Single container + `/app/data` volume (SQLite).

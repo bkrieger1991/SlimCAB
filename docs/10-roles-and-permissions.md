@@ -81,6 +81,7 @@ Roles are defined in `SlimCAB.Domain.Enums.UserRole` as an ascending hierarchy. 
 | View and filter KPI dashboard (`/reports`) | Yes | Yes | Yes | Yes |
 | Download CSV report (`/api/reports/csv`), PDF report (`/api/reports/pdf`), single-change audit (`/api/changes/{id}/audit.csv`) | Yes | Yes | Yes | Yes |
 | Fetch iCalendar (`/feeds/calendar.ics`) and JSON (`/feeds/changes.json`) feeds | See note | See note | See note | See note |
+| Push change via inbound ingestion endpoint (`POST /api/integrations/ingest`) | Scoped API Key (`Authorization: Bearer` or `X-Api-Key`, `60 req/min`) | — | — | — |
 
 > **Feed Access Note:** With the default `Feeds:AllowAnonymous = false`, `/feeds/*` requires either an authenticated session (any role) or a matching `token` query parameter (`Feeds:ReadOnlyToken`). Only when `Feeds:AllowAnonymous = true` and `Feeds:ReadOnlyToken` is empty are feeds accessible anonymously. Every export via `/api/reports/*` or `/api/changes/*/audit.csv` writes a `ReportExported` event to the audit log.
 
@@ -99,6 +100,7 @@ Protected by `[Authorize(Policy = AuthPolicies.Admin)]` (`Admin` only):
 * Create local users, toggle account active status, assign roles, and update team assignments
 * Create, edit, and archive reusable `Comment Snippets` for change and CAB meeting comments
 * Configure, test/preview, rotate encrypted API tokens for, resume, and archive external change source integrations (`Integrations` tab)
+* Issue, set expiration dates for, and revoke SHA-256-hashed inbound ingestion API keys (`Integrations` tab)
 * Inspect the security audit log (`Security` tab)
 * View security posture and copy passive feed URLs
 * Trigger sample evaluation data seeding (`Sample Data`)
