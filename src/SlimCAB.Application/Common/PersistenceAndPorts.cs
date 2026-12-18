@@ -30,6 +30,7 @@ public interface IAppDbContext : IAsyncDisposable, IDisposable
     DbSet<FreezeWindowSite> FreezeWindowSites { get; }
     DbSet<FreezeWindowSystem> FreezeWindowSystems { get; }
     DbSet<CommentSnippet> CommentSnippets { get; }
+    DbSet<ExternalIntegration> ExternalIntegrations { get; }
     DbSet<AuditEvent> AuditEvents { get; }
     DbSet<AppUser> AppUsers { get; }
 
@@ -73,6 +74,11 @@ public sealed record CurrentUserInfo(
     public bool CanManageTeam(Guid teamId)
         => Role >= UserRole.Moderator
            || (Role == UserRole.TeamMember && TeamId.HasValue && TeamId.Value == teamId);
+
+    public bool CanManageOrClaimChange(Guid? submittingTeamId)
+        => submittingTeamId.HasValue
+            ? CanManageTeam(submittingTeamId.Value)
+            : CanCreateOwnTeamItems;
 }
 
 /// <summary>

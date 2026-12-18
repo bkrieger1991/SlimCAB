@@ -288,9 +288,9 @@ public sealed class ChangeQueryService
             c.Title,
             c.Summary,
             c.SubmittingTeamId,
-            c.SubmittingTeam?.Name ?? string.Empty,
-            c.SubmittingTeam?.ShortCode ?? string.Empty,
-            c.SubmittingTeam?.ColorHex ?? "#3B82F6",
+            c.SubmittingTeam?.Name ?? "Unassigned",
+            c.SubmittingTeam?.ShortCode ?? "UNASSIGNED",
+            c.SubmittingTeam?.ColorHex ?? "#64748B",
             affectedSystems,
             c.Category,
             c.Status,
@@ -312,7 +312,10 @@ public sealed class ChangeQueryService
                 l.Url,
                 string.IsNullOrWhiteSpace(l.Label) ? UrlPatternMatcher.BuildFallbackLabel(l.Url) : l.Label)).ToList(),
             c.AffectedSites.Select(s => s.Site?.Name ?? string.Empty).Where(n => n.Length > 0).ToList(),
-            c.CreatedByUserId);
+            c.CreatedByUserId,
+            c.ExternalIntegrationId,
+            c.ExternalDisplayKey,
+            c.ExternalStatus);
     }
 }
 
@@ -384,9 +387,19 @@ public sealed class ChangeCommandService
                 return new SaveChangeResult(false, null, ["Change not found."], []);
             }
 
-            if (!actor.CanManageTeam(existingEntity.SubmittingTeamId))
+            if (existingEntity.SubmittingTeamId.HasValue && !actor.CanManageTeam(existingEntity.SubmittingTeamId.Value))
             {
                 return new SaveChangeResult(false, null, ["You can only edit or schedule changes belonging to your own team."], []);
+            }
+
+            if (!existingEntity.SubmittingTeamId.HasValue && !actor.CanCreateOwnTeamItems)
+            {
+                return new SaveChangeResult(false, null, ["Your account is not assigned to a team. Contact an administrator."], []);
+            }
+
+            if (request.SubmittingTeamId == Guid.Empty)
+            {
+                return new SaveChangeResult(false, null, ["Select a submitting team."], []);
             }
 
             if (!actor.CanManageTeam(request.SubmittingTeamId))
@@ -684,9 +697,16 @@ public sealed class ChangeCommandService
             return (false, "Change not found.");
         }
 
-        if (!actor.CanManageTeam(entity.SubmittingTeamId))
+        if (entity.SubmittingTeamId.HasValue)
         {
-            return (false, "You can only record outcomes for changes belonging to your own team.");
+            if (!actor.CanManageTeam(entity.SubmittingTeamId.Value))
+            {
+                return (false, "You can only record outcomes for changes belonging to your own team.");
+            }
+        }
+        else if (!actor.CanCreateOwnTeamItems)
+        {
+            return (false, "You do not have permission to update this unassigned draft.");
         }
 
         var now = _clock.UtcNow;
@@ -858,5 +878,62 @@ public sealed class ChangeCommandService
             comment.CabMeetingId);
 
         return (true, dto, null);
+    }
+
+    public async Task<(bool Success, string? Error)> ClaimUnassignedDraftAsync(
+        Guid changeId,
+        Guid? targetTeamId,
+        CurrentUserInfo actor,
+        CancellationToken ct = default)
+    {
+        if (!actor.CanCreateOwnTeamItems)
+        {
+            return (false, "Your account must be assigned to a team to claim drafts.");
+        }
+
+        var effectiveTeamId = targetTeamId ?? actor.TeamId;
+        if (!effectiveTeamId.HasValue || effectiveTeamId.Value == Guid.Empty)
+        {
+            return (false, "Select a team to claim this draft.");
+        }
+
+        if (!actor.CanManageTeam(effectiveTeamId.Value))
+        {
+            return (false, "You can only claim drafts for your own team.");
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var entity = await db.ChangeRequests.FirstOrDefaultAsync(c => c.Id == changeId, ct);
+        if (entity is null)
+        {
+            return (false, "Change draft not found.");
+        }
+
+        if (entity.SubmittingTeamId.HasValue)
+        {
+            return (false, "This draft has already been assigned to a team.");
+        }
+
+        var team = await db.Teams.AsNoTracking().FirstOrDefaultAsync(t => t.Id == effectiveTeamId.Value && t.IsActive, ct);
+        if (team is null)
+        {
+            return (false, "Target team not found or inactive.");
+        }
+
+        entity.SubmittingTeamId = team.Id;
+        entity.UpdatedAtUtc = _clock.UtcNow;
+
+        _auditWriter.Record(
+            db,
+            AuditEventType.Updated,
+            nameof(ChangeRequest),
+            entity.Id,
+            actor,
+            $"Unassigned draft claimed for team {team.Name}",
+            changeRequestId: entity.Id,
+            details: new { TeamId = team.Id, TeamCode = team.ShortCode });
+
+        await db.SaveChangesAsync(ct);
+        return (true, null);
     }
 }

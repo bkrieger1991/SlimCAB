@@ -15,7 +15,7 @@ public sealed record ChangeListItemDto(
     Guid Id,
     string Title,
     string Summary,
-    Guid SubmittingTeamId,
+    Guid? SubmittingTeamId,
     string SubmittingTeamName,
     string SubmittingTeamShortCode,
     string SubmittingTeamColor,
@@ -38,8 +38,13 @@ public sealed record ChangeListItemDto(
     DateTime CreatedAtUtc,
     IReadOnlyList<ReferenceLinkDto> ReferenceLinks,
     IReadOnlyList<string> AffectedSiteNames,
-    Guid CreatedByUserId = default)
+    Guid CreatedByUserId = default,
+    Guid? ExternalIntegrationId = null,
+    string ExternalDisplayKey = "",
+    string ExternalStatus = "")
 {
+    public bool IsUnassigned => !SubmittingTeamId.HasValue;
+
     public string SystemCodesDisplay => AffectedSystems.Count == 0
         ? "-"
         : string.Join(", ", AffectedSystems.Select(s => s.Code));

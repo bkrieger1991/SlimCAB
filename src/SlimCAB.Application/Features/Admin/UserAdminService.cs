@@ -68,10 +68,13 @@ public sealed class UserAdminService
         _auditWriter = auditWriter;
     }
 
+    public const string SystemIntegrationUsername = "system-integration";
+
     public async Task<IReadOnlyList<AppUserDto>> GetUsersAsync(CancellationToken ct = default)
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         return await db.AppUsers.AsNoTracking()
+            .Where(u => u.Username != SystemIntegrationUsername)
             .Include(u => u.Team)
             .OrderBy(u => u.DisplayName)
             .Select(u => new AppUserDto(
@@ -138,7 +141,7 @@ public sealed class UserAdminService
     {
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var user = await db.AppUsers.FirstOrDefaultAsync(u => u.Id == request.UserId, ct);
-        if (user is null) return;
+        if (user is null || string.Equals(user.Username, SystemIntegrationUsername, StringComparison.OrdinalIgnoreCase)) return;
 
         var previousRole = user.Role;
         var previousActive = user.IsActive;
@@ -182,7 +185,8 @@ public sealed class SecurityAuditQueryService
         AuditEventType.RoleChanged,
         AuditEventType.ReportExported,
         AuditEventType.CatalogUpdated,
-        AuditEventType.FreezeWindowUpdated
+        AuditEventType.FreezeWindowUpdated,
+        AuditEventType.IntegrationUpdated
     ];
 
     private readonly IAppDbContextFactory _dbFactory;

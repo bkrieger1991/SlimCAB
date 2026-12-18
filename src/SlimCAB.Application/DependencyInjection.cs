@@ -5,6 +5,7 @@ using SlimCAB.Application.Features.Catalog;
 using SlimCAB.Application.Features.Changes;
 using SlimCAB.Application.Features.Governance;
 using SlimCAB.Application.Features.IncidentLookup;
+using SlimCAB.Application.Features.Integrations;
 using SlimCAB.Domain.Services;
 
 namespace SlimCAB.Application;
@@ -22,6 +23,8 @@ public static class DependencyInjection
         services.AddSingleton<ConflictDetector>();
         services.AddSingleton<CabAgendaBuilder>();
         services.AddSingleton<PasswordPolicyValidator>();
+        services.AddSingleton<ExternalMarkerMatcher>();
+        services.AddSingleton<ExternalSyncConcurrencyGate>();
 
         services.AddScoped<CatalogService>();
         services.AddScoped<FreezeWindowService>();
@@ -34,6 +37,8 @@ public static class DependencyInjection
         services.AddScoped<IncidentLookupService>();
         services.AddScoped<GovernanceReportService>();
         services.AddScoped<CommentSnippetService>();
+        services.AddScoped<ExternalIntegrationAdminService>();
+        services.AddScoped<ExternalIntegrationSyncService>();
 
         return services;
     }
