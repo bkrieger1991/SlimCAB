@@ -47,6 +47,7 @@ public class ChangeRequest
     public ICollection<ChangeAffectedSystem> AffectedSystems { get; set; } = new List<ChangeAffectedSystem>();
     public ICollection<ChangeAffectedSite> AffectedSites { get; set; } = new List<ChangeAffectedSite>();
     public ICollection<ChangeReferenceLink> ReferenceLinks { get; set; } = new List<ChangeReferenceLink>();
+    public ICollection<ChangeComment> Comments { get; set; } = new List<ChangeComment>();
     public ICollection<AuditEvent> AuditEvents { get; set; } = new List<AuditEvent>();
 }
 
@@ -82,6 +83,22 @@ public class ChangeReferenceLink
     public ChangeRequest? ChangeRequest { get; set; }
     public string Url { get; set; } = string.Empty;
     public string Label { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Persistent comment recorded on a change request during review, clarification, or preparation.
+/// </summary>
+public class ChangeComment
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid ChangeRequestId { get; set; }
+    public ChangeRequest? ChangeRequest { get; set; }
+    public Guid AuthorUserId { get; set; }
+    public string AuthorDisplayName { get; set; } = string.Empty;
+    public string AuthorTeamName { get; set; } = string.Empty;
+    public string Body { get; set; } = string.Empty;
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public Guid? CabMeetingId { get; set; }
 }
 
 /// <summary>

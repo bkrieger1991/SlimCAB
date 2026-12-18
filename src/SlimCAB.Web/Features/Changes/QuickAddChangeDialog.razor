@@ -5,6 +5,7 @@
 @inject CatalogService CatalogService
 @inject ChangeQueryService ChangeQueryService
 @inject ChangeCommandService ChangeCommandService
+@inject ChangeTemplateService ChangeTemplateService
 @inject ChangeStateMachine StateMachine
 @inject ICurrentUserAccessor CurrentUserAccessor
 @inject IOptions<ChangeSchedulingOptions> SchedulingOptionsAccessor
@@ -15,7 +16,7 @@
     <TitleContent>
         <div class="d-flex align-center gap-2">
             <MudIcon Icon="@(ChangeId.HasValue ? Icons.Material.Outlined.Edit : Icons.Material.Outlined.AddCircleOutline)" Color="Color.Primary" />
-            <MudText Typo="Typo.h6">@(ChangeId.HasValue ? (_loadedStatus == ChangeStatus.Draft ? "Edit Draft" : "Edit Change") : "New Change")</MudText>
+            <MudText Typo="Typo.h6">@(ChangeId.HasValue ? (_loadedStatus == ChangeStatus.Draft ? "Edit Draft" : "Edit Change") : (TemplateId.HasValue ? "New Change from Template" : "New Change"))</MudText>
             <HelpTip Title="Quick Change Entry"
                      Text="Paste reference links to auto-suggest affected systems. Additional risk and rollback fields expand automatically when downtime, high risk, critical systems, or freeze windows apply." />
         </div>
@@ -270,6 +271,7 @@
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Parameter] public Guid? ChangeId { get; set; }
+    [Parameter] public Guid? TemplateId { get; set; }
 
     private bool _loading = true;
     private bool _saving;
@@ -353,6 +355,29 @@
         }
         else
         {
+            var defaultDurationMinutes = 30;
+            if (TemplateId.HasValue)
+            {
+                var tpl = await ChangeTemplateService.GetByIdAsync(TemplateId.Value);
+                if (tpl is not null)
+                {
+                    _title = tpl.DefaultTitle;
+                    _summary = tpl.DefaultSummary;
+                    _affectedSystemIds = tpl.AffectedSystems.Select(s => s.Id).ToList();
+                    _category = tpl.DefaultCategory;
+                    _impactLevel = tpl.DefaultImpactLevel;
+                    _downtimeMinutes = tpl.DefaultDowntimeMinutes;
+                    _riskLevel = tpl.DefaultRiskLevel;
+                    _rollbackNotes = tpl.DefaultRollbackNotes;
+                    defaultDurationMinutes = Math.Max(5, tpl.DefaultDurationMinutes);
+                    if (_currentUser?.CanManageAllTeams == true)
+                    {
+                        _submittingTeamId = tpl.TeamId;
+                    }
+                    EvaluateProgressiveDisclosure();
+                }
+            }
+
             if (_currentUser is not null && !_currentUser.CanManageAllTeams)
             {
                 if (!_currentUser.TeamId.HasValue)
@@ -364,7 +389,7 @@
                     _submittingTeamId = _currentUser.TeamId.Value;
                 }
             }
-            else
+            else if (_submittingTeamId == Guid.Empty)
             {
                 _submittingTeamId = _currentUser?.TeamId ?? _teams.FirstOrDefault()?.Id ?? Guid.Empty;
             }
@@ -374,7 +399,7 @@
                 var defaultStart = DateTime.UtcNow.Date.AddDays(1).AddHours(6);
                 _plannedDate = defaultStart.Date;
                 _plannedStartText = defaultStart.ToString("yyyy-MM-dd HH:mm");
-                _plannedEndText = defaultStart.AddMinutes(30).ToString("yyyy-MM-dd HH:mm");
+                _plannedEndText = defaultStart.AddMinutes(defaultDurationMinutes).ToString("yyyy-MM-dd HH:mm");
             }
         }
 

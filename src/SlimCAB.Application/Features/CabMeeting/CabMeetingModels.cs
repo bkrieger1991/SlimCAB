@@ -12,7 +12,10 @@ public sealed record CabMeetingItemDto(
     IReadOnlyList<string> Conditions,
     string ModeratorNotes,
     IReadOnlyList<string> ClarificationTeams,
-    ChangeListItemDto Change);
+    ChangeListItemDto Change,
+    IReadOnlyList<string> ChecklistItems,
+    IReadOnlyList<string> CheckedChecklistItems,
+    IReadOnlyList<ChangeCommentDto> Comments);
 
 public sealed record TeamAttendanceDto(
     Guid TeamId,

@@ -21,7 +21,8 @@ public sealed record SystemDto(
     SystemCriticality Criticality,
     bool IsActive,
     IReadOnlyList<Guid> SiteIds,
-    IReadOnlyList<string> SiteNames);
+    IReadOnlyList<string> SiteNames,
+    IReadOnlyList<string> ChecklistItems);
 
 public sealed record DependencyDto(
     Guid Id,
@@ -54,7 +55,8 @@ public sealed record UpsertSystemRequest(
     string Description,
     Guid OwnerTeamId,
     SystemCriticality Criticality,
-    IReadOnlyList<Guid> SiteIds);
+    IReadOnlyList<Guid> SiteIds,
+    IReadOnlyList<string>? ChecklistItems = null);
 public sealed record CreateDependencyRequest(
     Guid SourceSystemId,
     Guid TargetSystemId,
@@ -177,6 +179,7 @@ public sealed class CatalogService
             .AsNoTracking()
             .Include(s => s.OwnerTeam)
             .Include(s => s.SystemSites).ThenInclude(ss => ss.Site)
+            .Include(s => s.ChecklistItems)
             .Where(s => includeInactive || s.IsActive)
             .OrderBy(s => s.Name)
             .ToListAsync(ct);
@@ -193,7 +196,8 @@ public sealed class CatalogService
             s.Criticality,
             s.IsActive,
             s.SystemSites.Select(ss => ss.SiteId).ToList(),
-            s.SystemSites.Select(ss => ss.Site?.Name ?? string.Empty).Where(n => n.Length > 0).ToList()))
+            s.SystemSites.Select(ss => ss.Site?.Name ?? string.Empty).Where(n => n.Length > 0).ToList(),
+            s.ChecklistItems.OrderBy(ci => ci.SortOrder).ThenBy(ci => ci.Label).Select(ci => ci.Label).ToList()))
             .ToList();
     }
 
@@ -208,6 +212,7 @@ public sealed class CatalogService
         {
             entity = await db.ManagedSystems
                 .Include(s => s.SystemSites)
+                .Include(s => s.ChecklistItems)
                 .FirstAsync(s => s.Id == request.Id.Value, ct);
 
             var removedSites = entity.SystemSites
@@ -216,6 +221,15 @@ public sealed class CatalogService
             if (removedSites.Count > 0)
             {
                 db.SystemSites.RemoveRange(removedSites);
+            }
+
+            if (request.ChecklistItems is not null)
+            {
+                var oldChecklist = entity.ChecklistItems.ToList();
+                if (oldChecklist.Count > 0)
+                {
+                    db.SystemChecklistItems.RemoveRange(oldChecklist);
+                }
             }
         }
         else
@@ -235,6 +249,28 @@ public sealed class CatalogService
         foreach (var siteId in targetSiteIds.Where(id => !existingSiteIds.Contains(id)))
         {
             db.SystemSites.Add(new SystemSite { ManagedSystemId = entity.Id, SiteId = siteId });
+        }
+
+        if (request.ChecklistItems is not null)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var order = 10;
+            foreach (var raw in request.ChecklistItems)
+            {
+                var clean = raw?.Trim();
+                if (string.IsNullOrWhiteSpace(clean) || !seen.Add(clean))
+                {
+                    continue;
+                }
+
+                db.SystemChecklistItems.Add(new SystemChecklistItem
+                {
+                    ManagedSystemId = entity.Id,
+                    Label = clean,
+                    SortOrder = order
+                });
+                order += 10;
+            }
         }
 
         await db.SaveChangesAsync(ct);

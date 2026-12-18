@@ -57,7 +57,7 @@ window.slimCab = {
                 return;
             }
 
-            const supported = ['ArrowRight', 'ArrowLeft', 'j', 'J', 'k', 'K', 'a', 'A', 'c', 'C', 'd', 'D', 'f', 'F', ' '];
+            const supported = ['ArrowRight', 'ArrowLeft', 'j', 'J', 'k', 'K', 'a', 'A', 'c', 'C', 'd', 'D', 'e', 'E', ' '];
             if (supported.includes(e.key)) {
                 e.preventDefault();
                 dotNetRef.invokeMethodAsync('OnMeetingKeyPressed', e.key);

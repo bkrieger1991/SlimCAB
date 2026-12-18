@@ -39,6 +39,7 @@ public class CabMeetingItem
     public string ConditionsCsv { get; set; } = string.Empty;
     public string ModeratorNotes { get; set; } = string.Empty;
     public string ClarificationTeamsCsv { get; set; } = string.Empty;
+    public string CheckedChecklistItemsJson { get; set; } = "[]";
     public DateTime? DecidedAtUtc { get; set; }
 }
 
@@ -137,4 +138,16 @@ public class AppUser
     public string SecurityStamp { get; set; } = Guid.NewGuid().ToString("N");
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Reusable quick-insert text snippet maintained by administrators for change and CAB comments.
+/// </summary>
+public class CommentSnippet
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Label { get; set; } = string.Empty;
+    public string Content { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
+    public bool IsActive { get; set; } = true;
 }

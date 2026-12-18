@@ -46,6 +46,7 @@ public class ManagedSystem
     public bool IsActive { get; set; } = true;
 
     public ICollection<SystemSite> SystemSites { get; set; } = new List<SystemSite>();
+    public ICollection<SystemChecklistItem> ChecklistItems { get; set; } = new List<SystemChecklistItem>();
     public ICollection<UrlMatchRule> UrlMatchRules { get; set; } = new List<UrlMatchRule>();
     public ICollection<SystemDependency> OutgoingDependencies { get; set; } = new List<SystemDependency>();
     public ICollection<SystemDependency> IncomingDependencies { get; set; } = new List<SystemDependency>();
@@ -74,6 +75,18 @@ public class SystemDependency
     public ManagedSystem? TargetSystem { get; set; }
     public DependencyType DependencyType { get; set; } = DependencyType.DependsOn;
     public string Notes { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Configurable moderation verification checklist item assigned to a managed system.
+/// </summary>
+public class SystemChecklistItem
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid ManagedSystemId { get; set; }
+    public ManagedSystem? ManagedSystem { get; set; }
+    public string Label { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
 }
 
 /// <summary>

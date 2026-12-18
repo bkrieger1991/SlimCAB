@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SlimCAB.Application.Common;
 using SlimCAB.Application.Features.Catalog;
+using SlimCAB.Application.Features.Governance;
 using SlimCAB.Domain.Enums;
 using SlimCAB.Domain.Services;
 using SlimCAB.Infrastructure.Persistence;
@@ -52,12 +53,14 @@ public class CatalogAndFreezeEditTests
             null, "Portal", "PORT", "Web portal", teamId, SystemCriticality.Low, [site1Id]));
 
         await catalog.UpsertSystemAsync(new UpsertSystemRequest(
-            sys1Id, "ERP Enterprise", "ERP-ENT", "Updated ERP", teamId, SystemCriticality.Critical, [site1Id, site2Id]));
+            sys1Id, "ERP Enterprise", "ERP-ENT", "Updated ERP", teamId, SystemCriticality.Critical, [site1Id, site2Id],
+            ["Unit Tests", "e2e tests", "UNIT TESTS", "Runbook Update"]));
         var editedSys = (await catalog.GetSystemsAsync()).Single(s => s.Id == sys1Id);
         Assert.Equal("ERP Enterprise", editedSys.Name);
         Assert.Equal("ERP-ENT", editedSys.Code);
         Assert.Equal(SystemCriticality.Critical, editedSys.Criticality);
         Assert.Equal(2, editedSys.SiteIds.Count);
+        Assert.Equal(["Unit Tests", "e2e tests", "Runbook Update"], editedSys.ChecklistItems);
 
         // Dependencies: create + edit + duplicate/cycle guard
         var addDep1 = await catalog.AddDependencyAsync(new CreateDependencyRequest(sys1Id, sys2Id, DependencyType.DependsOn, "initial"));
@@ -144,6 +147,35 @@ public class CatalogAndFreezeEditTests
         Assert.True(globalUpdated.AppliesToAllSystems);
         Assert.Empty(globalUpdated.TargetSiteIds);
         Assert.Empty(globalUpdated.TargetSystemIds);
+    }
+
+    [Fact]
+    public async Task CommentSnippetService_SupportsCreateEditAndArchive()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<SqliteAppDbContext>().UseSqlite(connection).Options;
+
+        await using (var db = new SqliteAppDbContext(options))
+        {
+            await db.Database.EnsureCreatedAsync();
+        }
+
+        var snippets = new CommentSnippetService(new TestFactory(options));
+        var created = await snippets.UpsertSnippetAsync(new UpsertCommentSnippetRequest(null, "Backup", "Verify backup.", 10));
+        Assert.True(created.Success);
+        var id = created.SnippetId!.Value;
+
+        var edited = await snippets.UpsertSnippetAsync(new UpsertCommentSnippetRequest(id, "Verify Backup", "Verify latest backup and rollback.", 5));
+        Assert.True(edited.Success);
+
+        var active = Assert.Single(await snippets.GetSnippetsAsync());
+        Assert.Equal("Verify Backup", active.Label);
+        Assert.Equal("Verify latest backup and rollback.", active.Content);
+        Assert.Equal(5, active.SortOrder);
+
+        await snippets.ArchiveSnippetAsync(id);
+        Assert.Empty(await snippets.GetSnippetsAsync());
     }
 
     private sealed class TestFactory(DbContextOptions<SqliteAppDbContext> options) : IAppDbContextFactory

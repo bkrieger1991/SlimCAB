@@ -9,6 +9,12 @@ public sealed record UrlMatchResult(
     string SuggestedLabel,
     Guid MatchedRuleId);
 
+public sealed record UrlRuleTestResult(
+    bool IsMatch,
+    string? SuggestedLabel,
+    string? Error,
+    IReadOnlyList<string> CapturedGroups);
+
 /// <summary>
 /// Evaluates local URL patterns against pasted reference links without external API calls.
 /// </summary>
@@ -53,6 +59,77 @@ public sealed class UrlPatternMatcher
         }
 
         return null;
+    }
+
+    public UrlRuleTestResult TestRule(
+        string? rawUrl,
+        string? pattern,
+        UrlPatternType patternType,
+        string? labelTemplate)
+    {
+        if (string.IsNullOrWhiteSpace(pattern))
+        {
+            return new UrlRuleTestResult(false, null, "Enter a pattern to test.", []);
+        }
+
+        var trimmedPattern = pattern.Trim();
+        var trimmedUrl = rawUrl?.Trim() ?? string.Empty;
+
+        if (patternType == UrlPatternType.Regex)
+        {
+            Regex regex;
+            try
+            {
+                regex = new Regex(trimmedPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout);
+            }
+            catch (ArgumentException ex)
+            {
+                return new UrlRuleTestResult(false, null, $"Invalid regex: {ex.Message}", []);
+            }
+
+            if (trimmedUrl.Length == 0)
+            {
+                return new UrlRuleTestResult(false, null, null, []);
+            }
+
+            Match match;
+            try
+            {
+                match = regex.Match(trimmedUrl);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return new UrlRuleTestResult(false, null, "Regex evaluation timed out.", []);
+            }
+
+            if (!match.Success)
+            {
+                return new UrlRuleTestResult(false, null, null, []);
+            }
+
+            var groups = new List<string>();
+            for (var i = 1; i < match.Groups.Count; i++)
+            {
+                groups.Add(match.Groups[i].Value);
+            }
+
+            var label = FormatLabel(labelTemplate ?? string.Empty, trimmedUrl, match);
+            return new UrlRuleTestResult(true, label, null, groups);
+        }
+
+        if (trimmedUrl.Length == 0)
+        {
+            return new UrlRuleTestResult(false, null, null, []);
+        }
+
+        var schemelessUrl = StripScheme(trimmedUrl);
+        if (!MatchesPrefixOrWildcard(trimmedUrl, schemelessUrl, trimmedPattern))
+        {
+            return new UrlRuleTestResult(false, null, null, []);
+        }
+
+        var prefixLabel = FormatLabel(labelTemplate ?? string.Empty, trimmedUrl, match: null);
+        return new UrlRuleTestResult(true, prefixLabel, null, []);
     }
 
     public static string BuildFallbackLabel(string? rawUrl)

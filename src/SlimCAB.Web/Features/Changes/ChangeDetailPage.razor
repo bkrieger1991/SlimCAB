@@ -3,8 +3,10 @@
 @implements IDisposable
 @using Microsoft.Extensions.Options
 @using SlimCAB.Application.Features.Changes
+@using SlimCAB.Application.Features.Governance
 @inject ChangeQueryService ChangeQueryService
 @inject ChangeCommandService ChangeCommandService
+@inject CommentSnippetService CommentSnippetService
 @inject ICurrentUserAccessor CurrentUserAccessor
 @inject IOptions<ChangeSchedulingOptions> SchedulingOptionsAccessor
 @inject IDialogService DialogService
@@ -85,6 +87,72 @@ else
                         }
                     </MudAlert>
                 }
+            </MudPaper>
+
+            <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+                <div class="d-flex align-center justify-space-between mb-3">
+                    <MudText Typo="Typo.subtitle1">Comments (@_detail.Comments.Count)</MudText>
+                </div>
+
+                @if (_detail.Comments.Count == 0)
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">No comments recorded yet.</MudText>
+                }
+                else
+                {
+                    <div class="d-flex flex-column gap-2 mb-3">
+                        @foreach (var cm in _detail.Comments)
+                        {
+                            <div class="pa-3 rounded slimcab-inset">
+                                <div class="d-flex flex-wrap align-center gap-2 mb-1">
+                                    <MudText Typo="Typo.caption" Style="font-weight: 600;">@cm.AuthorDisplayName</MudText>
+                                    @if (!string.IsNullOrWhiteSpace(cm.AuthorTeamName))
+                                    {
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">(@cm.AuthorTeamName)</MudText>
+                                    }
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mono-text">@cm.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm") UTC</MudText>
+                                    @if (cm.CabMeetingId.HasValue)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info" Style="height: 18px;">CAB</MudChip>
+                                    }
+                                </div>
+                                <MudText Typo="Typo.body2" Style="white-space: pre-wrap;">@cm.Body</MudText>
+                            </div>
+                        }
+                    </div>
+                }
+
+                <AuthorizeView Policy="@AuthPolicies.TeamMember">
+                    @if (_commentSnippets.Count > 0)
+                    {
+                        <div class="d-flex flex-wrap gap-1 mb-2">
+                            @foreach (var snippet in _commentSnippets)
+                            {
+                                <MudTooltip Text="@snippet.Content">
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Default"
+                                             OnClick="@(() => InsertSnippet(snippet.Content))">
+                                        + @snippet.Label
+                                    </MudChip>
+                                </MudTooltip>
+                            }
+                        </div>
+                    }
+                    <div class="d-flex gap-2 align-end">
+                        <MudTextField @bind-Value="_newCommentText"
+                                      Label="Add a comment"
+                                      Placeholder="Add review notes, conditions, or follow-up details..."
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      Lines="2"
+                                      Style="flex: 1;" />
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Outlined.Send"
+                                   Disabled="@(string.IsNullOrWhiteSpace(_newCommentText) || _savingComment)"
+                                   OnClick="AddCommentAsync">
+                            Post
+                        </MudButton>
+                    </div>
+                </AuthorizeView>
             </MudPaper>
 
             <MudPaper Class="pa-4 slimcab-card" Elevation="0">
@@ -172,11 +240,15 @@ else
 
     private ChangeDetailDto? _detail;
     private CurrentUserInfo? _currentUser;
+    private IReadOnlyList<CommentSnippetDto> _commentSnippets = [];
+    private string _newCommentText = string.Empty;
+    private bool _savingComment;
 
     protected override async Task OnInitializedAsync()
     {
         AppState.OnChangesModified += HandleChangesModified;
         _currentUser = await CurrentUserAccessor.GetCurrentUserAsync();
+        _commentSnippets = await CommentSnippetService.GetSnippetsAsync();
         await LoadAsync();
     }
 
@@ -220,6 +292,36 @@ else
             _currentUser);
         AppState.NotifyChangesModified();
         Snackbar.Add("Change marked as completed.", Severity.Success);
+    }
+
+    private void InsertSnippet(string content)
+    {
+        _newCommentText = string.IsNullOrWhiteSpace(_newCommentText)
+            ? content
+            : $"{_newCommentText.TrimEnd()}\n{content}";
+    }
+
+    private async Task AddCommentAsync()
+    {
+        if (_currentUser is null || string.IsNullOrWhiteSpace(_newCommentText)) return;
+        _savingComment = true;
+        try
+        {
+            var (ok, _, error) = await ChangeCommandService.AddCommentAsync(Id, _newCommentText, _currentUser);
+            if (!ok)
+            {
+                Snackbar.Add(error ?? "Could not add comment.", Severity.Error);
+                return;
+            }
+
+            _newCommentText = string.Empty;
+            AppState.NotifyChangesModified();
+            Snackbar.Add("Comment added.", Severity.Success);
+        }
+        finally
+        {
+            _savingComment = false;
+        }
     }
 
     public void Dispose()

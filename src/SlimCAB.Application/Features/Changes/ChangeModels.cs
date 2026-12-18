@@ -58,6 +58,16 @@ public sealed record AuditEventDto(
     string Summary,
     string DetailsJson);
 
+public sealed record ChangeCommentDto(
+    Guid Id,
+    Guid ChangeRequestId,
+    Guid AuthorUserId,
+    string AuthorDisplayName,
+    string AuthorTeamName,
+    string Body,
+    DateTime CreatedAtUtc,
+    Guid? CabMeetingId);
+
 public sealed record ChangeDetailDto(
     ChangeListItemDto Change,
     string StakeholdersToNotify,
@@ -66,7 +76,8 @@ public sealed record ChangeDetailDto(
     string IncidentNotes,
     IReadOnlyList<Guid> AffectedSiteIds,
     IReadOnlyList<AuditEventDto> AuditHistory,
-    IReadOnlyList<DetectedConflict> CurrentConflicts);
+    IReadOnlyList<DetectedConflict> CurrentConflicts,
+    IReadOnlyList<ChangeCommentDto> Comments);
 
 public sealed record SaveChangeRequest(
     Guid? Id,

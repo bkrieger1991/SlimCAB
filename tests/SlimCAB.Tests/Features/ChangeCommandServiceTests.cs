@@ -249,6 +249,70 @@ public class ChangeCommandServiceTests
         Assert.True(modEdit.Success);
     }
 
+    [Fact]
+    public async Task AddCommentAndPreserveInReviewStatus_WorkAsExpected()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<SqliteAppDbContext>().UseSqlite(connection).Options;
+
+        var now = new DateTime(2026, 12, 15, 10, 0, 0, DateTimeKind.Utc);
+        var teamA = new Team { Id = Guid.NewGuid(), Name = "Platform", ShortCode = "PLAT" };
+        var teamB = new Team { Id = Guid.NewGuid(), Name = "ERP", ShortCode = "ERP" };
+        var userA = new AppUser { Id = Guid.NewGuid(), Username = "devA", DisplayName = "Dev A", TeamId = teamA.Id };
+        var modUser = new AppUser { Id = Guid.NewGuid(), Username = "mod", DisplayName = "Moderator", TeamId = teamA.Id, Role = UserRole.Moderator };
+        var sys = new ManagedSystem { Id = Guid.NewGuid(), Name = "ERP Core", Code = "ERP", OwnerTeamId = teamB.Id };
+
+        await using (var db = new SqliteAppDbContext(options))
+        {
+            await db.Database.EnsureCreatedAsync();
+            db.Teams.AddRange(teamA, teamB);
+            db.AppUsers.AddRange(userA, modUser);
+            db.ManagedSystems.Add(sys);
+            await db.SaveChangesAsync();
+        }
+
+        var clock = new FixedClock(now);
+        var dbFactory = new TestFactory(options);
+        var queryService = new ChangeQueryService(dbFactory, new ConflictDetector(new DependencyGraphResolver()), new UrlPatternMatcher(), clock);
+        var commandService = new ChangeCommandService(dbFactory, queryService, new ChangeStateMachine(), new AuditWriter(clock), clock);
+        var actorA = new CurrentUserInfo(userA.Id, userA.Username, userA.DisplayName, "", UserRole.TeamMember, teamA.Id, teamA.Name);
+        var actorMod = new CurrentUserInfo(modUser.Id, modUser.Username, modUser.DisplayName, "", UserRole.Moderator, teamA.Id, teamA.Name);
+
+        var saved = await commandService.SaveAsync(new SaveChangeRequest(
+            null, "InReview Change", "Initial", teamB.Id, [sys.Id], [], ChangeCategory.Normal, false,
+            now.AddDays(1), now.AddDays(1).AddHours(1), ImpactLevel.None, 0, RiskLevel.Low, TestStatus.TestedOnStaging,
+            RollbackCapability.AutomatedOrSimple, "", "", "", []), actorMod);
+        Assert.True(saved.Success);
+
+        // Move change into InReview status directly to simulate active CAB meeting
+        await using (var db = new SqliteAppDbContext(options))
+        {
+            var cr = await db.ChangeRequests.FirstAsync(c => c.Id == saved.ChangeId!.Value);
+            cr.Status = ChangeStatus.InReview;
+            await db.SaveChangesAsync();
+        }
+
+        // Moderator edit during CAB must preserve InReview status
+        var modEdit = await commandService.SaveAsync(new SaveChangeRequest(
+            saved.ChangeId, "InReview Change Updated", "Refined during CAB", teamB.Id, [sys.Id], [], ChangeCategory.Normal, false,
+            now.AddDays(1), now.AddDays(1).AddHours(2), ImpactLevel.None, 0, RiskLevel.Low, TestStatus.TestedOnStaging,
+            RollbackCapability.AutomatedOrSimple, "", "", "", []), actorMod);
+        Assert.True(modEdit.Success);
+
+        // TeamMember A can add comment cross-team
+        var commentResult = await commandService.AddCommentAsync(saved.ChangeId!.Value, "Please verify monitoring alert threshold.", actorA);
+        Assert.True(commentResult.Success);
+        Assert.NotNull(commentResult.Comment);
+
+        var detail = await queryService.GetDetailAsync(saved.ChangeId.Value);
+        Assert.NotNull(detail);
+        Assert.Equal(ChangeStatus.InReview, detail!.Change.Status);
+        Assert.Single(detail.Comments);
+        Assert.Equal("Please verify monitoring alert threshold.", detail.Comments[0].Body);
+        Assert.Contains(detail.AuditHistory, a => a.EventType == AuditEventType.CommentAdded);
+    }
+
     private sealed class TestFactory(DbContextOptions<SqliteAppDbContext> options) : IAppDbContextFactory
     {
         public Task<IAppDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)

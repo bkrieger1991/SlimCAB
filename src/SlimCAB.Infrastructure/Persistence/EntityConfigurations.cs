@@ -98,6 +98,21 @@ internal sealed class UrlMatchRuleConfiguration : IEntityTypeConfiguration<UrlMa
     }
 }
 
+internal sealed class SystemChecklistItemConfiguration : IEntityTypeConfiguration<SystemChecklistItem>
+{
+    public void Configure(EntityTypeBuilder<SystemChecklistItem> builder)
+    {
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Label).HasMaxLength(160).IsRequired();
+        builder.HasIndex(x => x.ManagedSystemId);
+
+        builder.HasOne(x => x.ManagedSystem)
+            .WithMany(x => x.ChecklistItems)
+            .HasForeignKey(x => x.ManagedSystemId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 internal sealed class ChangeRequestConfiguration : IEntityTypeConfiguration<ChangeRequest>
 {
     public void Configure(EntityTypeBuilder<ChangeRequest> builder)
@@ -181,6 +196,23 @@ internal sealed class ChangeReferenceLinkConfiguration : IEntityTypeConfiguratio
     }
 }
 
+internal sealed class ChangeCommentConfiguration : IEntityTypeConfiguration<ChangeComment>
+{
+    public void Configure(EntityTypeBuilder<ChangeComment> builder)
+    {
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.AuthorDisplayName).HasMaxLength(150).IsRequired();
+        builder.Property(x => x.AuthorTeamName).HasMaxLength(120);
+        builder.Property(x => x.Body).HasMaxLength(2000).IsRequired();
+        builder.HasIndex(x => new { x.ChangeRequestId, x.CreatedAtUtc });
+
+        builder.HasOne(x => x.ChangeRequest)
+            .WithMany(x => x.Comments)
+            .HasForeignKey(x => x.ChangeRequestId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 internal sealed class ChangeTemplateConfiguration : IEntityTypeConfiguration<ChangeTemplate>
 {
     public void Configure(EntityTypeBuilder<ChangeTemplate> builder)
@@ -240,6 +272,7 @@ internal sealed class CabMeetingItemConfiguration : IEntityTypeConfiguration<Cab
         builder.Property(x => x.ConditionsCsv).HasMaxLength(1000);
         builder.Property(x => x.ModeratorNotes).HasMaxLength(1000);
         builder.Property(x => x.ClarificationTeamsCsv).HasMaxLength(1000);
+        builder.Property(x => x.CheckedChecklistItemsJson).HasMaxLength(4000);
 
         builder.HasOne(x => x.CabMeeting)
             .WithMany(x => x.Items)
@@ -354,5 +387,15 @@ internal sealed class AppUserConfiguration : IEntityTypeConfiguration<AppUser>
             .WithMany(x => x.Members)
             .HasForeignKey(x => x.TeamId)
             .OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+internal sealed class CommentSnippetConfiguration : IEntityTypeConfiguration<CommentSnippet>
+{
+    public void Configure(EntityTypeBuilder<CommentSnippet> builder)
+    {
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Label).HasMaxLength(80).IsRequired();
+        builder.Property(x => x.Content).HasMaxLength(500).IsRequired();
     }
 }

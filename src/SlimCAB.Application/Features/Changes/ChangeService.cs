@@ -130,6 +130,7 @@ public sealed class ChangeQueryService
             .Include(c => c.ReferenceLinks)
             .Include(c => c.AffectedSystems).ThenInclude(s => s.ManagedSystem)
             .Include(c => c.AffectedSites).ThenInclude(s => s.Site)
+            .Include(c => c.Comments)
             .Include(c => c.AuditEvents)
             .FirstOrDefaultAsync(c => c.Id == changeId, ct);
 
@@ -163,6 +164,19 @@ public sealed class ChangeQueryService
                 a.DetailsJson))
             .ToList();
 
+        var comments = entity.Comments
+            .OrderBy(cm => cm.CreatedAtUtc)
+            .Select(cm => new ChangeCommentDto(
+                cm.Id,
+                cm.ChangeRequestId,
+                cm.AuthorUserId,
+                cm.AuthorDisplayName,
+                cm.AuthorTeamName,
+                cm.Body,
+                cm.CreatedAtUtc,
+                cm.CabMeetingId))
+            .ToList();
+
         return new ChangeDetailDto(
             MapListItem(entity),
             entity.StakeholdersToNotify,
@@ -171,7 +185,8 @@ public sealed class ChangeQueryService
             entity.IncidentNotes,
             entity.AffectedSites.Select(s => s.SiteId).ToList(),
             audit,
-            conflicts);
+            conflicts,
+            comments);
     }
 
     public async Task<IReadOnlyList<DetectedConflict>> CheckConflictsAsync(
@@ -487,8 +502,10 @@ public sealed class ChangeCommandService
             }
         }
 
-        var targetStatus = request.SaveAsDraft ? ChangeStatus.Draft : ChangeStatus.Scheduled;
         var previousStatus = entity.Status;
+        var targetStatus = request.SaveAsDraft
+            ? ChangeStatus.Draft
+            : (!isNew && previousStatus == ChangeStatus.InReview ? ChangeStatus.InReview : ChangeStatus.Scheduled);
 
         entity.Title = request.Title.Trim();
         entity.Summary = request.Summary.Trim();
@@ -776,5 +793,70 @@ public sealed class ChangeCommandService
 
         await db.SaveChangesAsync(ct);
         return entity.DiscussionRequested;
+    }
+
+    public async Task<(bool Success, ChangeCommentDto? Comment, string? Error)> AddCommentAsync(
+        Guid changeId,
+        string body,
+        CurrentUserInfo actor,
+        Guid? cabMeetingId = null,
+        CancellationToken ct = default)
+    {
+        if (actor.Role < UserRole.TeamMember)
+        {
+            return (false, null, "You do not have permission to add comments.");
+        }
+
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return (false, null, "Comment text is required.");
+        }
+
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var exists = await db.ChangeRequests.AnyAsync(c => c.Id == changeId, ct);
+        if (!exists)
+        {
+            return (false, null, "Change not found.");
+        }
+
+        var now = _clock.UtcNow;
+        var cleanBody = body.Trim();
+        var comment = new ChangeComment
+        {
+            Id = Guid.NewGuid(),
+            ChangeRequestId = changeId,
+            AuthorUserId = actor.UserId,
+            AuthorDisplayName = actor.DisplayName,
+            AuthorTeamName = actor.TeamName,
+            Body = cleanBody,
+            CreatedAtUtc = now,
+            CabMeetingId = cabMeetingId
+        };
+
+        db.ChangeComments.Add(comment);
+        var preview = cleanBody.Length > 120 ? cleanBody[..117] + "..." : cleanBody;
+        _auditWriter.Record(
+            db,
+            AuditEventType.CommentAdded,
+            nameof(ChangeRequest),
+            changeId,
+            actor,
+            $"Comment added: {preview}",
+            changeRequestId: changeId,
+            cabMeetingId: cabMeetingId);
+
+        await db.SaveChangesAsync(ct);
+
+        var dto = new ChangeCommentDto(
+            comment.Id,
+            comment.ChangeRequestId,
+            comment.AuthorUserId,
+            comment.AuthorDisplayName,
+            comment.AuthorTeamName,
+            comment.Body,
+            comment.CreatedAtUtc,
+            comment.CabMeetingId);
+
+        return (true, dto, null);
     }
 }

@@ -6,51 +6,54 @@ using SlimCAB.Application.Common;
 using SlimCAB.Application.Features.CabMeeting;
 using SlimCAB.Application.Features.Catalog;
 using SlimCAB.Application.Features.Changes;
+using SlimCAB.Application.Features.Governance;
 using SlimCAB.Domain.Enums;
 using SlimCAB.Domain.Services;
+using SlimCAB.Web.Features.Changes;
 using SlimCAB.Web.Services;
 
 namespace SlimCAB.Web.Features.CabMeeting;
 
 public partial class CabMeetingPage
 {
-    private static readonly string[] StandardConditions =
-    [
-        "Notify Shift Lead",
-        "Coordinate with Dependent Team",
-        "Confirm Maintenance Window",
-        "Verify Backup Before Start"
-    ];
-
     [Inject] private CabMeetingService CabMeetingService { get; set; } = default!;
     [Inject] private ChangeQueryService ChangeQueryService { get; set; } = default!;
     [Inject] private CatalogService CatalogService { get; set; } = default!;
+    [Inject] private CommentSnippetService CommentSnippetService { get; set; } = default!;
     [Inject] private IMeetingSyncService SyncService { get; set; } = default!;
     [Inject] private ICurrentUserAccessor CurrentUserAccessor { get; set; } = default!;
     [Inject] private IOptions<SecurityOptions> SecurityOptionsAccessor { get; set; } = default!;
     [Inject] private IOptions<ChangeSchedulingOptions> SchedulingOptionsAccessor { get; set; } = default!;
+    [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
     [Inject] private AppStateNotifier AppState { get; set; } = default!;
 
     private CurrentUserInfo? _currentUser;
     private bool _isModerator;
+    private bool _canComment;
     private CabMeetingDetailDto? _activeMeeting;
     private CabMeetingPreviewDto? _preview;
     private IReadOnlyList<CabMeetingSummaryDto> _pastMeetings = [];
     private IReadOnlyList<TeamDto> _allTeams = [];
+    private IReadOnlyList<CommentSnippetDto> _commentSnippets = [];
     private IReadOnlyList<DetectedConflict> _focusedConflicts = [];
     private CabMeetingDetailDto? _viewingMinutes;
 
+    private bool _enableTimebox;
     private int _startTimeboxSeconds = 90;
     private bool _groupByTeam;
 
-    private HashSet<string> _selectedConditions = new(StringComparer.OrdinalIgnoreCase);
-    private string _moderatorNotes = string.Empty;
+    private bool _showCommentsPanel;
+    private string _newCommentText = string.Empty;
+    private bool _savingComment;
+
     private IReadOnlyCollection<string> _clarificationTeams = new HashSet<string>();
-    private bool _showParkingLot;
+    private string _clarificationComment = string.Empty;
+    private string? _clarifyError;
+    private bool _showClarifyDialog;
     private bool _showCloseDialog;
-    private bool _showConditionsPanel;
+    private bool _dialogOpen;
     private string _closingNotes = string.Empty;
 
     private int _elapsedSeconds;
@@ -106,7 +109,9 @@ public partial class CabMeetingPage
     {
         _currentUser = await CurrentUserAccessor.GetCurrentUserAsync();
         _isModerator = _currentUser?.Role is UserRole.Moderator or UserRole.Admin;
+        _canComment = _currentUser is not null && _currentUser.Role >= UserRole.TeamMember;
         _allTeams = await CatalogService.GetTeamsAsync();
+        _commentSnippets = await CommentSnippetService.GetSnippetsAsync();
 
         SyncService.OnMeetingChanged += HandleMeetingSyncEvent;
         AppState.OnChangesModified += HandleChangesModified;
@@ -142,7 +147,14 @@ public partial class CabMeetingPage
         {
             _preview = null;
             await LoadFocusedConflictsAsync();
-            EnsureTimerRunning();
+            if (_activeMeeting.TimeboxSecondsPerItem > 0)
+            {
+                EnsureTimerRunning();
+            }
+            else
+            {
+                StopTimer();
+            }
         }
         else
         {
@@ -193,8 +205,7 @@ public partial class CabMeetingPage
             if (_activeMeeting?.CurrentItemId != previousFocusId)
             {
                 _elapsedSeconds = 0;
-                _selectedConditions.Clear();
-                _moderatorNotes = string.Empty;
+                _newCommentText = string.Empty;
             }
             StateHasChanged();
         });
@@ -212,7 +223,8 @@ public partial class CabMeetingPage
     private async Task StartMeetingAsync()
     {
         if (_currentUser is null) return;
-        await CabMeetingService.StartMeetingAsync(_startTimeboxSeconds, _groupByTeam, _currentUser);
+        var timebox = _enableTimebox ? _startTimeboxSeconds : 0;
+        await CabMeetingService.StartMeetingAsync(timebox, _groupByTeam, _currentUser);
         await LoadStateAsync();
         Snackbar.Add("CAB meeting started.", Severity.Success);
     }
@@ -221,8 +233,7 @@ public partial class CabMeetingPage
     {
         if (_activeMeeting is null) return;
         _elapsedSeconds = 0;
-        _selectedConditions.Clear();
-        _moderatorNotes = string.Empty;
+        _newCommentText = string.Empty;
         await CabMeetingService.SetCurrentItemAsync(_activeMeeting.Id, itemId);
     }
 
@@ -238,6 +249,92 @@ public partial class CabMeetingPage
         await JumpToItemAsync(_activeMeeting.Items[_focusedIndex - 1].Id);
     }
 
+    private async Task EditFocusedChangeAsync()
+    {
+        if (_activeMeeting is null || _focusedItem is null) return;
+
+        var parameters = new DialogParameters<QuickAddChangeDialog>
+        {
+            { x => x.ChangeId, _focusedItem.ChangeRequestId }
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true };
+
+        _dialogOpen = true;
+        try
+        {
+            var dialog = await DialogService.ShowAsync<QuickAddChangeDialog>("Edit Change", parameters, options);
+            var result = await dialog.Result;
+            if (result is { Canceled: false })
+            {
+                CabMeetingService.NotifyMeetingChangeUpdated(_activeMeeting.Id);
+                await LoadStateAsync();
+            }
+        }
+        finally
+        {
+            _dialogOpen = false;
+        }
+    }
+
+    private async Task ToggleChecklistItemAsync(string label)
+    {
+        if (!_isModerator || _activeMeeting is null || _focusedItem is null) return;
+        await CabMeetingService.ToggleChecklistItemAsync(_activeMeeting.Id, _focusedItem.Id, label);
+    }
+
+    private void InsertSnippetIntoComment(string content)
+    {
+        _newCommentText = string.IsNullOrWhiteSpace(_newCommentText)
+            ? content
+            : $"{_newCommentText.TrimEnd()}\n{content}";
+    }
+
+    private void InsertSnippetIntoClarify(string content)
+    {
+        _clarificationComment = string.IsNullOrWhiteSpace(_clarificationComment)
+            ? content
+            : $"{_clarificationComment.TrimEnd()}\n{content}";
+    }
+
+    private async Task AddCommentAsync()
+    {
+        if (_activeMeeting is null || _focusedItem is null || _currentUser is null || string.IsNullOrWhiteSpace(_newCommentText))
+        {
+            return;
+        }
+
+        _savingComment = true;
+        try
+        {
+            var (ok, _, error) = await CabMeetingService.AddMeetingCommentAsync(
+                _activeMeeting.Id,
+                _focusedItem.ChangeRequestId,
+                _newCommentText,
+                _currentUser);
+
+            if (!ok)
+            {
+                Snackbar.Add(error ?? "Could not add comment.", Severity.Error);
+                return;
+            }
+
+            _newCommentText = string.Empty;
+            Snackbar.Add("Comment added.", Severity.Success);
+        }
+        finally
+        {
+            _savingComment = false;
+        }
+    }
+
+    private void OpenClarifyOverlay()
+    {
+        _clarifyError = null;
+        _clarificationComment = string.Empty;
+        _clarificationTeams = new HashSet<string>();
+        _showClarifyDialog = true;
+    }
+
     private async Task RecordDecisionAsync(CabItemDecision decision)
     {
         if (_activeMeeting is null || _focusedItem is null || _currentUser is null) return;
@@ -247,8 +344,8 @@ public partial class CabMeetingPage
                 _activeMeeting.Id,
                 _focusedItem.Id,
                 decision,
-                _selectedConditions.ToList(),
-                _moderatorNotes,
+                [],
+                string.Empty,
                 []),
             _currentUser);
 
@@ -259,26 +356,33 @@ public partial class CabMeetingPage
         }
 
         _elapsedSeconds = 0;
-        _selectedConditions.Clear();
-        _moderatorNotes = string.Empty;
+        _newCommentText = string.Empty;
     }
 
-    private async Task ConfirmParkingLotAsync()
+    private async Task ConfirmClarifyAsync()
     {
         if (_activeMeeting is null || _focusedItem is null || _currentUser is null) return;
-        await CabMeetingService.RecordDecisionAsync(
+
+        _clarifyError = null;
+        var result = await CabMeetingService.RecordDecisionAsync(
             new RecordCabDecisionRequest(
                 _activeMeeting.Id,
                 _focusedItem.Id,
                 CabItemDecision.NeedsClarification,
                 [],
-                _moderatorNotes,
+                _clarificationComment,
                 _clarificationTeams.ToList()),
             _currentUser);
 
-        _showParkingLot = false;
+        if (!result.Success)
+        {
+            _clarifyError = result.Error ?? "A clarification comment is required.";
+            return;
+        }
+
+        _showClarifyDialog = false;
         _clarificationTeams = new HashSet<string>();
-        _moderatorNotes = string.Empty;
+        _clarificationComment = string.Empty;
         _elapsedSeconds = 0;
     }
 
@@ -331,14 +435,6 @@ public partial class CabMeetingPage
         Snackbar.Add("Plain text summary copied.", Severity.Info);
     }
 
-    private void ToggleCondition(string chip)
-    {
-        if (!_selectedConditions.Add(chip))
-        {
-            _selectedConditions.Remove(chip);
-        }
-    }
-
     private void ToggleTimerPause() => _timerPaused = !_timerPaused;
 
     private static string GetDecisionIcon(CabItemDecision decision) => decision switch
@@ -353,7 +449,7 @@ public partial class CabMeetingPage
     [JSInvokable]
     public async Task OnMeetingKeyPressed(string key)
     {
-        if (!_isModerator || _activeMeeting is null || _showParkingLot || _showCloseDialog)
+        if (!_isModerator || _activeMeeting is null || _showClarifyDialog || _showCloseDialog || _dialogOpen)
         {
             return;
         }
@@ -370,29 +466,29 @@ public partial class CabMeetingPage
             case "K":
                 await MovePreviousAsync();
                 break;
+            case "e":
+            case "E":
+                await EditFocusedChangeAsync();
+                break;
             case "a":
             case "A":
                 await RecordDecisionAsync(CabItemDecision.Approved);
                 break;
             case "c":
             case "C":
-                _showParkingLot = true;
+                OpenClarifyOverlay();
                 StateHasChanged();
                 break;
             case "d":
             case "D":
                 await RecordDecisionAsync(CabItemDecision.Deferred);
                 break;
-            case "f":
-            case "F":
-                if (_focusedItem is not null)
-                {
-                    await ToggleDiscussionLiveAsync(_focusedItem.ChangeRequestId);
-                }
-                break;
             case " ":
-                ToggleTimerPause();
-                StateHasChanged();
+                if (_activeMeeting.TimeboxSecondsPerItem > 0)
+                {
+                    ToggleTimerPause();
+                    StateHasChanged();
+                }
                 break;
         }
     }

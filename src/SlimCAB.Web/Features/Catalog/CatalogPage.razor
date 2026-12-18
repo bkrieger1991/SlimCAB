@@ -1,8 +1,10 @@
 @page "/catalog"
 @attribute [Authorize]
 @using SlimCAB.Application.Features.Catalog
+@using SlimCAB.Domain.Services
 @inject CatalogService CatalogService
 @inject FreezeWindowService FreezeWindowService
+@inject UrlPatternMatcher UrlPatternMatcher
 @inject ICurrentUserAccessor CurrentUserAccessor
 @inject ISnackbar Snackbar
 @inject AppStateNotifier AppState
@@ -69,6 +71,35 @@
                             </MudTooltip>
                         }
                     </MudItem>
+                    <MudItem xs="12">
+                        <div class="d-flex gap-2 align-center">
+                            <MudTextField @bind-Value="_pendingChecklistItem"
+                                          Label="Moderation Checklist Item"
+                                          Placeholder="e.g. Unit Tests, E2E Tests, Runbook Update"
+                                          Variant="Variant.Outlined"
+                                          Margin="Margin.Dense"
+                                          Immediate="true"
+                                          OnKeyDown="HandleChecklistKeyDown"
+                                          Style="flex: 1;" />
+                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Add" OnClick="AddChecklistItem">
+                                Add Item
+                            </MudButton>
+                        </div>
+                        @if (_sysForm.ChecklistItems.Count > 0)
+                        {
+                            <div class="d-flex flex-wrap gap-1 mt-2">
+                                @for (var i = 0; i < _sysForm.ChecklistItems.Count; i++)
+                                {
+                                    var idx = i;
+                                    var label = _sysForm.ChecklistItems[idx];
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info"
+                                             OnClose="@(() => RemoveChecklistItem(idx))">
+                                        @label
+                                    </MudChip>
+                                }
+                            </div>
+                        }
+                    </MudItem>
                 </MudGrid>
             </MudPaper>
         }
@@ -80,6 +111,7 @@
                 <MudTh>Owner Team</MudTh>
                 <MudTh>Criticality</MudTh>
                 <MudTh>Sites</MudTh>
+                <MudTh>Checklist</MudTh>
                 @if (_isAdmin) { <MudTh>Actions</MudTh> }
             </HeaderContent>
             <RowTemplate>
@@ -98,6 +130,20 @@
                     </MudChip>
                 </MudTd>
                 <MudTd>@string.Join(", ", context.SiteNames)</MudTd>
+                <MudTd>
+                    @if (context.ChecklistItems.Count == 0)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">-</MudText>
+                    }
+                    else
+                    {
+                        <MudTooltip Text="@string.Join(", ", context.ChecklistItems)">
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info">
+                                @($"{context.ChecklistItems.Count} item(s)")
+                            </MudChip>
+                        </MudTooltip>
+                    }
+                </MudTd>
                 @if (_isAdmin)
                 {
                     <MudTd>
@@ -201,10 +247,10 @@
                         </MudSelect>
                     </MudItem>
                     <MudItem xs="12" md="2">
-                        <MudTextField @bind-Value="_rulePattern" Label="Pattern" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="git.internal/erp/*" />
+                        <MudTextField @bind-Value="_rulePattern" Immediate="true" Label="Pattern" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="git.internal/erp/*" />
                     </MudItem>
                     <MudItem xs="12" md="2">
-                        <MudTextField @bind-Value="_ruleLabelTemplate" Label="Label Template" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="Ref #{last}" />
+                        <MudTextField @bind-Value="_ruleLabelTemplate" Immediate="true" Label="Label Template" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="Ref #{last}" />
                     </MudItem>
                     <MudItem xs="12" md="1">
                         <MudNumericField T="int" @bind-Value="_rulePriority" Label="Priority" Variant="Variant.Outlined" Margin="Margin.Dense" />
@@ -216,6 +262,54 @@
                             <MudTooltip Text="Cancel editing and reset form">
                                 <MudIconButton Icon="@Icons.Material.Outlined.Close" aria-label="Cancel editing" OnClick="ResetUrlRuleForm" />
                             </MudTooltip>
+                        }
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudTextField @bind-Value="_ruleTestUrl"
+                                      Immediate="true"
+                                      Label="Test URL (live preview)"
+                                      Placeholder="Paste a real link, e.g. https://tracker.internal/browse/ERP-421"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      Adornment="Adornment.Start"
+                                      AdornmentIcon="@Icons.Material.Outlined.Science" />
+                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-1">
+                            Placeholders: <span class="mono-text">{last}</span> (last URL segment), <span class="mono-text">{1}</span>, <span class="mono-text">{2}</span> (regex capture groups).
+                        </MudText>
+                        @if (!string.IsNullOrWhiteSpace(_rulePattern) || !string.IsNullOrWhiteSpace(_ruleTestUrl))
+                        {
+                            var testResult = UrlPatternMatcher.TestRule(_ruleTestUrl, _rulePattern, _ruleType, _ruleLabelTemplate);
+                            @if (!string.IsNullOrWhiteSpace(testResult.Error))
+                            {
+                                <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Dense="true" Class="mt-2">
+                                    @testResult.Error
+                                </MudAlert>
+                            }
+                            else if (!string.IsNullOrWhiteSpace(_ruleTestUrl))
+                            {
+                                if (testResult.IsMatch)
+                                {
+                                    <MudAlert Severity="Severity.Success" Variant="Variant.Outlined" Dense="true" Class="mt-2">
+                                        <span><strong>Match!</strong> Resolved label: <span class="mono-text">@testResult.SuggestedLabel</span></span>
+                                        @if (testResult.CapturedGroups.Count > 0)
+                                        {
+                                            <span class="ml-3">
+                                                Groups:
+                                                @for (var gi = 0; gi < testResult.CapturedGroups.Count; gi++)
+                                                {
+                                                    <span class="mono-text mr-2">@($"{{{gi + 1}}}={testResult.CapturedGroups[gi]}")</span>
+                                                }
+                                            </span>
+                                        }
+                                    </MudAlert>
+                                }
+                                else
+                                {
+                                    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mt-2">
+                                        No match for this URL with the current pattern.
+                                    </MudAlert>
+                                }
+                            }
                         }
                     </MudItem>
                 </MudGrid>
@@ -421,6 +515,7 @@
     private IReadOnlyList<FreezeWindowDto> _freezeWindows = [];
 
     private SystemFormModel _sysForm = new();
+    private string _pendingChecklistItem = string.Empty;
     private Guid? _editingDepId;
     private Guid? _depSourceId;
     private Guid? _depTargetId;
@@ -432,6 +527,7 @@
     private UrlPatternType _ruleType = UrlPatternType.Prefix;
     private string _rulePattern = string.Empty;
     private string _ruleLabelTemplate = string.Empty;
+    private string _ruleTestUrl = string.Empty;
     private int _rulePriority = 100;
 
     private Guid? _editingFreezeId;
@@ -481,7 +577,7 @@
 
         await CatalogService.UpsertSystemAsync(new UpsertSystemRequest(
             _sysForm.Id, _sysForm.Name, _sysForm.Code, _sysForm.Description,
-            _sysForm.OwnerTeamId, _sysForm.Criticality, _sysForm.SiteIds.ToList()));
+            _sysForm.OwnerTeamId, _sysForm.Criticality, _sysForm.SiteIds.ToList(), _sysForm.ChecklistItems.ToList()));
 
         ResetSystemForm();
         await LoadAllAsync();
@@ -499,8 +595,10 @@
             Description = sys.Description,
             OwnerTeamId = sys.OwnerTeamId,
             Criticality = sys.Criticality,
-            SiteIds = sys.SiteIds.ToHashSet()
+            SiteIds = sys.SiteIds.ToHashSet(),
+            ChecklistItems = sys.ChecklistItems.ToList()
         };
+        _pendingChecklistItem = string.Empty;
     }
 
     private void ResetSystemForm()
@@ -509,6 +607,39 @@
         {
             OwnerTeamId = _teams.FirstOrDefault()?.Id ?? Guid.Empty
         };
+        _pendingChecklistItem = string.Empty;
+    }
+
+    private void HandleChecklistKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            AddChecklistItem();
+        }
+    }
+
+    private void AddChecklistItem()
+    {
+        var clean = _pendingChecklistItem.Trim();
+        if (string.IsNullOrWhiteSpace(clean))
+        {
+            return;
+        }
+
+        if (!_sysForm.ChecklistItems.Any(x => string.Equals(x, clean, StringComparison.OrdinalIgnoreCase)))
+        {
+            _sysForm.ChecklistItems.Add(clean);
+        }
+
+        _pendingChecklistItem = string.Empty;
+    }
+
+    private void RemoveChecklistItem(int index)
+    {
+        if (index >= 0 && index < _sysForm.ChecklistItems.Count)
+        {
+            _sysForm.ChecklistItems.RemoveAt(index);
+        }
     }
 
     private async Task ArchiveSystemAsync(Guid id)
@@ -743,5 +874,6 @@
         public Guid OwnerTeamId { get; set; }
         public SystemCriticality Criticality { get; set; } = SystemCriticality.Medium;
         public IReadOnlyCollection<Guid> SiteIds { get; set; } = new HashSet<Guid>();
+        public List<string> ChecklistItems { get; set; } = [];
     }
 }

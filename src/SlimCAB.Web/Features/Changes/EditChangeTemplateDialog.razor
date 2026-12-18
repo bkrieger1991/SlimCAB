@@ -10,9 +10,9 @@
     <TitleContent>
         <div class="d-flex align-center gap-2">
             <MudIcon Icon="@Icons.Material.Outlined.Edit" Color="Color.Primary" />
-            <MudText Typo="Typo.h6">Edit Recurring Series</MudText>
-            <HelpTip Title="Edit Recurring Series"
-                     Text="Updates apply to future generated occurrences. Drafts already created in Team Drafts can be edited individually." />
+            <MudText Typo="Typo.h6">Edit Change Template</MudText>
+            <HelpTip Title="Edit Change Template"
+                     Text="Changes to a template apply whenever a user selects 'Use Template' to create a new change." />
         </div>
     </TitleContent>
     <DialogContent>
@@ -23,7 +23,7 @@
         else if (_notFound)
         {
             <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
-                Recurring series not found or already archived.
+                Template not found or already archived.
             </MudAlert>
         }
         else
@@ -31,8 +31,8 @@
             <MudGrid Spacing="2">
                 <MudItem xs="12" md="7">
                     <MudTextField @bind-Value="_name"
-                                  Label="Series Name"
-                                  Placeholder="WMS Sprint Release"
+                                  Label="Template Name"
+                                  Placeholder="WMS Maintenance Update"
                                   Variant="Variant.Outlined"
                                   Margin="Margin.Dense"
                                   Required="true" />
@@ -46,7 +46,7 @@
                     </MudSelect>
                 </MudItem>
 
-                <MudItem xs="12">
+                <MudItem xs="12" md="9">
                     <MultiSystemPicker Systems="_systems"
                                        Values="_affectedSystemIds"
                                        ValuesChanged="@(v => _affectedSystemIds = v)"
@@ -54,31 +54,8 @@
                                        Label="Affected Systems (1 or more)"
                                        Required="true" />
                 </MudItem>
-
                 <MudItem xs="12" md="3">
-                    <MudSelect T="RecurrencePattern" @bind-Value="_pattern" Label="Cadence" Variant="Variant.Outlined" Margin="Margin.Dense">
-                        @foreach (var p in Enum.GetValues<RecurrencePattern>())
-                        {
-                            <MudSelectItem T="RecurrencePattern" Value="p">@p</MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudItem>
-                <MudItem xs="12" md="3">
-                    <MudSelect T="DayOfWeek" @bind-Value="_dayOfWeek" Label="Day of Week" Variant="Variant.Outlined" Margin="Margin.Dense">
-                        @foreach (var d in Enum.GetValues<DayOfWeek>())
-                        {
-                            <MudSelectItem T="DayOfWeek" Value="d">@d</MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudItem>
-                <MudItem xs="4" md="2">
-                    <MudNumericField T="int" @bind-Value="_hourUtc" Label="Hour (UTC)" Min="0" Max="23" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                </MudItem>
-                <MudItem xs="4" md="2">
-                    <MudNumericField T="int" @bind-Value="_minuteUtc" Label="Minute (UTC)" Min="0" Max="59" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                </MudItem>
-                <MudItem xs="4" md="2">
-                    <MudNumericField T="int" @bind-Value="_durationMinutes" Label="Duration (min)" Min="5" Max="480" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudNumericField T="int" @bind-Value="_defaultDurationMinutes" Label="Default Duration (min)" Min="5" Max="480" Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </MudItem>
 
                 <MudItem xs="12">
@@ -168,7 +145,7 @@
                    Color="Color.Primary"
                    Disabled="@(_loading || _saving || _notFound || !string.IsNullOrWhiteSpace(_teamBlockMessage))"
                    OnClick="SaveAsync">
-            Save Series
+            Save Template
         </MudButton>
     </DialogActions>
 </MudDialog>
@@ -192,11 +169,7 @@
     private string _name = string.Empty;
     private Guid _teamId;
     private List<Guid> _affectedSystemIds = [];
-    private RecurrencePattern _pattern = RecurrencePattern.Weekly;
-    private DayOfWeek _dayOfWeek = DayOfWeek.Thursday;
-    private int _hourUtc = 17;
-    private int _minuteUtc;
-    private int _durationMinutes = 30;
+    private int _defaultDurationMinutes = 30;
     private string _defaultTitle = string.Empty;
     private string _defaultSummary = string.Empty;
     private ChangeCategory _defaultCategory = ChangeCategory.Standard;
@@ -222,11 +195,7 @@
         _name = template.Name;
         _teamId = template.TeamId;
         _affectedSystemIds = template.AffectedSystems.Select(s => s.Id).ToList();
-        _pattern = template.RecurrencePattern;
-        _dayOfWeek = template.DayOfWeek;
-        _hourUtc = template.StartHourUtc;
-        _minuteUtc = template.StartMinuteUtc;
-        _durationMinutes = template.DurationMinutes;
+        _defaultDurationMinutes = template.DefaultDurationMinutes;
         _defaultTitle = template.DefaultTitle;
         _defaultSummary = template.DefaultSummary;
         _defaultCategory = template.DefaultCategory;
@@ -242,7 +211,7 @@
 
         if (_currentUser is not null && !_currentUser.CanManageTeam(template.TeamId))
         {
-            _teamBlockMessage = "You can only edit recurring series belonging to your own team.";
+            _teamBlockMessage = "You can only edit change templates belonging to your own team.";
         }
 
         _loading = false;
@@ -276,11 +245,7 @@
                 _defaultTitle,
                 _defaultSummary,
                 _defaultRollbackNotes,
-                _pattern,
-                _dayOfWeek,
-                _hourUtc,
-                _minuteUtc,
-                _durationMinutes), _currentUser);
+                _defaultDurationMinutes), _currentUser);
 
             if (!success)
             {
@@ -288,7 +253,7 @@
                 return;
             }
 
-            Snackbar.Add("Recurring series updated.", Severity.Success);
+            Snackbar.Add("Template updated.", Severity.Success);
             AppState.NotifyChangesModified();
             MudDialog.Close(DialogResult.Ok(true));
         }

@@ -4,6 +4,7 @@
 @using SlimCAB.Application.Features.CabMeeting
 @using SlimCAB.Application.Features.Catalog
 @using SlimCAB.Application.Features.Changes
+@using SlimCAB.Application.Features.Governance
 @using SlimCAB.Domain.Services
 
 <PageTitle>CAB Meeting - SlimCAB</PageTitle>
@@ -118,8 +119,12 @@
                         Builds a prioritized agenda from pending outcomes, emergency reviews, and scheduled or TBD changes.
                     </MudText>
 
-                    <MudNumericField T="int" @bind-Value="_startTimeboxSeconds" Label="Timebox per item (seconds)"
-                                     Min="30" Max="600" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
+                    <MudSwitch T="bool" @bind-Value="_enableTimebox" Color="Color.Primary" Label="Enable timebox timer (optional)" Class="mb-2" />
+                    @if (_enableTimebox)
+                    {
+                        <MudNumericField T="int" @bind-Value="_startTimeboxSeconds" Label="Timebox per item (seconds)"
+                                         Min="30" Max="600" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
+                    }
                     <MudSwitch T="bool" Value="_groupByTeam" ValueChanged="OnGroupByTeamChangedAsync" Color="Color.Primary" Label="Group normal changes by team" Class="mb-4" />
 
                     <MudButton Variant="@(_preview is { TotalItems: > 0 } ? Variant.Filled : Variant.Outlined)"
@@ -183,7 +188,7 @@ else
                 <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">Follow Mode</MudChip>
             }
             <HelpTip Title="Spotlight Shortcuts & Live Mode"
-                     Text="Moderators can use J/K to navigate, A to approve, C to park for clarification, D to defer, F to flag discussion, and Space to pause the timer. Participants stay synced live." />
+                     Text="Moderators can use J/K to navigate, E to edit, A to approve, C to request clarification, D to defer, and Space to pause the timer (when enabled). Participants stay synced live." />
         </div>
         <div class="d-flex flex-wrap gap-2">
             @if (_isModerator && _unflaggedStandardPendingCount > 0)
@@ -269,76 +274,171 @@ else
                         <span><strong>Decision:</strong> @_focusedItem.Decision</span>
                     </div>
 
-                    @* Subtle Integrated Timebox *@
-                    <div class="mb-3">
-                        <div class="d-flex align-center justify-space-between mb-1">
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                Timebox: @($"{_elapsedSeconds}s / {_activeMeeting.TimeboxSecondsPerItem}s") @(_timerPaused ? "(Paused)" : string.Empty)
-                            </MudText>
-                            @if (_isModerator)
-                            {
-                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Secondary" OnClick="ToggleTimerPause" Class="pa-0">
-                                    @(_timerPaused ? "Resume (Space)" : "Pause (Space)")
-                                </MudButton>
-                            }
-                        </div>
-                        <MudProgressLinear Value="@TimeboxPercent" Color="@TimeboxColor" Size="Size.Small" Rounded="true" />
-                    </div>
-
-                    @* Moderator Actions & Optional Conditions *@
-                    @if (_isModerator)
+                    @* Deduplicated System Verification Checklist *@
+                    @if (_focusedItem.ChecklistItems.Count > 0)
                     {
-                        @if (_showConditionsPanel || _selectedConditions.Count > 0 || !string.IsNullOrWhiteSpace(_moderatorNotes))
-                        {
-                            <div class="pa-3 mb-3 rounded slimcab-inset">
-                                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-1 d-block">Quick Conditions</MudText>
-                                <div class="d-flex flex-wrap gap-2 mb-2">
-                                    @foreach (var chip in StandardConditions)
+                        var checkedSet = _focusedItem.CheckedChecklistItems.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                        var checkedCount = _focusedItem.ChecklistItems.Count(ci => checkedSet.Contains(ci));
+                        <div class="pa-3 mb-3 rounded slimcab-inset">
+                            <div class="d-flex align-center justify-space-between mb-2">
+                                <div class="d-flex align-center gap-1">
+                                    <MudIcon Icon="@Icons.Material.Outlined.Checklist" Size="Size.Small" Color="Color.Primary" />
+                                    <MudText Typo="Typo.subtitle2">Verification Checklist</MudText>
+                                    <HelpTip Title="System Checklist"
+                                             Text="Combined from all affected systems without duplicates. Optional guide to verify readiness before approving; status is saved in meeting minutes." />
+                                </div>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                    @($"{checkedCount} / {_focusedItem.ChecklistItems.Count} checked")
+                                </MudText>
+                            </div>
+                            <div class="d-flex flex-wrap gap-x-4 gap-y-1">
+                                @foreach (var checkLabel in _focusedItem.ChecklistItems)
+                                {
+                                    var itemText = checkLabel;
+                                    var isChecked = checkedSet.Contains(itemText);
+                                    <MudCheckBox T="bool"
+                                                 Value="isChecked"
+                                                 ValueChanged="@(async _ => await ToggleChecklistItemAsync(itemText))"
+                                                 Disabled="@(!_isModerator)"
+                                                 Color="Color.Success"
+                                                 Dense="true"
+                                                 Label="@itemText" />
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    @* Optional Integrated Timebox *@
+                    @if (_activeMeeting.TimeboxSecondsPerItem > 0)
+                    {
+                        <div class="mb-3">
+                            <div class="d-flex align-center justify-space-between mb-1">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                    Timebox: @($"{_elapsedSeconds}s / {_activeMeeting.TimeboxSecondsPerItem}s") @(_timerPaused ? "(Paused)" : string.Empty)
+                                </MudText>
+                                @if (_isModerator)
+                                {
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Secondary" OnClick="ToggleTimerPause" Class="pa-0">
+                                        @(_timerPaused ? "Resume (Space)" : "Pause (Space)")
+                                    </MudButton>
+                                }
+                            </div>
+                            <MudProgressLinear Value="@TimeboxPercent" Color="@TimeboxColor" Size="Size.Small" Rounded="true" />
+                        </div>
+                    }
+
+                    @* Persistent Comments Panel *@
+                    @if (_showCommentsPanel)
+                    {
+                        <div class="pa-3 mb-3 rounded slimcab-inset">
+                            <div class="d-flex align-center justify-space-between mb-2">
+                                <MudText Typo="Typo.subtitle2">Comments (@_focusedItem.Comments.Count)</MudText>
+                                <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small"
+                                               aria-label="Hide comments"
+                                               OnClick="@(() => _showCommentsPanel = false)" />
+                            </div>
+                            @if (_focusedItem.Comments.Count == 0)
+                            {
+                                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mb-2">
+                                    No comments yet. Add notes, questions, or conditions directly to this change.
+                                </MudText>
+                            }
+                            else
+                            {
+                                <div class="d-flex flex-column gap-2 mb-3" style="max-height: 220px; overflow-y: auto;">
+                                    @foreach (var cm in _focusedItem.Comments)
                                     {
-                                        var selected = _selectedConditions.Contains(chip);
-                                        <MudChip T="string" Size="Size.Small"
-                                                 Color="@(selected ? Color.Primary : Color.Default)"
-                                                 Variant="@(selected ? Variant.Filled : Variant.Outlined)"
-                                                 OnClick="@(() => ToggleCondition(chip))">
-                                            @chip
-                                        </MudChip>
+                                        <div class="pa-2 rounded" style="background-color: var(--sc-bg-surface); border: 1px solid var(--sc-border);">
+                                            <div class="d-flex flex-wrap align-center gap-2 mb-1">
+                                                <MudText Typo="Typo.caption" Style="font-weight: 600;">@cm.AuthorDisplayName</MudText>
+                                                @if (!string.IsNullOrWhiteSpace(cm.AuthorTeamName))
+                                                {
+                                                    <MudText Typo="Typo.caption" Color="Color.Secondary">(@cm.AuthorTeamName)</MudText>
+                                                }
+                                                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mono-text">@cm.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm") UTC</MudText>
+                                                @if (cm.CabMeetingId.HasValue)
+                                                {
+                                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info" Style="height: 18px;">CAB</MudChip>
+                                                }
+                                            </div>
+                                            <MudText Typo="Typo.body2" Style="white-space: pre-wrap;">@cm.Body</MudText>
+                                        </div>
                                     }
                                 </div>
-                                <MudTextField @bind-Value="_moderatorNotes" Label="Moderator Note (optional)" Variant="Variant.Outlined"
-                                              Margin="Margin.Dense" />
-                            </div>
-                        }
+                            }
 
+                            @if (_canComment)
+                            {
+                                @if (_commentSnippets.Count > 0)
+                                {
+                                    <div class="d-flex flex-wrap gap-1 mb-2">
+                                        @foreach (var snippet in _commentSnippets)
+                                        {
+                                            <MudTooltip Text="@snippet.Content">
+                                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Default"
+                                                         OnClick="@(() => InsertSnippetIntoComment(snippet.Content))">
+                                                    + @snippet.Label
+                                                </MudChip>
+                                            </MudTooltip>
+                                        }
+                                    </div>
+                                }
+                                <div class="d-flex gap-2 align-end">
+                                    <MudTextField @bind-Value="_newCommentText"
+                                                  Label="Add a comment"
+                                                  Placeholder="Record a decision note, condition, or follow-up item..."
+                                                  Variant="Variant.Outlined"
+                                                  Margin="Margin.Dense"
+                                                  Lines="2"
+                                                  Style="flex: 1;" />
+                                    <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary"
+                                               StartIcon="@Icons.Material.Outlined.Send"
+                                               Disabled="@(string.IsNullOrWhiteSpace(_newCommentText) || _savingComment)"
+                                               OnClick="AddCommentAsync">
+                                        Post
+                                    </MudButton>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    @* Moderator Actions *@
+                    @if (_isModerator)
+                    {
                         <div class="d-flex flex-wrap align-center justify-space-between gap-2 pt-1">
-                            <div class="d-flex align-center gap-2">
-                                <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ChevronLeft"
-                                           OnClick="MovePreviousAsync" Disabled="@(_focusedIndex <= 0)">
-                                    Prev (K)
-                                </MudButton>
-                                <MudButton Size="Size.Small" Variant="Variant.Outlined" EndIcon="@Icons.Material.Outlined.ChevronRight"
-                                           OnClick="MoveNextAsync" Disabled="@(_focusedIndex >= _activeMeeting.Items.Count - 1)">
-                                    Next (J)
-                                </MudButton>
-                                <MudTooltip Text="Attach approval conditions or a moderator note">
-                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Secondary"
-                                               StartIcon="@Icons.Material.Outlined.NoteAdd"
-                                               OnClick="@(() => _showConditionsPanel = !_showConditionsPanel)">
-                                        Conditions &amp; Note
+                            <div class="d-flex flex-wrap align-center gap-2">
+                                <MudTooltip Text="Move to the previous agenda item (Shortcut: K)">
+                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ChevronLeft"
+                                               OnClick="MovePreviousAsync" Disabled="@(_focusedIndex <= 0)">
+                                        Prev (K)
+                                    </MudButton>
+                                </MudTooltip>
+                                <MudTooltip Text="Move to the next agenda item (Shortcut: J)">
+                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" EndIcon="@Icons.Material.Outlined.ChevronRight"
+                                               OnClick="MoveNextAsync" Disabled="@(_focusedIndex >= _activeMeeting.Items.Count - 1)">
+                                        Next (J)
+                                    </MudButton>
+                                </MudTooltip>
+                                <MudTooltip Text="Edit change details live during the meeting while keeping it in review (Shortcut: E)">
+                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                               StartIcon="@Icons.Material.Outlined.Edit"
+                                               OnClick="EditFocusedChangeAsync">
+                                        Edit (E)
+                                    </MudButton>
+                                </MudTooltip>
+                                <MudTooltip Text="View or add persistent comments and reusable text snippets on this change">
+                                    <MudButton Size="Size.Small"
+                                               Variant="@(_showCommentsPanel ? Variant.Filled : Variant.Outlined)"
+                                               Color="Color.Info"
+                                               StartIcon="@Icons.Material.Outlined.Comment"
+                                               OnClick="@(() => _showCommentsPanel = !_showCommentsPanel)">
+                                        Comments (@_focusedItem.Comments.Count)
                                     </MudButton>
                                 </MudTooltip>
                             </div>
 
                             <div class="d-flex flex-wrap align-center gap-2">
-                                <MudTooltip Text="Request or clear discussion for this change (Shortcut: F)">
-                                    <MudButton Size="Size.Small"
-                                               Variant="@(c.DiscussionRequested ? Variant.Filled : Variant.Outlined)"
-                                               Color="Color.Warning"
-                                               StartIcon="@Icons.Material.Outlined.PanTool"
-                                               OnClick="@(() => ToggleDiscussionLiveAsync(c.Id))">
-                                        @(c.DiscussionRequested ? "Flagged (F)" : "Flag (F)")
-                                    </MudButton>
-                                </MudTooltip>
-                                <MudTooltip Text="@(_isSelfApprovalBlocked ? "Four-eyes policy: another moderator must approve changes you created." : "Approve change")">
+                                <MudTooltip Text="@(_isSelfApprovalBlocked ? "Four-eyes policy: another moderator must approve changes you created." : "Approve this change for execution. Use when details, risks, and rollback plan are acceptable (Shortcut: A).")">
                                     <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success"
                                                Disabled="_isSelfApprovalBlocked"
                                                StartIcon="@Icons.Material.Outlined.ThumbUpOffAlt"
@@ -346,14 +446,14 @@ else
                                         Approve (A)
                                     </MudButton>
                                 </MudTooltip>
-                                <MudTooltip Text="Park change for bilateral clarification between teams (Shortcut: C)">
+                                <MudTooltip Text="Request clarification before approval. Use when open questions need bilateral follow-up between teams — always records a comment and involved teams (Shortcut: C).">
                                     <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning"
                                                StartIcon="@Icons.Material.Outlined.QuestionAnswer"
-                                               OnClick="@(() => _showParkingLot = true)">
-                                        Park (C)
+                                               OnClick="OpenClarifyOverlay">
+                                        Clarify (C)
                                     </MudButton>
                                 </MudTooltip>
-                                <MudTooltip Text="Defer change to a later CAB meeting (Shortcut: D)">
+                                <MudTooltip Text="Defer this change to a later CAB meeting. Use when timing is not right or prerequisites are not ready yet (Shortcut: D).">
                                     <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Secondary"
                                                StartIcon="@Icons.Material.Outlined.EventRepeat"
                                                OnClick="@(() => RecordDecisionAsync(CabItemDecision.Deferred))">
@@ -365,8 +465,17 @@ else
                     }
                     else
                     {
-                        <div class="d-flex justify-end pt-1">
-                            <MudTooltip Text="Request or clear discussion for this change during the meeting">
+                        <div class="d-flex flex-wrap justify-end gap-2 pt-1">
+                            <MudTooltip Text="View or add persistent comments on this change">
+                                <MudButton Size="Size.Small"
+                                           Variant="@(_showCommentsPanel ? Variant.Filled : Variant.Outlined)"
+                                           Color="Color.Info"
+                                           StartIcon="@Icons.Material.Outlined.Comment"
+                                           OnClick="@(() => _showCommentsPanel = !_showCommentsPanel)">
+                                    Comments (@_focusedItem.Comments.Count)
+                                </MudButton>
+                            </MudTooltip>
+                            <MudTooltip Text="Signal that you want to discuss this change live in the CAB meeting. Prevents automatic bulk approval for Standard changes.">
                                 <MudButton Size="Size.Small"
                                            Variant="@(c.DiscussionRequested ? Variant.Filled : Variant.Outlined)"
                                            Color="Color.Warning"
@@ -483,11 +592,14 @@ else
     </MudGrid>
 }
 
-@if (_showParkingLot)
+@if (_showClarifyDialog)
 {
     <MudOverlay Visible="true" DarkBackground="true" ZIndex="1300">
-        <MudPaper Class="pa-5 slimcab-card" Style="width: 440px; max-width: 92vw;">
-            <MudText Typo="Typo.h6" Class="mb-3">Park for Bilateral Clarification</MudText>
+        <MudPaper Class="pa-5 slimcab-card" Style="width: 480px; max-width: 92vw;">
+            <MudText Typo="Typo.h6" Class="mb-1">Request Clarification</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+                Moves the change to Action Required so the involved teams can resolve open questions before approval.
+            </MudText>
             <MudSelect T="string" MultiSelection="true" @bind-SelectedValues="_clarificationTeams" Label="Involved Teams"
                        Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3">
                 @foreach (var t in _allTeams)
@@ -495,10 +607,28 @@ else
                     <MudSelectItem T="string" Value="t.Name">@t.Name</MudSelectItem>
                 }
             </MudSelect>
-            <MudTextField @bind-Value="_moderatorNotes" Label="Clarification Note" Variant="Variant.Outlined" Lines="2" Margin="Margin.Dense" Class="mb-4" />
-            <div class="d-flex justify-end gap-2">
-                <MudButton Variant="Variant.Text" OnClick="@(() => _showParkingLot = false)">Cancel</MudButton>
-                <MudButton Variant="Variant.Filled" Color="Color.Warning" OnClick="ConfirmParkingLotAsync">Park &amp; Next</MudButton>
+            @if (_commentSnippets.Count > 0)
+            {
+                <div class="d-flex flex-wrap gap-1 mb-2">
+                    @foreach (var snippet in _commentSnippets)
+                    {
+                        <MudTooltip Text="@snippet.Content">
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Default"
+                                     OnClick="@(() => InsertSnippetIntoClarify(snippet.Content))">
+                                + @snippet.Label
+                            </MudChip>
+                        </MudTooltip>
+                    }
+                </div>
+            }
+            <MudTextField @bind-Value="_clarificationComment" Label="Clarification Comment (required)" Variant="Variant.Outlined" Lines="3" Margin="Margin.Dense" Required="true" Class="mb-2" />
+            @if (!string.IsNullOrWhiteSpace(_clarifyError))
+            {
+                <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Dense="true" Class="mb-3">@_clarifyError</MudAlert>
+            }
+            <div class="d-flex justify-end gap-2 mt-2">
+                <MudButton Variant="Variant.Text" OnClick="@(() => _showClarifyDialog = false)">Cancel</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Warning" OnClick="ConfirmClarifyAsync">Clarify &amp; Next</MudButton>
             </div>
         </MudPaper>
     </MudOverlay>

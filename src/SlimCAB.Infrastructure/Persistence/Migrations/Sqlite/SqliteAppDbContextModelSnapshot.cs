@@ -207,6 +207,11 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.Sqlite
                     b.Property<Guid>("ChangeRequestId")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CheckedChecklistItemsJson")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ClarificationTeamsCsv")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -303,6 +308,46 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.Sqlite
                     b.HasIndex("ManagedSystemId");
 
                     b.ToTable("ChangeAffectedSystems");
+                });
+
+            modelBuilder.Entity("SlimCAB.Domain.Entities.ChangeComment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AuthorDisplayName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AuthorTeamName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("AuthorUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("CabMeetingId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ChangeRequestId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangeRequestId", "CreatedAtUtc");
+
+                    b.ToTable("ChangeComments");
                 });
 
             modelBuilder.Entity("SlimCAB.Domain.Entities.ChangeReferenceLink", b =>
@@ -555,6 +600,33 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.Sqlite
                     b.ToTable("ChangeTemplateAffectedSystems");
                 });
 
+            modelBuilder.Entity("SlimCAB.Domain.Entities.CommentSnippet", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("CommentSnippets");
+                });
+
             modelBuilder.Entity("SlimCAB.Domain.Entities.FreezeWindow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -695,6 +767,30 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.Sqlite
                         .IsUnique();
 
                     b.ToTable("Sites");
+                });
+
+            modelBuilder.Entity("SlimCAB.Domain.Entities.SystemChecklistItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ManagedSystemId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ManagedSystemId");
+
+                    b.ToTable("SystemChecklistItems");
                 });
 
             modelBuilder.Entity("SlimCAB.Domain.Entities.SystemDependency", b =>
@@ -909,6 +1005,17 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.Sqlite
                     b.Navigation("ManagedSystem");
                 });
 
+            modelBuilder.Entity("SlimCAB.Domain.Entities.ChangeComment", b =>
+                {
+                    b.HasOne("SlimCAB.Domain.Entities.ChangeRequest", "ChangeRequest")
+                        .WithMany("Comments")
+                        .HasForeignKey("ChangeRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ChangeRequest");
+                });
+
             modelBuilder.Entity("SlimCAB.Domain.Entities.ChangeReferenceLink", b =>
                 {
                     b.HasOne("SlimCAB.Domain.Entities.ChangeRequest", "ChangeRequest")
@@ -1018,6 +1125,17 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.Sqlite
                     b.Navigation("OwnerTeam");
                 });
 
+            modelBuilder.Entity("SlimCAB.Domain.Entities.SystemChecklistItem", b =>
+                {
+                    b.HasOne("SlimCAB.Domain.Entities.ManagedSystem", "ManagedSystem")
+                        .WithMany("ChecklistItems")
+                        .HasForeignKey("ManagedSystemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ManagedSystem");
+                });
+
             modelBuilder.Entity("SlimCAB.Domain.Entities.SystemDependency", b =>
                 {
                     b.HasOne("SlimCAB.Domain.Entities.ManagedSystem", "SourceSystem")
@@ -1082,6 +1200,8 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.Sqlite
 
                     b.Navigation("AuditEvents");
 
+                    b.Navigation("Comments");
+
                     b.Navigation("ReferenceLinks");
                 });
 
@@ -1099,6 +1219,8 @@ namespace SlimCAB.Infrastructure.Persistence.Migrations.Sqlite
 
             modelBuilder.Entity("SlimCAB.Domain.Entities.ManagedSystem", b =>
                 {
+                    b.Navigation("ChecklistItems");
+
                     b.Navigation("IncomingDependencies");
 
                     b.Navigation("OutgoingDependencies");

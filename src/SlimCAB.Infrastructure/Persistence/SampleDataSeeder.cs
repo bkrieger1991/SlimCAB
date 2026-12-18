@@ -124,6 +124,26 @@ public sealed class SampleDataSeeder : ISampleDataSeeder
         var systems = new[] { erpCore, mesLine1, mesLabel, wmsCore, ediGw, authSso, dbCluster, netCore, apiOrders, apiBilling, biDwh, portalInt };
         db.ManagedSystems.AddRange(systems);
 
+        void AddChecklist(ManagedSystem sys, params string[] items)
+        {
+            for (var i = 0; i < items.Length; i++)
+            {
+                db.SystemChecklistItems.Add(new SystemChecklistItem
+                {
+                    ManagedSystemId = sys.Id,
+                    Label = items[i],
+                    SortOrder = (i + 1) * 10
+                });
+            }
+        }
+
+        AddChecklist(erpCore, "Unit Tests", "E2E Tests", "Runbook Update", "Backup Verified");
+        AddChecklist(apiBilling, "Unit Tests", "E2E Tests", "Contract Tests");
+        AddChecklist(apiOrders, "Unit Tests", "E2E Tests", "Manual Smoke Test");
+        AddChecklist(mesLine1, "E2E Tests", "Shift Lead Notified", "Backup Verified");
+        AddChecklist(dbCluster, "Backup Verified", "Migration Rollback Tested", "Runbook Update");
+        AddChecklist(wmsCore, "Unit Tests", "Manual Smoke Test", "Runbook Update");
+
         // 5. Directed Acyclic Dependencies (11 edges)
         db.SystemDependencies.AddRange(
             new SystemDependency { SourceSystemId = mesLabel.Id, TargetSystemId = mesLine1.Id, DependencyType = DependencyType.DependsOn, Notes = "Receives print triggers per work order" },
@@ -663,7 +683,32 @@ public sealed class SampleDataSeeder : ISampleDataSeeder
         }
         db.CabMeetings.AddRange(closedMeetings);
 
-        // 10. 3 Recurring Change Series
+        if (changes.Count > 0)
+        {
+            db.ChangeComments.Add(new ChangeComment
+            {
+                ChangeRequestId = changes[0].Id,
+                AuthorUserId = primaryActor.Id,
+                AuthorDisplayName = primaryActor.DisplayName,
+                AuthorTeamName = teams.FirstOrDefault(t => t.Id == adminTeamId)?.Name ?? "IT",
+                Body = "Pre-change check completed. Monitoring dashboards are ready.",
+                CreatedAtUtc = now.AddDays(-2)
+            });
+            if (changes.Count > 1)
+            {
+                db.ChangeComments.Add(new ChangeComment
+                {
+                    ChangeRequestId = changes[1].Id,
+                    AuthorUserId = primaryActor.Id,
+                    AuthorDisplayName = primaryActor.DisplayName,
+                    AuthorTeamName = teams.FirstOrDefault(t => t.Id == adminTeamId)?.Name ?? "IT",
+                    Body = "Coordinated with operations lead for the target maintenance window.",
+                    CreatedAtUtc = now.AddDays(-1)
+                });
+            }
+        }
+
+        // 10. 3 Change Templates
         var tpl1 = new ChangeTemplate
         {
             Name = "WMS Sprint Release",

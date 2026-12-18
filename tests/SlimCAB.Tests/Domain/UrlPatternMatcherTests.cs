@@ -92,4 +92,44 @@ public class UrlPatternMatcherTests
 
         Assert.Null(_matcher.Match("https://other.internal/docs/page", rules));
     }
+
+    [Fact]
+    public void TestRule_EvaluatesPrefixRegexGroupsAndSyntaxErrors()
+    {
+        var prefixHit = _matcher.TestRule(
+            "https://git.internal/erp/order-sync",
+            "git.internal/erp/*",
+            UrlPatternType.Prefix,
+            "ERP #{last}");
+        Assert.True(prefixHit.IsMatch);
+        Assert.Equal("ERP #order-sync", prefixHit.SuggestedLabel);
+        Assert.Null(prefixHit.Error);
+
+        var regexHit = _matcher.TestRule(
+            "https://tracker.internal/browse/ERP-778",
+            @"tracker\.internal/browse/([A-Z]+)-(\d+)",
+            UrlPatternType.Regex,
+            "{1} Ticket #{2}");
+        Assert.True(regexHit.IsMatch);
+        Assert.Equal("ERP Ticket #778", regexHit.SuggestedLabel);
+        Assert.Equal(["ERP", "778"], regexHit.CapturedGroups);
+        Assert.Null(regexHit.Error);
+
+        var noMatch = _matcher.TestRule(
+            "https://other.internal/browse/123",
+            @"tracker\.internal/browse/(ERP-\d+)",
+            UrlPatternType.Regex,
+            "{1}");
+        Assert.False(noMatch.IsMatch);
+        Assert.Null(noMatch.Error);
+
+        var invalidRegex = _matcher.TestRule(
+            "",
+            "[invalid(regex",
+            UrlPatternType.Regex,
+            "{1}");
+        Assert.False(invalidRegex.IsMatch);
+        Assert.NotNull(invalidRegex.Error);
+        Assert.Contains("Invalid regex", invalidRegex.Error);
+    }
 }

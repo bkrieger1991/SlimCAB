@@ -10,8 +10,8 @@ SlimCAB separates **permissions** (what a user is allowed to do) from **organiza
 
 * **Role (`UserRole`):** Controls access across UI components, Razor pages, and HTTP endpoints via ASP.NET Core authorization policies (`AuthPolicies`). Each user holds exactly one role.
 * **Team (`Team`):** Represents an engineering or operational team (e.g., *ERP & Finance*, *MES Production*, *Infrastructure*).
-  * **Team-Ownership Scoping for `TeamMember`:** Users with the `TeamMember` role can only create, edit, schedule, record outcomes for, and manage recurring series belonging to **their own assigned team** (enforced both in the UI and server-side in `ChangeCommandService` and `ChangeTemplateService`). A `TeamMember` without an assigned team cannot create new changes or series until an administrator assigns a team.
-  * **Cross-Team Operations:** `Moderator` and `Admin` users can create, edit, schedule, and manage changes and recurring series for any team. Cross-team `Discussion Requested` flagging and `Flag as Incident Cause` remain available to all `TeamMember`+ users, and `Duplicate` creates the new draft under the acting `TeamMember`'s own team.
+  * **Team-Ownership Scoping for `TeamMember`:** Users with the `TeamMember` role can only create, edit, schedule, record outcomes for, and manage change templates belonging to **their own assigned team** (enforced both in the UI and server-side in `ChangeCommandService` and `ChangeTemplateService`). A `TeamMember` without an assigned team cannot create new changes or templates until an administrator assigns a team.
+  * **Cross-Team Operations:** `Moderator` and `Admin` users can create, edit, schedule, and manage changes and templates for any team. Cross-team comments, `Discussion Requested` flagging, and `Flag as Incident Cause` remain available to all `TeamMember`+ users, and `Duplicate` creates the new draft under the acting `TeamMember`'s own team.
   * **Workflow Ergonomics:**
     * Locked/pre-filled `Submitting Team` in the *New Change* dialog for `TeamMember` users (selectable across all teams for `Moderator`/`Admin`)
     * Optional *My Team Only* filter in *Team Drafts*
@@ -37,28 +37,30 @@ Roles are defined in `SlimCAB.Domain.Enums.UserRole` as an ascending hierarchy. 
 
 ## 3. Detailed Permission Matrix
 
-### 3.1 Changes, Drafts & Recurring Series (`/`, `/changes/{Id}`)
+### 3.1 Changes, Drafts & Templates (`/`, `/changes/{Id}`)
 
 | Action / View | `Viewer` | `TeamMember` | `Moderator` | `Admin` |
 | :--- | :---: | :---: | :---: | :---: |
-| View *Upcoming*, *Team Drafts*, *Calendar*, *Action Required* | Yes | Yes | Yes | Yes |
+| View *Upcoming*, *Team Drafts*, *Calendar*, *Action Required*, *Templates*, comments | Yes | Yes | Yes | Yes |
 | View change details, conflict alerts, and `Audit History` | Yes | Yes | Yes | Yes |
-| Create change (`New Change`), save as draft, schedule & edit | No | Own team | All teams | All teams |
+| Create change (`New Change` / `Use Template`), save as draft, schedule & edit | No | Own team | All teams | All teams |
 | Duplicate change (`Duplicate` -> new draft) | No | Into own team | Yes | Yes |
+| Add persistent comments (with optional admin-managed snippets) | No | Yes | Yes | Yes |
 | Toggle `Discussion Requested` | No | Yes | Yes | Yes |
 | Submit outcomes (`Completed`, `Rolled Back`, `Reschedule`) | No | Own team | All teams | All teams |
-| Create, edit, generate drafts, skip occurrence, archive recurring series | No | Own team | All teams | All teams |
+| Create, edit, and archive change templates | No | Own team | All teams | All teams |
 
 ### 3.2 CAB Meeting (`/cab-meeting`)
 
 | Action / View | `Viewer` | `TeamMember` | `Moderator` | `Admin` |
 | :--- | :---: | :---: | :---: | :---: |
-| Follow live meeting in real time and view/copy past minutes | Yes | Yes | Yes | Yes |
-| Toggle `Discussion Requested` live during an active meeting | No | Yes | Yes | Yes |
-| Start meeting (`Start CAB Meeting`) and close meeting (`Close CAB Meeting`) | No | No | Yes | Yes |
-| Navigate Spotlight items, use keyboard shortcuts (`J`, `K`, `A`, `C`, `D`, `F`, `Space`), pause timer | No | No | Yes | Yes |
-| Record decisions (`Approve`, `Park for Clarification`, `Defer`, `Reject`) & conditions/notes | No | No | Yes | Yes |
-| Bulk-approve unflagged standard changes (`Approve All Remaining`) | No | No | Yes | Yes |
+| Follow live meeting in real time, view checklist/comments, and view/copy past minutes | Yes | Yes | Yes | Yes |
+| Toggle `Request Discussion` live during an active meeting | No | Yes | Yes | Yes |
+| Add persistent comments live during an active meeting | No | Yes | Yes | Yes |
+| Start meeting (`Start CAB Meeting`, optional timebox) and close meeting (`Close Meeting`) | No | No | Yes | Yes |
+| Navigate Spotlight items, edit focused change (`E`), check system checklist items, keyboard shortcuts (`J`, `K`, `E`, `A`, `C`, `D`, `Space`) | No | No | Yes | Yes |
+| Record decisions (`Approve`, `Clarify` with required comment & teams, `Defer`) | No | No | Yes | Yes |
+| Bulk-approve unflagged standard changes (`Approve Remaining Standard`) | No | No | Yes | Yes |
 | Confirm team checklist (`Confirm 0` / `Confirmed: No Changes`) | No | No | Yes | Yes |
 
 > **Four-Eyes Principle Exception:** When `Security:EnforceFourEyesPrinciple = true` is enabled, neither `Moderator` nor `Admin` may approve a `Normal` or `Emergency` change they created themselves. `Standard` changes are exempt from this restriction.
@@ -93,6 +95,7 @@ Protected by `[Authorize(Policy = AuthPolicies.Admin)]` (`Admin` only):
 
 * Create, edit, and archive teams
 * Create local users, toggle account active status, assign roles, and update team assignments
+* Create, edit, and archive reusable `Comment Snippets` for change and CAB meeting comments
 * Inspect the security audit log (`Security` tab)
 * View security posture and copy passive feed URLs
 * Trigger sample evaluation data seeding (`Sample Data`)

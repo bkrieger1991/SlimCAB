@@ -220,6 +220,39 @@ public sealed class DatabaseInitializer
             }
         }
 
+        if (!await db.CommentSnippets.AnyAsync(ct))
+        {
+            db.CommentSnippets.AddRange(
+                new CommentSnippet
+                {
+                    Label = "Notify Shift Lead",
+                    Content = "Notify shift lead before starting execution.",
+                    SortOrder = 10,
+                    IsActive = true
+                },
+                new CommentSnippet
+                {
+                    Label = "Coordinate Dependent Team",
+                    Content = "Coordinate timing with dependent system owners before rollout.",
+                    SortOrder = 20,
+                    IsActive = true
+                },
+                new CommentSnippet
+                {
+                    Label = "Confirm Maintenance Window",
+                    Content = "Confirm maintenance window and user communication prior to start.",
+                    SortOrder = 30,
+                    IsActive = true
+                },
+                new CommentSnippet
+                {
+                    Label = "Verify Backup",
+                    Content = "Verify recent backup and rollback readiness before execution.",
+                    SortOrder = 40,
+                    IsActive = true
+                });
+        }
+
         await db.SaveChangesAsync(ct);
     }
 

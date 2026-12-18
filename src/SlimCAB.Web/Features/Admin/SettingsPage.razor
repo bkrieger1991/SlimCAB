@@ -3,10 +3,12 @@
 @using Microsoft.Extensions.Options
 @using SlimCAB.Application.Features.Admin
 @using SlimCAB.Application.Features.Catalog
+@using SlimCAB.Application.Features.Governance
 @using SlimCAB.Infrastructure.Persistence
 @using SlimCAB.Web.Endpoints
 @inject CatalogService CatalogService
 @inject UserAdminService UserAdminService
+@inject CommentSnippetService CommentSnippetService
 @inject SecurityAuditQueryService SecurityAuditQueryService
 @inject ICurrentUserAccessor CurrentUserAccessor
 @inject IOptions<AuthOptions> AuthOptionsAccessor
@@ -269,13 +271,77 @@
             </MudTable>
         </MudPaper>
     </MudTabPanel>
+
+    <MudTabPanel Text="Comment Snippets" Icon="@Icons.Material.Outlined.Quickreply">
+        <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+            <MudText Typo="Typo.subtitle1" Class="mb-1">@(_editingSnippetId.HasValue ? "Edit Comment Snippet" : "Add Comment Snippet")</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+                Reusable 1-click text blocks shown above comment inputs in CAB meetings and on change detail pages.
+            </MudText>
+            <MudGrid>
+                <MudItem xs="12" md="3">
+                    <MudTextField @bind-Value="_snippetLabel" Label="Button Label" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="Notify Shift Lead" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="_snippetContent" Label="Snippet Text" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="Notify shift lead before starting execution." />
+                </MudItem>
+                <MudItem xs="12" md="1">
+                    <MudNumericField T="int" @bind-Value="_snippetSortOrder" Label="Order" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" md="2" Class="d-flex align-center gap-2">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSnippetAsync" FullWidth="true">
+                        @(_editingSnippetId.HasValue ? "Save" : "Add")
+                    </MudButton>
+                    @if (_editingSnippetId.HasValue)
+                    {
+                        <MudTooltip Text="Cancel editing and reset form">
+                            <MudIconButton Icon="@Icons.Material.Outlined.Close" aria-label="Cancel editing" OnClick="ResetSnippetForm" />
+                        </MudTooltip>
+                    }
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+
+        <MudTable Items="_commentSnippets" Dense="true" Hover="true" Elevation="0" Class="slimcab-card">
+            <HeaderContent>
+                <MudTh>Order</MudTh>
+                <MudTh>Label</MudTh>
+                <MudTh>Text</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.SortOrder</MudTd>
+                <MudTd><MudText Typo="Typo.body2" Style="font-weight: 600;">@context.Label</MudText></MudTd>
+                <MudTd>@context.Content</MudTd>
+                <MudTd>
+                    <div class="d-flex align-center">
+                        <MudTooltip Text="Edit comment snippet">
+                            <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" aria-label="Edit comment snippet" OnClick="@(() => EditSnippet(context))" />
+                        </MudTooltip>
+                        <MudTooltip Text="Archive comment snippet">
+                            <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" aria-label="Archive comment snippet" OnClick="@(() => ArchiveSnippetAsync(context.Id))" />
+                        </MudTooltip>
+                    </div>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">No comment snippets configured.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudTabPanel>
 </MudTabs>
 
 @code {
     private CurrentUserInfo? _currentUser;
     private IReadOnlyList<TeamDto> _teams = [];
     private IReadOnlyList<AppUserDto> _users = [];
+    private IReadOnlyList<CommentSnippetDto> _commentSnippets = [];
     private IReadOnlyList<SecurityAuditEntryDto> _securityEvents = [];
+
+    private Guid? _editingSnippetId;
+    private string _snippetLabel = string.Empty;
+    private string _snippetContent = string.Empty;
+    private int _snippetSortOrder = 100;
 
     private Guid? _editingTeamId;
     private string _teamCode = string.Empty;
@@ -324,11 +390,56 @@
     {
         _teams = await CatalogService.GetTeamsAsync();
         _users = await UserAdminService.GetUsersAsync();
+        _commentSnippets = await CommentSnippetService.GetSnippetsAsync();
         _securityEvents = await SecurityAuditQueryService.GetRecentAsync(50);
         if (_newTeamId is null && _teams.Count > 0)
         {
             _newTeamId = _teams[0].Id;
         }
+    }
+
+    private async Task SaveSnippetAsync()
+    {
+        var isEdit = _editingSnippetId.HasValue;
+        var (ok, _, error) = await CommentSnippetService.UpsertSnippetAsync(
+            new UpsertCommentSnippetRequest(_editingSnippetId, _snippetLabel, _snippetContent, _snippetSortOrder));
+
+        if (!ok)
+        {
+            Snackbar.Add(error ?? "Could not save comment snippet.", Severity.Warning);
+            return;
+        }
+
+        ResetSnippetForm();
+        await LoadAllAsync();
+        Snackbar.Add(isEdit ? "Comment snippet updated." : "Comment snippet added.", Severity.Success);
+    }
+
+    private void EditSnippet(CommentSnippetDto snippet)
+    {
+        _editingSnippetId = snippet.Id;
+        _snippetLabel = snippet.Label;
+        _snippetContent = snippet.Content;
+        _snippetSortOrder = snippet.SortOrder;
+    }
+
+    private void ResetSnippetForm()
+    {
+        _editingSnippetId = null;
+        _snippetLabel = string.Empty;
+        _snippetContent = string.Empty;
+        _snippetSortOrder = 100;
+    }
+
+    private async Task ArchiveSnippetAsync(Guid id)
+    {
+        await CommentSnippetService.ArchiveSnippetAsync(id);
+        if (_editingSnippetId == id)
+        {
+            ResetSnippetForm();
+        }
+        await LoadAllAsync();
+        Snackbar.Add("Comment snippet archived.", Severity.Info);
     }
 
     private async Task SaveTeamAsync()

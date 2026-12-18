@@ -168,7 +168,8 @@ public enum AuditEventType
     RoleChanged = 22,
     ReportExported = 23,
     CatalogUpdated = 24,
-    FreezeWindowUpdated = 25
+    FreezeWindowUpdated = 25,
+    CommentAdded = 26
 }
 
 /// <summary>

@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<CabMeetingService>();
         services.AddScoped<IncidentLookupService>();
         services.AddScoped<GovernanceReportService>();
+        services.AddScoped<CommentSnippetService>();
 
         return services;
     }

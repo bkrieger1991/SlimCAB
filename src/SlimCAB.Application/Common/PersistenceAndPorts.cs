@@ -13,12 +13,14 @@ public interface IAppDbContext : IAsyncDisposable, IDisposable
     DbSet<Site> Sites { get; }
     DbSet<ManagedSystem> ManagedSystems { get; }
     DbSet<SystemSite> SystemSites { get; }
+    DbSet<SystemChecklistItem> SystemChecklistItems { get; }
     DbSet<SystemDependency> SystemDependencies { get; }
     DbSet<UrlMatchRule> UrlMatchRules { get; }
     DbSet<ChangeRequest> ChangeRequests { get; }
     DbSet<ChangeAffectedSystem> ChangeAffectedSystems { get; }
     DbSet<ChangeAffectedSite> ChangeAffectedSites { get; }
     DbSet<ChangeReferenceLink> ChangeReferenceLinks { get; }
+    DbSet<ChangeComment> ChangeComments { get; }
     DbSet<ChangeTemplate> ChangeTemplates { get; }
     DbSet<ChangeTemplateAffectedSystem> ChangeTemplateAffectedSystems { get; }
     DbSet<CabMeeting> CabMeetings { get; }
@@ -27,6 +29,7 @@ public interface IAppDbContext : IAsyncDisposable, IDisposable
     DbSet<FreezeWindow> FreezeWindows { get; }
     DbSet<FreezeWindowSite> FreezeWindowSites { get; }
     DbSet<FreezeWindowSystem> FreezeWindowSystems { get; }
+    DbSet<CommentSnippet> CommentSnippets { get; }
     DbSet<AuditEvent> AuditEvents { get; }
     DbSet<AppUser> AppUsers { get; }
 
