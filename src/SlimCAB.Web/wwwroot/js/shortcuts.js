@@ -72,5 +72,21 @@ window.slimCab = {
             document.removeEventListener('keydown', window._slimCabMeetingKeyHandler);
             window._slimCabMeetingKeyHandler = null;
         }
+    },
+
+    submitLogout: function () {
+        const meta = document.querySelector('meta[name="request-verification-token"]');
+        const form = document.createElement('form');
+        form.method = 'post';
+        form.action = '/auth/logout';
+        if (meta && meta.content) {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = '__RequestVerificationToken';
+            input.value = meta.content;
+            form.appendChild(input);
+        }
+        document.body.appendChild(form);
+        form.submit();
     }
 };

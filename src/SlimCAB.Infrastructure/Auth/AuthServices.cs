@@ -69,6 +69,8 @@ public sealed record ChangePasswordResult(
 /// </summary>
 public sealed class LocalAuthService
 {
+    internal static readonly SemaphoreSlim InitAdminLock = new(1, 1);
+
     private readonly IDbContextFactory<AppDbContext> _dbFactory;
     private readonly IOptions<SecurityOptions> _securityOptions;
     private readonly IAuditWriter _auditWriter;
@@ -88,6 +90,96 @@ public sealed class LocalAuthService
         _auditWriter = auditWriter;
         _clock = clock;
         _passwordValidator = passwordValidator;
+    }
+
+    public async Task<bool> NeedsInitializationAsync(CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        return !await db.AppUsers.AnyAsync(u => u.Role == UserRole.Admin && u.IsActive, cancellationToken);
+    }
+
+    public async Task<(bool Success, ClaimsPrincipal? Principal, IReadOnlyList<string> Errors)> InitializeFirstAdminAsync(
+        string username,
+        string displayName,
+        string email,
+        string password,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedUsername = (username ?? string.Empty).Trim();
+        var cleanDisplayName = (displayName ?? string.Empty).Trim();
+        var cleanEmail = (email ?? string.Empty).Trim();
+
+        var errors = new List<string>();
+        if (normalizedUsername.Length < 3 || normalizedUsername.Length > 64)
+        {
+            errors.Add("Username must be between 3 and 64 characters long.");
+        }
+        if (string.IsNullOrWhiteSpace(cleanDisplayName))
+        {
+            errors.Add("Display name is required.");
+        }
+
+        var (policyValid, policyErrors) = _passwordValidator.Validate(password);
+        if (!policyValid)
+        {
+            errors.AddRange(policyErrors);
+        }
+
+        if (errors.Count > 0)
+        {
+            return (false, null, errors);
+        }
+
+        await InitAdminLock.WaitAsync(cancellationToken);
+        try
+        {
+            await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+            if (await db.AppUsers.AnyAsync(u => u.Role == UserRole.Admin && u.IsActive, cancellationToken))
+            {
+                return (false, null, ["System is already initialized."]);
+            }
+
+            if (await db.AppUsers.AnyAsync(u => u.Username == normalizedUsername, cancellationToken))
+            {
+                return (false, null, ["Username is already taken."]);
+            }
+
+            var defaultTeamId = await db.Teams
+                .Where(t => t.IsActive)
+                .Select(t => (Guid?)t.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            var admin = new AppUser
+            {
+                Username = normalizedUsername,
+                DisplayName = cleanDisplayName,
+                Email = cleanEmail,
+                Role = UserRole.Admin,
+                TeamId = defaultTeamId,
+                IsLocalAccount = true,
+                MustChangePassword = false,
+                SecurityStamp = Guid.NewGuid().ToString("N"),
+                IsActive = true,
+                CreatedAtUtc = _clock.UtcNow
+            };
+            admin.PasswordHash = _hasher.HashPassword(admin, password);
+            db.AppUsers.Add(admin);
+            await db.SaveChangesAsync(cancellationToken);
+
+            admin = await db.AppUsers.Include(u => u.Team).FirstAsync(u => u.Id == admin.Id, cancellationToken);
+            var actor = ToCurrentUserInfo(admin);
+            _auditWriter.Record(db, AuditEventType.UserCreated, nameof(AppUser), admin.Id, actor,
+                "Initial local administrator created via setup");
+            _auditWriter.Record(db, AuditEventType.LoginSucceeded, nameof(AppUser), admin.Id, actor,
+                "Initial administrator signed in");
+            await db.SaveChangesAsync(cancellationToken);
+
+            return (true, BuildPrincipal(admin, CookieAuthenticationDefaults.AuthenticationScheme), []);
+        }
+        finally
+        {
+            InitAdminLock.Release();
+        }
     }
 
     public async Task<ClaimsPrincipal?> AuthenticateAsync(
@@ -196,6 +288,11 @@ public sealed class LocalAuthService
         if (currentCheck == PasswordVerificationResult.Failed)
         {
             return new ChangePasswordResult(false, null, ["Current password is incorrect."]);
+        }
+
+        if (_hasher.VerifyHashedPassword(user, user.PasswordHash, newPassword) != PasswordVerificationResult.Failed)
+        {
+            return new ChangePasswordResult(false, null, ["New password must differ from the current password."]);
         }
 
         user.PasswordHash = _hasher.HashPassword(user, newPassword);
@@ -416,8 +513,17 @@ public static class AuthRegistrationExtensions
                             .GetRequiredService<IAuditWriter>();
 
                         var subject = context.Principal.FindFirstValue("sub")
-                            ?? context.Principal.FindFirstValue(ClaimTypes.NameIdentifier)
-                            ?? string.Empty;
+                            ?? context.Principal.FindFirstValue(ClaimTypes.NameIdentifier);
+                        if (string.IsNullOrWhiteSpace(subject))
+                        {
+                            context.Fail("Missing sub claim.");
+                            return;
+                        }
+
+                        var issuer = context.Principal.FindFirstValue("iss")
+                            ?? settings.Authority;
+                        var scopedSubject = $"{issuer}|{subject}";
+
                         var displayName = context.Principal.FindFirstValue(settings.NameClaimType)
                             ?? context.Principal.FindFirstValue("preferred_username")
                             ?? "User";
@@ -428,73 +534,116 @@ public static class AuthRegistrationExtensions
                         var role = ResolveHighestRole(context.Principal, settings);
                         var teamClaim = context.Principal.FindFirstValue(settings.TeamClaimType);
 
-                        await using var db = await dbFactory.CreateDbContextAsync(context.HttpContext.RequestAborted);
-                        var user = await db.AppUsers
-                            .Include(u => u.Team)
-                            .FirstOrDefaultAsync(u => u.ExternalSubject == subject && !u.IsLocalAccount);
-
-                        Guid? resolvedTeamId = user?.TeamId;
-                        if (!string.IsNullOrWhiteSpace(teamClaim))
+                        await LocalAuthService.InitAdminLock.WaitAsync(context.HttpContext.RequestAborted);
+                        try
                         {
-                            var matchedTeam = await db.Teams
-                                .FirstOrDefaultAsync(t => t.IsActive && (t.Name == teamClaim || t.ShortCode == teamClaim));
-                            if (matchedTeam is not null)
+                            await using var db = await dbFactory.CreateDbContextAsync(context.HttpContext.RequestAborted);
+                            var user = await db.AppUsers
+                                .Include(u => u.Team)
+                                .FirstOrDefaultAsync(
+                                    u => !u.IsLocalAccount && (u.ExternalSubject == scopedSubject || u.ExternalSubject == subject),
+                                    context.HttpContext.RequestAborted);
+
+                            if (user is { IsActive: false })
                             {
-                                resolvedTeamId = matchedTeam.Id;
+                                var blockedActor = new CurrentUserInfo(
+                                    user.Id, user.Username, user.DisplayName, user.Email,
+                                    user.Role, user.TeamId, user.Team?.Name ?? string.Empty, false);
+                                auditWriter.Record(db, AuditEventType.LoginFailed, nameof(AppUser), user.Id, blockedActor,
+                                    "Deactivated OIDC user sign-in blocked");
+                                await db.SaveChangesAsync(context.HttpContext.RequestAborted);
+                                context.Fail("Account inactive.");
+                                context.Response.Redirect("/auth/access-denied");
+                                context.HandleResponse();
+                                return;
                             }
+
+                            var needsInitialAdmin = !await db.AppUsers.AnyAsync(
+                                u => u.Role == UserRole.Admin && u.IsActive,
+                                context.HttpContext.RequestAborted);
+                            if (needsInitialAdmin)
+                            {
+                                role = UserRole.Admin;
+                            }
+
+                            Guid? resolvedTeamId = user?.TeamId;
+                            if (!string.IsNullOrWhiteSpace(teamClaim))
+                            {
+                                var matchedTeam = await db.Teams
+                                    .FirstOrDefaultAsync(t => t.IsActive && (t.Name == teamClaim || t.ShortCode == teamClaim),
+                                        context.HttpContext.RequestAborted);
+                                if (matchedTeam is not null)
+                                {
+                                    resolvedTeamId = matchedTeam.Id;
+                                }
+                            }
+
+                            resolvedTeamId ??= await db.Teams
+                                .Where(t => t.IsActive)
+                                .Select(t => (Guid?)t.Id)
+                                .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+
+                            if (user is null)
+                            {
+                                user = new AppUser
+                                {
+                                    ExternalSubject = scopedSubject,
+                                    Username = username,
+                                    DisplayName = displayName,
+                                    Email = email,
+                                    Role = role,
+                                    TeamId = resolvedTeamId,
+                                    IsLocalAccount = false,
+                                    SecurityStamp = Guid.NewGuid().ToString("N"),
+                                    IsActive = true,
+                                    CreatedAtUtc = DateTime.UtcNow
+                                };
+                                db.AppUsers.Add(user);
+                            }
+                            else
+                            {
+                                if (string.Equals(user.ExternalSubject, subject, StringComparison.Ordinal))
+                                {
+                                    user.ExternalSubject = scopedSubject;
+                                }
+                                user.DisplayName = displayName;
+                                user.Email = email;
+                                if (needsInitialAdmin)
+                                {
+                                    user.Role = UserRole.Admin;
+                                }
+                                else if (settings.GroupToRoleMapping.Count > 0)
+                                {
+                                    user.Role = role;
+                                }
+                                if (resolvedTeamId.HasValue && user.TeamId is null)
+                                {
+                                    user.TeamId = resolvedTeamId;
+                                }
+                                if (string.IsNullOrWhiteSpace(user.SecurityStamp))
+                                {
+                                    user.SecurityStamp = Guid.NewGuid().ToString("N");
+                                }
+                            }
+
+                            await db.SaveChangesAsync(context.HttpContext.RequestAborted);
+                            user = await db.AppUsers.Include(u => u.Team).FirstAsync(u => u.Id == user.Id, context.HttpContext.RequestAborted);
+
+                            var actor = new CurrentUserInfo(
+                                user.Id, user.Username, user.DisplayName, user.Email,
+                                user.Role, user.TeamId, user.Team?.Name ?? string.Empty, false);
+                            var summary = needsInitialAdmin
+                                ? "OIDC login succeeded (initial administrator provisioned)"
+                                : "OIDC login succeeded";
+                            auditWriter.Record(db, AuditEventType.LoginSucceeded, nameof(AppUser), user.Id, actor, summary);
+                            await db.SaveChangesAsync(context.HttpContext.RequestAborted);
+
+                            context.Principal = LocalAuthService.BuildPrincipal(user, OpenIdConnectDefaults.AuthenticationScheme);
                         }
-
-                        resolvedTeamId ??= await db.Teams
-                            .Where(t => t.IsActive)
-                            .Select(t => (Guid?)t.Id)
-                            .FirstOrDefaultAsync();
-
-                        if (user is null)
+                        finally
                         {
-                            user = new AppUser
-                            {
-                                ExternalSubject = subject,
-                                Username = username,
-                                DisplayName = displayName,
-                                Email = email,
-                                Role = role,
-                                TeamId = resolvedTeamId,
-                                IsLocalAccount = false,
-                                SecurityStamp = Guid.NewGuid().ToString("N"),
-                                IsActive = true,
-                                CreatedAtUtc = DateTime.UtcNow
-                            };
-                            db.AppUsers.Add(user);
+                            LocalAuthService.InitAdminLock.Release();
                         }
-                        else
-                        {
-                            user.DisplayName = displayName;
-                            user.Email = email;
-                            if (settings.GroupToRoleMapping.Count > 0)
-                            {
-                                user.Role = role;
-                            }
-                            if (resolvedTeamId.HasValue && user.TeamId is null)
-                            {
-                                user.TeamId = resolvedTeamId;
-                            }
-                            if (string.IsNullOrWhiteSpace(user.SecurityStamp))
-                            {
-                                user.SecurityStamp = Guid.NewGuid().ToString("N");
-                            }
-                        }
-
-                        await db.SaveChangesAsync(context.HttpContext.RequestAborted);
-                        user = await db.AppUsers.Include(u => u.Team).FirstAsync(u => u.Id == user.Id);
-
-                        var actor = new CurrentUserInfo(
-                            user.Id, user.Username, user.DisplayName, user.Email,
-                            user.Role, user.TeamId, user.Team?.Name ?? string.Empty, false);
-                        auditWriter.Record(db, AuditEventType.LoginSucceeded, nameof(AppUser), user.Id, actor,
-                            "OIDC login succeeded");
-                        await db.SaveChangesAsync(context.HttpContext.RequestAborted);
-
-                        context.Principal = LocalAuthService.BuildPrincipal(user, OpenIdConnectDefaults.AuthenticationScheme);
                     }
                 };
             });

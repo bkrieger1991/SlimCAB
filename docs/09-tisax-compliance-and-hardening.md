@@ -34,8 +34,11 @@ Individual software products do not receive standalone TISAX certification; the 
 For production deployments, run SlimCAB with `Auth:Mode = "Oidc"` (or `"Hybrid"` with a restricted break-glass local admin):
 * Enforce **Multi-Factor Authentication (MFA)** in your corporate Identity Provider.
 * Map external groups to `Viewer`, `TeamMember`, `Moderator`, and `Admin` via `Auth:Oidc:GroupToRoleMapping` (see [10-roles-and-permissions.md](10-roles-and-permissions.md)).
-* When `Auth:Mode = "Local"` is used:
-  * Do **not** commit static `Auth:BootstrapAdmin:Password` values to configuration files. Either let SlimCAB generate a random one-time startup password (with forced change on first login) or pass it via `Auth__BootstrapAdmin__Password_FILE`.
+* When `Auth:Mode = "Local"` or `"Hybrid"` is used:
+  * No default administrator password exists in configuration. On first startup (when no active `Admin` account exists in the database), SlimCAB automatically enters **Initialize Mode**:
+    * **Local mode:** `/auth/login` redirects to `/auth/setup`, allowing creation of the initial local administrator account (enforcing the 12-character password policy and CSRF protection). Once created, `/auth/setup` is permanently locked.
+    * **OIDC mode:** The very first user who successfully signs in via Single Sign-On is automatically provisioned as `Admin`. All subsequent users receive roles according to `GroupToRoleMapping` / `DefaultRole`.
+    * **Hybrid mode:** Both `/auth/setup` and SSO initialization are available until the first active `Admin` account exists.
 
 ### 3.2 Reverse Proxy, TLS & Cookies
 SlimCAB runs behind an internal TLS-terminating reverse proxy:
@@ -54,7 +57,6 @@ SlimCAB runs behind an internal TLS-terminating reverse proxy:
 All sensitive settings support the `_FILE` suffix convention:
 * `Database__ConnectionString_FILE=/run/secrets/db_conn`
 * `Auth__Oidc__ClientSecret_FILE=/run/secrets/oidc_secret`
-* `Auth__BootstrapAdmin__Password_FILE=/run/secrets/admin_password`
 * `Feeds__ReadOnlyToken_FILE=/run/secrets/feed_token`
 
 ### 3.4 Feeds, External Integrations & Network Exposure

@@ -5,6 +5,8 @@
 @using SlimCAB.Infrastructure.Persistence
 @inject IOptions<AuthOptions> AuthOptionsAccessor
 @inject IOptions<BrandingOptions> BrandingOptionsAccessor
+@inject LocalAuthService LocalAuth
+@inject NavigationManager Navigation
 
 <div style="min-height: 100vh; background-color: var(--sc-bg-canvas); color: var(--sc-text-primary); display: flex; align-items: center; justify-content: center; padding: 24px;">
     <div style="width: 100%; max-width: 420px; background-color: var(--sc-bg-surface); border: 1px solid var(--sc-border); border-radius: var(--sc-radius); padding: 32px; box-shadow: var(--sc-shadow-dialog);">
@@ -19,6 +21,19 @@
                 @(string.Equals(Error, "locked", StringComparison.OrdinalIgnoreCase)
                     ? "Account is temporarily locked due to repeated failed sign-in attempts. Please wait and try again."
                     : "Invalid username or password. Please check your credentials and try again.")
+            </div>
+        }
+
+        @if (_needsInit && ShowOidc)
+        {
+            <div style="margin-bottom: 16px; padding: 10px 12px; border: 1px solid var(--sc-accent); background-color: color-mix(in srgb, var(--sc-accent) 12%, transparent); border-radius: var(--sc-radius); color: var(--sc-text-primary); font-size: 0.85rem;">
+                <strong>Initial Setup:</strong> No active administrator exists yet. The first user signing in via Single Sign-On will automatically be provisioned as Administrator.
+                @if (ShowLocal)
+                {
+                    <div style="margin-top: 8px;">
+                        <a href="/auth/setup" style="color: var(--sc-accent); font-weight: 600;">Or create a local administrator account</a>
+                    </div>
+                }
             </div>
         }
 
@@ -42,6 +57,7 @@
             }
 
             <form method="post" action="/auth/local-login">
+                <AntiforgeryToken />
                 <input type="hidden" name="returnUrl" value="@(ReturnUrl ?? "/")" />
                 <div style="margin-bottom: 14px;">
                     <label for="username" style="display: block; font-size: 0.8rem; color: var(--sc-text-secondary); margin-bottom: 6px;">Username</label>
@@ -69,6 +85,8 @@
     [SupplyParameterFromQuery]
     public string? Error { get; set; }
 
+    private bool _needsInit;
+
     private AuthOptions Options => AuthOptionsAccessor.Value;
 
     private bool ShowOidc =>
@@ -78,5 +96,15 @@
         && !string.IsNullOrWhiteSpace(Options.Oidc.ClientId);
 
     private bool ShowLocal =>
-        !string.Equals(Options.Mode, "Oidc", StringComparison.OrdinalIgnoreCase) || !ShowOidc;
+        string.Equals(Options.Mode, "Local", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(Options.Mode, "Hybrid", StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _needsInit = await LocalAuth.NeedsInitializationAsync();
+        if (_needsInit && ShowLocal && !ShowOidc)
+        {
+            Navigation.NavigateTo("/auth/setup", forceLoad: true);
+        }
+    }
 }

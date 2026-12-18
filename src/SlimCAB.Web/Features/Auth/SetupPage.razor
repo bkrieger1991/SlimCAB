@@ -1,0 +1,101 @@
+@page "/auth/setup"
+@attribute [AllowAnonymous]
+@layout AuthLayout
+@using Microsoft.Extensions.Options
+@using SlimCAB.Infrastructure.Persistence
+@inject LocalAuthService LocalAuth
+@inject IOptions<AuthOptions> AuthOptionsAccessor
+@inject IOptions<BrandingOptions> BrandingOptionsAccessor
+@inject NavigationManager Navigation
+
+<div style="min-height: 100vh; background-color: var(--sc-bg-canvas); color: var(--sc-text-primary); display: flex; align-items: center; justify-content: center; padding: 24px;">
+    <div style="width: 100%; max-width: 460px; background-color: var(--sc-bg-surface); border: 1px solid var(--sc-border); border-radius: var(--sc-radius); padding: 32px; box-shadow: var(--sc-shadow-dialog);">
+        <div style="margin-bottom: 24px;">
+            <h1 style="margin: 0 0 6px 0; font-size: 1.5rem; font-weight: 700; color: var(--sc-text-primary);">Initialize @BrandingOptionsAccessor.Value.EffectiveAppTitle</h1>
+            <p style="margin: 0; font-size: 0.875rem; color: var(--sc-text-secondary);">
+                No active administrator exists yet. Create the initial local administrator account to complete setup.
+            </p>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Error))
+        {
+            <div style="margin-bottom: 16px; padding: 10px 12px; border: 1px solid var(--sc-error); background-color: color-mix(in srgb, var(--sc-error) 12%, transparent); border-radius: var(--sc-radius); color: var(--sc-error-text); font-size: 0.85rem;">
+                @Error
+            </div>
+        }
+
+        @if (ShowOidc)
+        {
+            <div style="margin-bottom: 20px;">
+                <a href="/auth/oidc-login?returnUrl=%2F"
+                   style="display: block; text-align: center; background-color: var(--sc-accent); color: var(--sc-accent-contrast); text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600; font-size: 0.9rem;">
+                    Initialize via Single Sign-On
+                </a>
+                <p style="margin: 8px 0 0 0; font-size: 0.78rem; color: var(--sc-text-secondary); text-align: center;">
+                    The first SSO user signing in will automatically become Administrator.
+                </p>
+            </div>
+
+            <div style="text-align: center; color: var(--sc-text-secondary); font-size: 0.78rem; margin: 16px 0; border-top: 1px solid var(--sc-border); padding-top: 16px;">
+                Or create the initial local administrator account
+            </div>
+        }
+
+        <form method="post" action="/auth/local-setup">
+            <AntiforgeryToken />
+            <div style="margin-bottom: 14px;">
+                <label for="username" style="display: block; font-size: 0.8rem; color: var(--sc-text-secondary); margin-bottom: 6px;">Username</label>
+                <input id="username" name="username" type="text" required minlength="3" maxlength="64" autocomplete="username"
+                       style="width: 100%; box-sizing: border-box; padding: 10px 12px; background-color: var(--sc-bg-inset); border: 1px solid var(--sc-border); border-radius: 6px; color: var(--sc-text-primary); font-size: 0.9rem;" />
+            </div>
+            <div style="margin-bottom: 14px;">
+                <label for="displayName" style="display: block; font-size: 0.8rem; color: var(--sc-text-secondary); margin-bottom: 6px;">Display Name</label>
+                <input id="displayName" name="displayName" type="text" required maxlength="128" autocomplete="name"
+                       style="width: 100%; box-sizing: border-box; padding: 10px 12px; background-color: var(--sc-bg-inset); border: 1px solid var(--sc-border); border-radius: 6px; color: var(--sc-text-primary); font-size: 0.9rem;" />
+            </div>
+            <div style="margin-bottom: 14px;">
+                <label for="email" style="display: block; font-size: 0.8rem; color: var(--sc-text-secondary); margin-bottom: 6px;">Email (optional)</label>
+                <input id="email" name="email" type="email" maxlength="256" autocomplete="email"
+                       style="width: 100%; box-sizing: border-box; padding: 10px 12px; background-color: var(--sc-bg-inset); border: 1px solid var(--sc-border); border-radius: 6px; color: var(--sc-text-primary); font-size: 0.9rem;" />
+            </div>
+            <div style="margin-bottom: 14px;">
+                <label for="password" style="display: block; font-size: 0.8rem; color: var(--sc-text-secondary); margin-bottom: 6px;">Password</label>
+                <input id="password" name="password" type="password" required minlength="12" maxlength="256" autocomplete="new-password"
+                       style="width: 100%; box-sizing: border-box; padding: 10px 12px; background-color: var(--sc-bg-inset); border: 1px solid var(--sc-border); border-radius: 6px; color: var(--sc-text-primary); font-size: 0.9rem;" />
+                <div style="margin-top: 4px; font-size: 0.74rem; color: var(--sc-text-secondary);">
+                    Minimum 12 characters, including uppercase, lowercase, digit, and special character.
+                </div>
+            </div>
+            <div style="margin-bottom: 20px;">
+                <label for="confirmPassword" style="display: block; font-size: 0.8rem; color: var(--sc-text-secondary); margin-bottom: 6px;">Confirm Password</label>
+                <input id="confirmPassword" name="confirmPassword" type="password" required minlength="12" maxlength="256" autocomplete="new-password"
+                       style="width: 100%; box-sizing: border-box; padding: 10px 12px; background-color: var(--sc-bg-inset); border: 1px solid var(--sc-border); border-radius: 6px; color: var(--sc-text-primary); font-size: 0.9rem;" />
+            </div>
+            <button type="submit"
+                    style="width: 100%; padding: 10px 16px; background-color: var(--sc-accent); border: none; border-radius: 6px; color: var(--sc-accent-contrast); font-weight: 600; font-size: 0.9rem; cursor: pointer;">
+                Create Administrator &amp; Sign in
+            </button>
+        </form>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? Error { get; set; }
+
+    private AuthOptions Options => AuthOptionsAccessor.Value;
+
+    private bool ShowOidc =>
+        string.Equals(Options.Mode, "Hybrid", StringComparison.OrdinalIgnoreCase)
+        && !string.IsNullOrWhiteSpace(Options.Oidc.Authority)
+        && !string.IsNullOrWhiteSpace(Options.Oidc.ClientId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var isOidcOnly = string.Equals(Options.Mode, "Oidc", StringComparison.OrdinalIgnoreCase);
+        if (isOidcOnly || !await LocalAuth.NeedsInitializationAsync())
+        {
+            Navigation.NavigateTo("/auth/login", forceLoad: true);
+        }
+    }
+}

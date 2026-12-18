@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
@@ -67,10 +66,16 @@ public sealed class AuditWriter : IAuditWriter
             eventType,
             entityType,
             entityId,
-            actor.Username,
-            actor.TeamName,
-            summary);
+            SanitizeLogValue(actor.Username),
+            SanitizeLogValue(actor.TeamName),
+            SanitizeLogValue(summary));
     }
+
+    private static string SanitizeLogValue(string? value)
+        => string.IsNullOrEmpty(value)
+            ? string.Empty
+            : value.Replace("\r", " ", StringComparison.Ordinal)
+                   .Replace("\n", " ", StringComparison.Ordinal);
 }
 
 /// <summary>
@@ -81,7 +86,6 @@ public sealed class AuthOptions
     public const string SectionName = "Auth";
     public string Mode { get; set; } = "Local";
     public OidcSettings Oidc { get; set; } = new();
-    public BootstrapAdminSettings BootstrapAdmin { get; set; } = new();
 }
 
 public sealed class OidcSettings
@@ -96,15 +100,6 @@ public sealed class OidcSettings
     public string TeamClaimType { get; set; } = "department";
     public UserRole DefaultRole { get; set; } = UserRole.TeamMember;
     public Dictionary<string, UserRole> GroupToRoleMapping { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-}
-
-public sealed class BootstrapAdminSettings
-{
-    public string Username { get; set; } = "admin";
-    public string Password { get; set; } = string.Empty;
-    public string DisplayName { get; set; } = "System Administrator";
-    public string Email { get; set; } = "admin@slimcab.local";
-    public bool SkipPasswordChange { get; set; }
 }
 
 /// <summary>
@@ -182,44 +177,6 @@ public sealed class DatabaseInitializer
             db.Teams.Add(defaultTeam);
         }
 
-        var mode = _authOptions.Value.Mode;
-        var allowLocal = string.Equals(mode, "Local", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(mode, "Hybrid", StringComparison.OrdinalIgnoreCase);
-
-        if (allowLocal && !await db.AppUsers.AnyAsync(ct))
-        {
-            var bootstrap = _authOptions.Value.BootstrapAdmin;
-            var hasConfiguredPassword = !string.IsNullOrWhiteSpace(bootstrap.Password);
-            var effectivePassword = hasConfiguredPassword
-                ? bootstrap.Password
-                : GenerateRandomBootstrapPassword();
-
-            var hasher = new PasswordHasher<AppUser>();
-            var admin = new AppUser
-            {
-                Username = bootstrap.Username,
-                DisplayName = bootstrap.DisplayName,
-                Email = bootstrap.Email,
-                Role = UserRole.Admin,
-                TeamId = defaultTeam.Id,
-                IsLocalAccount = true,
-                MustChangePassword = !bootstrap.SkipPasswordChange,
-                SecurityStamp = Guid.NewGuid().ToString("N"),
-                IsActive = true,
-                CreatedAtUtc = DateTime.UtcNow
-            };
-            admin.PasswordHash = hasher.HashPassword(admin, effectivePassword);
-            db.AppUsers.Add(admin);
-
-            if (!hasConfiguredPassword)
-            {
-                _logger.LogWarning(
-                    "Bootstrap local admin '{Username}' created with one-time generated password: {Password} (password change required on first sign-in).",
-                    admin.Username,
-                    effectivePassword);
-            }
-        }
-
         if (!await db.CommentSnippets.AnyAsync(ct))
         {
             db.CommentSnippets.AddRange(
@@ -273,28 +230,5 @@ public sealed class DatabaseInitializer
         }
 
         await db.SaveChangesAsync(ct);
-    }
-
-    private static string GenerateRandomBootstrapPassword()
-    {
-        const string upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-        const string lower = "abcdefghijkmnopqrstuvwxyz";
-        const string digits = "23456789";
-        const string special = "!@#$%^&*-_";
-        const string all = upper + lower + digits + special;
-
-        var chars = new char[20];
-        chars[0] = upper[RandomNumberGenerator.GetInt32(upper.Length)];
-        chars[1] = lower[RandomNumberGenerator.GetInt32(lower.Length)];
-        chars[2] = digits[RandomNumberGenerator.GetInt32(digits.Length)];
-        chars[3] = special[RandomNumberGenerator.GetInt32(special.Length)];
-
-        for (var i = 4; i < chars.Length; i++)
-        {
-            chars[i] = all[RandomNumberGenerator.GetInt32(all.Length)];
-        }
-
-        RandomNumberGenerator.Shuffle(chars);
-        return new string(chars);
     }
 }

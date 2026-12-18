@@ -11,7 +11,6 @@ public static class DockerSecretExtensions
     [
         ("Database__ConnectionString_FILE", "Database:ConnectionString"),
         ("Auth__Oidc__ClientSecret_FILE", "Auth:Oidc:ClientSecret"),
-        ("Auth__BootstrapAdmin__Password_FILE", "Auth:BootstrapAdmin:Password"),
         ("Feeds__ReadOnlyToken_FILE", "Feeds:ReadOnlyToken")
     ];
 

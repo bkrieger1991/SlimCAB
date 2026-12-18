@@ -6,6 +6,7 @@ namespace SlimCAB.Domain.Services;
 public sealed class PasswordPolicyValidator
 {
     public const int MinimumLength = 12;
+    public const int MaximumLength = 256;
 
     public (bool IsValid, IReadOnlyList<string> Errors) Validate(string? password)
     {
@@ -13,6 +14,11 @@ public sealed class PasswordPolicyValidator
         if (string.IsNullOrEmpty(password) || password.Length < MinimumLength)
         {
             errors.Add($"Password must be at least {MinimumLength} characters long.");
+        }
+        else if (password.Length > MaximumLength)
+        {
+            errors.Add($"Password must be at most {MaximumLength} characters long.");
+            return (false, errors);
         }
 
         if (!string.IsNullOrEmpty(password))

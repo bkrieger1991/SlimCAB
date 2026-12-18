@@ -1,11 +1,17 @@
+@using Microsoft.AspNetCore.Antiforgery
 @using Microsoft.Extensions.Options
 @inject IOptions<BrandingOptions> BrandingOptionsAccessor
+@inject IAntiforgery Antiforgery
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
+    @if (HttpContext is not null)
+    {
+        <meta name="request-verification-token" content="@Antiforgery.GetAndStoreTokens(HttpContext).RequestToken" />
+    }
     <title>@BrandingOptionsAccessor.Value.EffectiveAppTitle - IT Change Coordination</title>
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
     <link href="css/app.css" rel="stylesheet" />

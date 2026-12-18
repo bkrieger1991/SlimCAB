@@ -62,7 +62,7 @@
                         {
                             <MudMenuItem Icon="@Icons.Material.Outlined.LockReset" OnClick="@(() => Navigation.NavigateTo("/auth/change-password", forceLoad: true))">Change Password</MudMenuItem>
                         }
-                        <MudMenuItem Icon="@Icons.Material.Outlined.Logout" OnClick="@(() => Navigation.NavigateTo("/auth/logout", forceLoad: true))">Sign out</MudMenuItem>
+                        <MudMenuItem Icon="@Icons.Material.Outlined.Logout" OnClick="@(() => JS.InvokeVoidAsync("slimCab.submitLogout"))">Sign out</MudMenuItem>
                     </ChildContent>
                 </MudMenu>
             </Authorized>
@@ -134,7 +134,7 @@
         {
             Navigation.NavigateTo("/incident-lookup");
         }
-        else if (string.Equals(key, "n", StringComparison.OrdinalIgnoreCase))
+        else if (string.Equals(key, "n", StringComparison.OrdinalIgnoreCase) && _currentUser?.CanCreateOwnTeamItems == true)
         {
             await OpenNewChange();
         }

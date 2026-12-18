@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -25,14 +26,63 @@ public static class AuthAndHealthEndpoints
                 : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
         }).AllowAnonymous();
 
-        app.MapPost("/auth/local-login", async (
+        app.MapPost("/auth/local-setup", async (
             HttpContext httpContext,
+            IAntiforgery antiforgery,
             LocalAuthService localAuth,
             IOptions<AuthOptions> authOptions,
             CancellationToken ct) =>
         {
-            if (string.Equals(authOptions.Value.Mode, "Oidc", StringComparison.OrdinalIgnoreCase)
-                && !string.IsNullOrWhiteSpace(authOptions.Value.Oidc.Authority))
+            if (!await ValidateAntiforgeryAsync(httpContext, antiforgery))
+            {
+                return Results.BadRequest("Invalid antiforgery token.");
+            }
+
+            if (string.Equals(authOptions.Value.Mode, "Oidc", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.Redirect("/auth/login");
+            }
+
+            var form = await httpContext.Request.ReadFormAsync(ct);
+            var username = form["username"].ToString();
+            var displayName = form["displayName"].ToString();
+            var email = form["email"].ToString();
+            var password = form["password"].ToString();
+            var confirmPassword = form["confirmPassword"].ToString();
+
+            if (!string.Equals(password, confirmPassword, StringComparison.Ordinal))
+            {
+                return Results.Redirect("/auth/setup?error=" + Uri.EscapeDataString("Passwords do not match."));
+            }
+
+            var result = await localAuth.InitializeFirstAdminAsync(username, displayName, email, password, ct);
+            if (!result.Success || result.Principal is null)
+            {
+                var message = string.Join(" ", result.Errors);
+                return Results.Redirect("/auth/setup?error=" + Uri.EscapeDataString(message));
+            }
+
+            await httpContext.SignInAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme,
+                result.Principal,
+                new AuthenticationProperties { IsPersistent = true });
+
+            return Results.LocalRedirect("/");
+        }).AllowAnonymous().RequireRateLimiting("login");
+
+        app.MapPost("/auth/local-login", async (
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            LocalAuthService localAuth,
+            IOptions<AuthOptions> authOptions,
+            CancellationToken ct) =>
+        {
+            if (!await ValidateAntiforgeryAsync(httpContext, antiforgery))
+            {
+                return Results.BadRequest("Invalid antiforgery token.");
+            }
+
+            if (string.Equals(authOptions.Value.Mode, "Oidc", StringComparison.OrdinalIgnoreCase))
             {
                 return Results.Redirect("/auth/oidc-login");
             }
@@ -40,11 +90,8 @@ public static class AuthAndHealthEndpoints
             var form = await httpContext.Request.ReadFormAsync(ct);
             var username = form["username"].ToString();
             var password = form["password"].ToString();
-            var returnUrl = form["returnUrl"].ToString();
-            if (string.IsNullOrWhiteSpace(returnUrl) || !Uri.IsWellFormedUriString(returnUrl, UriKind.Relative))
-            {
-                returnUrl = "/";
-            }
+            var rawReturnUrl = form["returnUrl"].ToString();
+            var returnUrl = IsSafeLocalUrl(rawReturnUrl) ? rawReturnUrl : "/";
 
             var authResult = await localAuth.AuthenticateWithDetailsAsync(username, password, ct);
             if (authResult.Principal is null)
@@ -59,16 +106,22 @@ public static class AuthAndHealthEndpoints
                 new AuthenticationProperties { IsPersistent = true });
 
             return authResult.MustChangePassword
-                ? Results.Redirect("/auth/change-password")
-                : Results.Redirect(returnUrl);
-        }).AllowAnonymous().DisableAntiforgery().RequireRateLimiting("login");
+                ? Results.LocalRedirect("/auth/change-password")
+                : Results.LocalRedirect(returnUrl);
+        }).AllowAnonymous().RequireRateLimiting("login");
 
         app.MapPost("/auth/local-change-password", async (
             HttpContext httpContext,
+            IAntiforgery antiforgery,
             LocalAuthService localAuth,
             ICurrentUserAccessor currentUserAccessor,
             CancellationToken ct) =>
         {
+            if (!await ValidateAntiforgeryAsync(httpContext, antiforgery))
+            {
+                return Results.BadRequest("Invalid antiforgery token.");
+            }
+
             var actor = await currentUserAccessor.GetCurrentUserAsync(ct);
             if (actor is null || !actor.IsLocalAccount)
             {
@@ -97,14 +150,12 @@ public static class AuthAndHealthEndpoints
                 result.RefreshedPrincipal,
                 new AuthenticationProperties { IsPersistent = true });
 
-            return Results.Redirect("/");
-        }).RequireAuthorization().DisableAntiforgery();
+            return Results.LocalRedirect("/");
+        }).RequireAuthorization().RequireRateLimiting("login");
 
         app.MapGet("/auth/oidc-login", (string? returnUrl, IOptions<AuthOptions> authOptions) =>
         {
-            var safeReturnUrl = !string.IsNullOrWhiteSpace(returnUrl) && Uri.IsWellFormedUriString(returnUrl, UriKind.Relative)
-                ? returnUrl
-                : "/";
+            var safeReturnUrl = IsSafeLocalUrl(returnUrl) ? returnUrl! : "/";
 
             if (string.IsNullOrWhiteSpace(authOptions.Value.Oidc.Authority))
             {
@@ -116,22 +167,61 @@ public static class AuthAndHealthEndpoints
                 [OpenIdConnectDefaults.AuthenticationScheme]);
         }).AllowAnonymous();
 
-        app.MapGet("/auth/logout", async (
+        app.MapPost("/auth/logout", async (
             HttpContext httpContext,
+            IAntiforgery antiforgery,
             LocalAuthService localAuth,
             ICurrentUserAccessor currentUserAccessor,
+            IOptions<AuthOptions> authOptions,
             CancellationToken ct) =>
         {
+            if (!await ValidateAntiforgeryAsync(httpContext, antiforgery))
+            {
+                return Results.BadRequest("Invalid antiforgery token.");
+            }
+
             var actor = await currentUserAccessor.GetCurrentUserAsync(ct);
             if (actor is not null)
             {
                 await localAuth.RecordLogoutAsync(actor, ct);
             }
 
+            var opts = authOptions.Value;
+            var useOidc = (string.Equals(opts.Mode, "Oidc", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(opts.Mode, "Hybrid", StringComparison.OrdinalIgnoreCase))
+                && !string.IsNullOrWhiteSpace(opts.Oidc.Authority)
+                && !string.IsNullOrWhiteSpace(opts.Oidc.ClientId);
+
+            if (actor is { IsLocalAccount: false } && useOidc)
+            {
+                return Results.SignOut(
+                    new AuthenticationProperties { RedirectUri = "/auth/login" },
+                    [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]);
+            }
+
             await httpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-            return Results.Redirect("/auth/login");
+            return Results.LocalRedirect("/auth/login");
         }).AllowAnonymous();
 
         return app;
     }
+
+    private static async Task<bool> ValidateAntiforgeryAsync(HttpContext httpContext, IAntiforgery antiforgery)
+    {
+        try
+        {
+            await antiforgery.ValidateRequestAsync(httpContext);
+            return true;
+        }
+        catch (AntiforgeryValidationException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsSafeLocalUrl(string? url)
+        => !string.IsNullOrWhiteSpace(url)
+            && url.StartsWith('/')
+            && !url.StartsWith("//", StringComparison.Ordinal)
+            && !url.StartsWith("/\\", StringComparison.Ordinal);
 }
