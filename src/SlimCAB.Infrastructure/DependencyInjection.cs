@@ -53,6 +53,9 @@ public static class DependencyInjection
         services.AddSingleton<IExternalChangeSource, AzureDevOpsChangeSource>();
         services.AddSingleton<IExternalChangeSource, JiraChangeSource>();
         services.AddSingleton<IExternalChangeSource, BitbucketChangeSource>();
+        services.AddSingleton<IExternalChangeSource, GitLabChangeSource>();
+        services.AddSingleton<IExternalChangeSource, YouTrackChangeSource>();
+        services.AddSingleton<IExternalChangeSource, OpenProjectChangeSource>();
         services.AddHostedService<ExternalIntegrationPollingHostedService>();
 
         services.AddSlimCabAuth(configuration);

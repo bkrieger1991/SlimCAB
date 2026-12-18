@@ -192,7 +192,10 @@ public enum ExternalProviderType
     GitHub = 0,
     AzureDevOps = 1,
     Jira = 2,
-    Bitbucket = 3
+    Bitbucket = 3,
+    GitLab = 4,
+    YouTrack = 5,
+    OpenProject = 6
 }
 
 /// <summary>
