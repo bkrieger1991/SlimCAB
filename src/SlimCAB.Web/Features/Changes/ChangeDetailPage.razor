@@ -33,10 +33,20 @@ else
                 <span class="mono-text">@c.SystemCodesDisplay</span> | Team: @c.SubmittingTeamName | Created by @c.CreatedByDisplayName
             </MudText>
         </div>
-        <div class="d-flex flex-wrap gap-2">
+        <div class="d-flex flex-wrap align-center gap-2">
+            @if (!string.IsNullOrWhiteSpace(c.ExternalStatus))
+            {
+                <MudChip T="string" Size="Size.Medium" Variant="Variant.Outlined" Color="Color.Info">@c.ExternalStatus</MudChip>
+            }
             <StatusBadge Status="c.Status" Size="Size.Medium" />
             <AuthorizeView Policy="@AuthPolicies.TeamMember">
-                @if (_currentUser?.CanManageTeam(c.SubmittingTeamId) == true)
+                @if (c.IsUnassigned && _currentUser?.TeamId.HasValue == true)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Warning" StartIcon="@Icons.Material.Outlined.AssignmentInd" OnClick="ClaimAsync">
+                        Claim for My Team
+                    </MudButton>
+                }
+                @if (_currentUser?.CanManageOrClaimChange(c.SubmittingTeamId) == true)
                 {
                     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Edit" OnClick="EditAsync">Edit</MudButton>
                 }
@@ -44,7 +54,7 @@ else
                 {
                     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ContentCopy" OnClick="DuplicateAsync">Duplicate</MudButton>
                 }
-                @if (_currentUser?.CanManageTeam(c.SubmittingTeamId) == true && c.Status is ChangeStatus.Approved or ChangeStatus.Scheduled)
+                @if (c.SubmittingTeamId.HasValue && _currentUser?.CanManageTeam(c.SubmittingTeamId.Value) == true && c.Status is ChangeStatus.Approved or ChangeStatus.Scheduled)
                 {
                     <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Outlined.CheckCircle" OnClick="MarkCompletedAsync">
                         Mark Completed
@@ -270,6 +280,20 @@ else
         var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true };
         var dialog = await DialogService.ShowAsync<QuickAddChangeDialog>("Edit Change", parameters, options);
         await dialog.Result;
+    }
+
+    private async Task ClaimAsync()
+    {
+        if (_currentUser is null) return;
+        var (ok, error) = await ChangeCommandService.ClaimUnassignedDraftAsync(Id, _currentUser.TeamId, _currentUser);
+        if (!ok)
+        {
+            Snackbar.Add(error ?? "Could not claim draft.", Severity.Warning);
+            return;
+        }
+
+        AppState.NotifyChangesModified();
+        Snackbar.Add("Draft claimed for your team.", Severity.Success);
     }
 
     private async Task DuplicateAsync()

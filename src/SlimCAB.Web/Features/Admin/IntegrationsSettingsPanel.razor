@@ -1,0 +1,346 @@
+@using SlimCAB.Application.Features.Catalog
+@using SlimCAB.Application.Features.Integrations
+
+<MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+    <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-2">
+        <div>
+            <MudText Typo="Typo.subtitle1">@(_editingId.HasValue ? "Edit External Integration" : "Add External Integration")</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                Connect read-only source control or ticket APIs to automatically discover CAB-marked pull requests and issues.
+            </MudText>
+        </div>
+        @if (_editingId.HasValue && _editingHasStoredToken)
+        {
+            <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Lock">
+                Token encrypted at rest (@_editingMaskedToken)
+            </MudChip>
+        }
+    </div>
+
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-3">
+        @GetMinimalScopeGuidance(_providerType)
+    </MudAlert>
+
+    <MudGrid Spacing="2">
+        <MudItem xs="12" md="3">
+            <MudSelect T="ExternalProviderType" Value="_providerType" ValueChanged="OnProviderChanged"
+                       Label="Provider" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="ExternalProviderType" Value="ExternalProviderType.GitHub">GitHub (Cloud &amp; Enterprise)</MudSelectItem>
+                <MudSelectItem T="ExternalProviderType" Value="ExternalProviderType.AzureDevOps">Azure DevOps (Cloud &amp; Server)</MudSelectItem>
+                <MudSelectItem T="ExternalProviderType" Value="ExternalProviderType.Jira">Jira (Cloud &amp; Data Center)</MudSelectItem>
+                <MudSelectItem T="ExternalProviderType" Value="ExternalProviderType.Bitbucket">Bitbucket (Cloud &amp; Data Center)</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudTextField @bind-Value="_name" Label="Connection Name" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Placeholder="Core Platform Repositories" />
+        </MudItem>
+        <MudItem xs="12" md="5">
+            <MudTextField @bind-Value="_baseUrl" Label="Base URL" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Placeholder="@GetBaseUrlPlaceholder(_providerType)" />
+        </MudItem>
+
+        <MudItem xs="12" md="3">
+            <MudSelect T="ExternalAuthMode" @bind-Value="_authMode" Label="Authentication Mode" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="ExternalAuthMode" Value="ExternalAuthMode.BearerToken">Bearer Token / PAT</MudSelectItem>
+                <MudSelectItem T="ExternalAuthMode" Value="ExternalAuthMode.BasicCredentials">Basic (Username/Email + Token)</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudTextField @bind-Value="_authUsername"
+                          Label="Username or Email (Basic Auth)"
+                          Disabled="@(_authMode != ExternalAuthMode.BasicCredentials)"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense"
+                          Placeholder="@GetUsernamePlaceholder(_providerType)" />
+        </MudItem>
+        <MudItem xs="12" md="6">
+            <MudTextField @bind-Value="_tokenInput"
+                          Label="@(_editingId.HasValue && _editingHasStoredToken ? $"New API Token (leave blank to keep {_editingMaskedToken})" : "Read-Only API Token")"
+                          InputType="InputType.Password"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Outlined.Key" />
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudTextField @bind-Value="_scopeFilter"
+                          Label="@GetScopeLabel(_providerType)"
+                          Placeholder="@GetScopePlaceholder(_providerType)"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudNumericField T="int" @bind-Value="_lookbackDays" Min="1" Max="365"
+                             Label="Lookback (days)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudNumericField T="int" @bind-Value="_pollingIntervalMinutes" Min="0" Max="1440"
+                             Label="Poll Interval (min)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="2" Class="d-flex align-center">
+            <MudSwitch T="bool" @bind-Value="_includeDraftPrs" Color="Color.Primary"
+                       Disabled="@(_providerType == ExternalProviderType.Jira)"
+                       Label="Include Draft PRs" />
+        </MudItem>
+
+        <MudItem xs="12" md="4">
+            <MudTextField @bind-Value="_labelMarkersCsv"
+                          Label="Label / Tag Markers (comma-separated)"
+                          Placeholder="@(_providerType == ExternalProviderType.Bitbucket ? "Not supported natively on Bitbucket PRs" : "cab-relevant, change-request")"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudTextField @bind-Value="_titleMarkersCsv"
+                          Label="Title Markers (comma-separated)"
+                          Placeholder="[CAB]"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudTextField @bind-Value="_bodyMarkersCsv"
+                          Label="Body / PR-Template Markers (comma-separated)"
+                          Placeholder="[x] CAB-relevant, [x] CAB"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense" />
+        </MudItem>
+
+        <MudItem xs="12">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                Markers use OR-matching across labels, title, and description. Developers can append optional team or system codes (for example, <span class="mono-text">[CAB:ERP]</span> or label <span class="mono-text">cab:ERP-CORE</span>) for direct routing; unmatched items are matched by author email, URL Match Rules, optional defaults below, or imported as Unassigned Drafts. Set Poll Interval to <span class="mono-text">0</span> for manual-only sync.
+            </MudText>
+        </MudItem>
+
+        <MudItem xs="12" md="3">
+            <MudSelect T="IntegrationImportMode" @bind-Value="_importMode" Label="Target Status on Import" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="IntegrationImportMode" Value="IntegrationImportMode.Draft">Team Draft</MudSelectItem>
+                <MudSelectItem T="IntegrationImportMode" Value="IntegrationImportMode.ScheduledTbd">Scheduled (Date TBD)</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudSelect T="ChangeCategory" @bind-Value="_defaultCategory" Label="Default Category" Variant="Variant.Outlined" Margin="Margin.Dense">
+                @foreach (var cat in Enum.GetValues<ChangeCategory>())
+                {
+                    <MudSelectItem T="ChangeCategory" Value="cat">@cat</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <SystemPicker Systems="Systems" @bind-Value="_defaultSystemId" Label="Fallback System (optional)" Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudSelect T="Guid?" @bind-Value="_defaultTeamId" Label="Fallback Team (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                @foreach (var t in Teams)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)t.Id)">@t.Name (@t.ShortCode)</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+
+        <MudItem xs="12" Class="d-flex flex-wrap align-center justify-space-between gap-2 mt-1">
+            <div class="d-flex flex-wrap align-center gap-2">
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Info"
+                           StartIcon="@Icons.Material.Outlined.Science"
+                           Disabled="_testingOrSaving"
+                           OnClick="TestAndPreviewAsync">
+                    @(_previewLoading ? "Testing Connection..." : "Test Connection & Preview Matches")
+                </MudButton>
+                <MudSwitch T="bool" @bind-Value="_isActive" Color="Color.Success" Label="Active" />
+            </div>
+            <div class="d-flex align-center gap-2">
+                @if (_editingId.HasValue)
+                {
+                    <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Close" OnClick="ResetForm">
+                        Cancel Edit
+                    </MudButton>
+                }
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Primary"
+                           StartIcon="@Icons.Material.Outlined.Save"
+                           Disabled="_testingOrSaving"
+                           OnClick="SaveAsync">
+                    @(_editingId.HasValue ? "Save Integration" : "Add Integration")
+                </MudButton>
+            </div>
+        </MudItem>
+
+        @if (_previewResult is not null)
+        {
+            <MudItem xs="12">
+                <MudAlert Severity="@(_previewResult.ConnectionSucceeded ? Severity.Success : Severity.Error)"
+                          Variant="Variant.Outlined"
+                          Dense="true"
+                          Class="mt-2">
+                    <strong>Dry-Run Preview:</strong> @_previewResult.Message
+                </MudAlert>
+
+                @if (_previewResult.Matches.Count > 0)
+                {
+                    <MudTable Items="_previewResult.Matches" Dense="true" Hover="true" Elevation="0" Class="mt-2 slimcab-inset">
+                        <HeaderContent>
+                            <MudTh>External Item</MudTh>
+                            <MudTh>Imported Title</MudTh>
+                            <MudTh>Matched Markers</MudTh>
+                            <MudTh>Resolved Routing</MudTh>
+                            <MudTh>Dry-Run Action</MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="m">
+                            <MudTd>
+                                @if (!string.IsNullOrWhiteSpace(m.WebUrl))
+                                {
+                                    <MudLink Href="@m.WebUrl" Target="_blank" Class="mono-text">@m.DisplayKey</MudLink>
+                                }
+                                else
+                                {
+                                    <span class="mono-text">@m.DisplayKey</span>
+                                }
+                                <div>
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@m.ExternalStatus</MudChip>
+                                </div>
+                            </MudTd>
+                            <MudTd>
+                                <MudText Typo="Typo.body2">@m.FormattedTitle</MudText>
+                            </MudTd>
+                            <MudTd>
+                                <MudText Typo="Typo.caption" Class="mono-text">@string.Join(", ", m.MatchedMarkers)</MudText>
+                            </MudTd>
+                            <MudTd>
+                                <div class="d-flex flex-wrap align-center gap-1">
+                                    <MudChip T="string" Size="Size.Small"
+                                             Color="@(m.ResolvedTeamId.HasValue ? Color.Info : Color.Warning)"
+                                             Variant="Variant.Outlined">
+                                        @m.ResolvedTeamName
+                                    </MudChip>
+                                    @foreach (var sysCode in m.ResolvedSystemCodes)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@sysCode</MudChip>
+                                    }
+                                </div>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">@m.RoutingSource</MudText>
+                            </MudTd>
+                            <MudTd>
+                                @if (m.AlreadyImportedOrLinked)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Outlined">
+                                        Already Linked
+                                    </MudChip>
+                                    @if (m.ExistingChangeId.HasValue)
+                                    {
+                                        <MudLink Href="@($"/changes/{m.ExistingChangeId.Value}")" Typo="Typo.caption" Class="ml-1">View</MudLink>
+                                    }
+                                }
+                                else
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">
+                                        New -> @(m.EffectiveTargetStatus == ChangeStatus.Scheduled ? "Scheduled (TBD)" : "Draft")
+                                    </MudChip>
+                                }
+                            </MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
+            </MudItem>
+        }
+    </MudGrid>
+</MudPaper>
+
+<MudTable Items="_integrations" Dense="true" Hover="true" Elevation="0" Class="slimcab-card">
+    <HeaderContent>
+        <MudTh>Connection</MudTh>
+        <MudTh>Provider &amp; Scope</MudTh>
+        <MudTh>Credentials</MudTh>
+        <MudTh>Import &amp; Cadence</MudTh>
+        <MudTh>Last Sync</MudTh>
+        <MudTh>Actions</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd>
+            <MudText Typo="Typo.body2" Style="font-weight: 600;">@context.Name</MudText>
+            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mono-text">@context.BaseUrl</MudText>
+        </MudTd>
+        <MudTd>
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary">@context.ProviderType</MudChip>
+            @if (!string.IsNullOrWhiteSpace(context.ScopeFilter))
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mono-text mt-1">@context.ScopeFilter</MudText>
+            }
+        </MudTd>
+        <MudTd>
+            <MudText Typo="Typo.caption" Class="mono-text">@context.AuthMode (@context.MaskedTokenHint)</MudText>
+            @if (!context.IsActive)
+            {
+                <div>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Outlined">Archived</MudChip>
+                </div>
+            }
+        </MudTd>
+        <MudTd>
+            <MudText Typo="Typo.body2">@(context.ImportMode == IntegrationImportMode.ScheduledTbd ? "Scheduled (TBD)" : "Team Draft")</MudText>
+            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                @(context.PollingIntervalMinutes == 0 ? "Manual only" : $"Every {context.PollingIntervalMinutes} min") | @context.LookbackDays d lookback
+            </MudText>
+        </MudTd>
+        <MudTd>
+            <MudTooltip Text="@(string.IsNullOrWhiteSpace(context.LastSyncMessage) ? "No sync executed yet." : context.LastSyncMessage)">
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@GetSyncOutcomeColor(context)">
+                    @GetSyncOutcomeLabel(context)
+                </MudChip>
+            </MudTooltip>
+            @if (context.LastSyncedAtUtc.HasValue)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mono-text">
+                    @context.LastSyncedAtUtc.Value.ToString("yyyy-MM-dd HH:mm:ss") UTC
+                </MudText>
+            }
+        </MudTd>
+        <MudTd>
+            <div class="d-flex align-center">
+                @if (context.IsActive && !context.IsAutoPaused)
+                {
+                    <MudTooltip Text="Run synchronization now">
+                        <MudIconButton Icon="@Icons.Material.Outlined.Sync"
+                                       Size="Size.Small"
+                                       Color="Color.Primary"
+                                       Disabled="@(_syncingId == context.Id)"
+                                       aria-label="Run synchronization now"
+                                       OnClick="@(() => SyncSingleAsync(context))" />
+                    </MudTooltip>
+                }
+                @if (context.IsAutoPaused)
+                {
+                    <MudTooltip Text="Clear authentication lockout pause and resume polling">
+                        <MudIconButton Icon="@Icons.Material.Outlined.PlayArrow"
+                                       Size="Size.Small"
+                                       Color="Color.Warning"
+                                       aria-label="Resume paused integration"
+                                       OnClick="@(() => ResumeAsync(context))" />
+                    </MudTooltip>
+                }
+                <MudTooltip Text="Edit integration">
+                    <MudIconButton Icon="@Icons.Material.Outlined.Edit"
+                                   Size="Size.Small"
+                                   aria-label="Edit integration"
+                                   OnClick="@(() => EditIntegration(context))" />
+                </MudTooltip>
+                @if (context.IsActive)
+                {
+                    <MudTooltip Text="Archive integration (stops polling and preserves imported change history)">
+                        <MudIconButton Icon="@Icons.Material.Outlined.Archive"
+                                       Size="Size.Small"
+                                       Color="Color.Warning"
+                                       aria-label="Archive integration"
+                                       OnClick="@(() => ArchiveAsync(context))" />
+                    </MudTooltip>
+                }
+            </div>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">
+            No external change source integrations configured. SlimCAB operates in local zero-integration mode until a connection is added.
+        </MudText>
+    </NoRecordsContent>
+</MudTable>

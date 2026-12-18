@@ -4,10 +4,13 @@
 @using Microsoft.Extensions.Options
 @using SlimCAB.Application.Features.Catalog
 @using SlimCAB.Application.Features.Changes
+@using SlimCAB.Application.Features.Integrations
 @inject ChangeQueryService ChangeQueryService
 @inject ChangeCommandService ChangeCommandService
 @inject ChangeTemplateService ChangeTemplateService
 @inject CatalogService CatalogService
+@inject ExternalIntegrationAdminService IntegrationAdminService
+@inject ExternalIntegrationSyncService IntegrationSyncService
 @inject ICurrentUserAccessor CurrentUserAccessor
 @inject IOptions<ChangeSchedulingOptions> SchedulingOptionsAccessor
 @inject IDialogService DialogService
@@ -27,12 +30,26 @@
         <MudText Typo="Typo.body2" Color="Color.Secondary">Coordinate upcoming system changes, team drafts, and schedules.</MudText>
     </div>
     <AuthorizeView Policy="@AuthPolicies.TeamMember">
-        <MudButton Variant="Variant.Filled"
-                   Color="Color.Primary"
-                   StartIcon="@Icons.Material.Outlined.AddCircleOutline"
-                   OnClick="@(() => OpenChangeDialogAsync(null))">
-            New Change
-        </MudButton>
+        <div class="d-flex flex-wrap align-center gap-2">
+            @if (_hasActiveIntegrations)
+            {
+                <MudTooltip Text="Check active external integrations for new CAB-marked pull requests and tickets">
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Outlined.Sync"
+                               Disabled="_syncingExternal"
+                               OnClick="SyncExternalSourcesAsync">
+                        @(_syncingExternal ? "Syncing..." : "Sync Now")
+                    </MudButton>
+                </MudTooltip>
+            }
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Outlined.AddCircleOutline"
+                       OnClick="@(() => OpenChangeDialogAsync(null))">
+                New Change
+            </MudButton>
+        </div>
     </AuthorizeView>
 </div>
 
@@ -114,7 +131,13 @@
                     </div>
                 </MudTd>
                 <MudTd>
-                    <MudLink Href="@($"/changes/{context.Id}")" Typo="Typo.body2" Style="font-weight: 600;">@context.Title</MudLink>
+                    <div class="d-flex flex-wrap align-center gap-1">
+                        <MudLink Href="@($"/changes/{context.Id}")" Typo="Typo.body2" Style="font-weight: 600;">@context.Title</MudLink>
+                        @if (!string.IsNullOrWhiteSpace(context.ExternalStatus))
+                        {
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info">@context.ExternalStatus</MudChip>
+                        }
+                    </div>
                     <MudText Typo="Typo.caption" Color="Color.Secondary" Style="display:block; max-width:420px;" Class="text-truncate">
                         @context.Summary
                     </MudText>
@@ -171,12 +194,18 @@
     </MudTabPanel>
 
     <MudTabPanel Text="@($"Team Drafts ({_drafts.Count})")" Icon="@Icons.Material.Outlined.EditNote">
+        @if (_unassignedDraftCount > 0)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mb-3">
+                @_unassignedDraftCount imported draft(s) are unassigned. Click <strong>Claim for My Team</strong> to take ownership, then select the affected system and schedule.
+            </MudAlert>
+        }
         @if (_currentUser?.TeamId.HasValue == true)
         {
             <div class="d-flex justify-end mb-2">
                 <MudSwitch T="bool" Value="_draftsMyTeamOnly"
                            ValueChanged="OnDraftsMyTeamOnlyChangedAsync"
-                           Color="Color.Primary" Label="My Team Only" />
+                           Color="Color.Primary" Label="My Team &amp; Unassigned Only" />
             </div>
         }
         <MudTable Items="_drafts" Dense="true" Hover="true" Elevation="0" Class="slimcab-card">
@@ -191,10 +220,25 @@
             <RowTemplate>
                 <MudTd><span class="mono-text">@context.SystemCodesDisplay</span></MudTd>
                 <MudTd>
-                    <MudLink Href="@($"/changes/{context.Id}")" Typo="Typo.body2" Style="font-weight: 600;">@context.Title</MudLink>
+                    <div class="d-flex flex-wrap align-center gap-1">
+                        <MudLink Href="@($"/changes/{context.Id}")" Typo="Typo.body2" Style="font-weight: 600;">@context.Title</MudLink>
+                        @if (!string.IsNullOrWhiteSpace(context.ExternalStatus))
+                        {
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info">@context.ExternalStatus</MudChip>
+                        }
+                    </div>
                     <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block">@context.Summary</MudText>
                 </MudTd>
-                <MudTd>@context.SubmittingTeamName</MudTd>
+                <MudTd>
+                    @if (context.IsUnassigned)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">Unassigned</MudChip>
+                    }
+                    else
+                    {
+                        @context.SubmittingTeamName
+                    }
+                </MudTd>
                 <MudTd>
                     @foreach (var link in context.ReferenceLinks)
                     {
@@ -211,6 +255,16 @@
                                            Href="@($"/changes/{context.Id}")" />
                         </MudTooltip>
                         <AuthorizeView Policy="@AuthPolicies.TeamMember" Context="draftAuth">
+                            @if (context.IsUnassigned && _currentUser?.TeamId.HasValue == true)
+                            {
+                                <MudTooltip Text="Assign this imported draft to your team">
+                                    <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Warning"
+                                               StartIcon="@Icons.Material.Outlined.AssignmentInd"
+                                               OnClick="@(() => ClaimDraftAsync(context.Id))">
+                                        Claim for My Team
+                                    </MudButton>
+                                </MudTooltip>
+                            }
                             @if (CanManageTeam(context.SubmittingTeamId))
                             {
                                 <MudTooltip Text="Edit draft">
@@ -479,7 +533,7 @@
     private string _tplTitle = string.Empty;
     private string _tplSummary = string.Empty;
 
-    private bool CanManageTeam(Guid teamId) => _currentUser?.CanManageTeam(teamId) == true;
+    private bool CanManageTeam(Guid? teamId) => _currentUser?.CanManageOrClaimChange(teamId) == true;
     private bool CanCreateOwnTeamItems => _currentUser?.CanCreateOwnTeamItems == true;
     private bool CanSelectAnyTeam => _currentUser?.CanManageAllTeams == true;
 
@@ -489,6 +543,9 @@
     private ChangeCategory? _filterCategory;
     private bool _includeCompleted;
     private bool _draftsMyTeamOnly;
+    private bool _hasActiveIntegrations;
+    private bool _syncingExternal;
+    private int _unassignedDraftCount;
 
     protected override async Task OnInitializedAsync()
     {
@@ -534,11 +591,18 @@
 
         _upcomingChanges = all.Where(c => c.Status != ChangeStatus.Draft).ToList();
 
-        var draftQuery = new ChangeFilterQuery(
-            TeamId: _draftsMyTeamOnly ? _currentUser?.TeamId : null,
+        var allDrafts = await ChangeQueryService.GetChangesAsync(new ChangeFilterQuery(
             Status: ChangeStatus.Draft,
-            IncludeCompleted: true);
-        _drafts = await ChangeQueryService.GetChangesAsync(draftQuery);
+            IncludeCompleted: true));
+
+        _unassignedDraftCount = allDrafts.Count(c => c.IsUnassigned);
+        _drafts = allDrafts
+            .Where(c => !_draftsMyTeamOnly || c.IsUnassigned || c.SubmittingTeamId == _currentUser?.TeamId)
+            .OrderByDescending(c => c.IsUnassigned)
+            .ThenByDescending(c => c.CreatedAtUtc)
+            .ToList();
+
+        _hasActiveIntegrations = await IntegrationAdminService.HasActiveIntegrationsAsync();
 
         _clarifications = await ChangeQueryService.GetChangesAsync(new ChangeFilterQuery(
             Status: ChangeStatus.NeedsClarification,
@@ -660,6 +724,62 @@
         var flagged = await ChangeCommandService.ToggleDiscussionRequestedAsync(id, _currentUser);
         Snackbar.Add(flagged ? "Discussion requested flag set." : "Discussion requested flag cleared.", Severity.Info);
         AppState.NotifyChangesModified();
+    }
+
+    private async Task ClaimDraftAsync(Guid changeId)
+    {
+        if (_currentUser is null) return;
+        var (ok, error) = await ChangeCommandService.ClaimUnassignedDraftAsync(changeId, _currentUser.TeamId, _currentUser);
+        if (!ok)
+        {
+            Snackbar.Add(error ?? "Could not claim draft.", Severity.Warning);
+            return;
+        }
+
+        AppState.NotifyChangesModified();
+        Snackbar.Add("Draft claimed for your team. Select the affected system to schedule it.", Severity.Success);
+    }
+
+    private async Task SyncExternalSourcesAsync()
+    {
+        if (_currentUser is null) return;
+        _syncingExternal = true;
+        try
+        {
+            var results = await IntegrationSyncService.SyncAllManualAsync(_currentUser, bypassCooldown: false);
+            if (results.Count == 0)
+            {
+                Snackbar.Add("No active unpaused integrations available to sync.", Severity.Info);
+                return;
+            }
+
+            var imported = results.Sum(r => r.ImportedCount);
+            var updated = results.Sum(r => r.UpdatedStatusCount);
+            var failures = results.Where(r => !r.Succeeded).ToList();
+            var cooldowns = results.Where(r => r.WasSkippedBusyOrCooldown).ToList();
+
+            if (imported > 0 || updated > 0)
+            {
+                AppState.NotifyChangesModified();
+            }
+
+            if (failures.Count > 0)
+            {
+                Snackbar.Add($"Sync completed with {failures.Count} error(s). Imported {imported} new change(s). First error: {failures[0].Message}", Severity.Warning);
+            }
+            else if (cooldowns.Count == results.Count)
+            {
+                Snackbar.Add(cooldowns[0].Message, Severity.Info);
+            }
+            else
+            {
+                Snackbar.Add($"Synced {results.Count} integration(s): {imported} new change(s) imported.", Severity.Success);
+            }
+        }
+        finally
+        {
+            _syncingExternal = false;
+        }
     }
 
     public void Dispose()

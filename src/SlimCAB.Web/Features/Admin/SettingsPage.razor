@@ -4,6 +4,7 @@
 @using SlimCAB.Application.Features.Admin
 @using SlimCAB.Application.Features.Catalog
 @using SlimCAB.Application.Features.Governance
+@using SlimCAB.Application.Features.Integrations
 @using SlimCAB.Infrastructure.Persistence
 @using SlimCAB.Web.Endpoints
 @inject CatalogService CatalogService
@@ -15,6 +16,7 @@
 @inject IOptions<SecurityOptions> SecurityOptionsAccessor
 @inject IOptions<FeedOptions> FeedOptionsAccessor
 @inject IOptions<ChangeSchedulingOptions> SchedulingOptionsAccessor
+@inject IOptions<IntegrationSecurityOptions> IntegrationSecurityOptionsAccessor
 @inject ISampleDataSeeder SampleDataSeeder
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -27,9 +29,9 @@
     <div class="d-flex align-center gap-1">
         <MudText Typo="Typo.h5">Settings</MudText>
         <HelpTip Title="Administration &amp; Security"
-                 Text="Manage teams, user accounts and roles, subscribable calendar feeds, sample evaluation data, and security audit logs." />
+                 Text="Manage teams, user accounts and roles, external change source integrations, subscribable calendar feeds, sample evaluation data, and security audit logs." />
     </div>
-    <MudText Typo="Typo.body2" Color="Color.Secondary">Manage teams, users, roles, and passive calendar feeds.</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary">Manage teams, users, roles, external integrations, and passive calendar feeds.</MudText>
 </div>
 
 <MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pt-4" Color="Color.Primary">
@@ -247,6 +249,12 @@
                     <MudText Typo="Typo.caption" Color="Color.Secondary">Change Date Optional (TBD)</MudText>
                     <MudText Typo="Typo.body2">@(SchedulingOptionsAccessor.Value.DateOptional ? "Yes" : "No")</MudText>
                 </MudItem>
+                <MudItem xs="6" md="3">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Integration Transport</MudText>
+                    <MudText Typo="Typo.body2" Color="@(IntegrationSecurityOptionsAccessor.Value.AllowInsecureHttp ? Color.Warning : Color.Success)">
+                        @(IntegrationSecurityOptionsAccessor.Value.AllowInsecureHttp ? "HTTP Allowed (Dev)" : "HTTPS Only + SSRF Guard")
+                    </MudText>
+                </MudItem>
             </MudGrid>
         </MudPaper>
 
@@ -329,11 +337,19 @@
             </NoRecordsContent>
         </MudTable>
     </MudTabPanel>
+
+    <MudTabPanel Text="Integrations" Icon="@Icons.Material.Outlined.Hub">
+        <IntegrationsSettingsPanel CurrentUser="_currentUser"
+                                   Teams="_teams"
+                                   Systems="_systems"
+                                   OnAuditTrailModified="ReloadSecurityEventsAsync" />
+    </MudTabPanel>
 </MudTabs>
 
 @code {
     private CurrentUserInfo? _currentUser;
     private IReadOnlyList<TeamDto> _teams = [];
+    private IReadOnlyList<SystemDto> _systems = [];
     private IReadOnlyList<AppUserDto> _users = [];
     private IReadOnlyList<CommentSnippetDto> _commentSnippets = [];
     private IReadOnlyList<SecurityAuditEntryDto> _securityEvents = [];
@@ -389,6 +405,7 @@
     private async Task LoadAllAsync()
     {
         _teams = await CatalogService.GetTeamsAsync();
+        _systems = await CatalogService.GetSystemsAsync();
         _users = await UserAdminService.GetUsersAsync();
         _commentSnippets = await CommentSnippetService.GetSnippetsAsync();
         _securityEvents = await SecurityAuditQueryService.GetRecentAsync(50);
@@ -396,6 +413,11 @@
         {
             _newTeamId = _teams[0].Id;
         }
+    }
+
+    private async Task ReloadSecurityEventsAsync()
+    {
+        _securityEvents = await SecurityAuditQueryService.GetRecentAsync(50);
     }
 
     private async Task SaveSnippetAsync()

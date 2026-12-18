@@ -326,7 +326,10 @@
                 _loadedStatus = c.Status;
                 _title = c.Title;
                 _summary = c.Summary;
-                _submittingTeamId = c.SubmittingTeamId;
+                _submittingTeamId = c.SubmittingTeamId
+                    ?? _currentUser?.TeamId
+                    ?? _teams.FirstOrDefault()?.Id
+                    ?? Guid.Empty;
                 _affectedSystemIds = c.AffectedSystems.Select(s => s.Id).ToList();
                 _category = c.Category;
                 _plannedDate = c.PlannedStartUtc?.Date;
@@ -345,9 +348,11 @@
                 _conflicts = detail.CurrentConflicts;
                 EvaluateProgressiveDisclosure();
 
-                if (_currentUser is not null && !_currentUser.CanManageTeam(c.SubmittingTeamId))
+                if (_currentUser is not null && !_currentUser.CanManageOrClaimChange(c.SubmittingTeamId))
                 {
-                    _teamBlockMessage = "You can only edit or schedule changes belonging to your own team.";
+                    _teamBlockMessage = c.SubmittingTeamId.HasValue
+                        ? "You can only edit or schedule changes belonging to your own team."
+                        : "Your account is not assigned to a team. Contact an administrator before claiming drafts.";
                 }
             }
         }
