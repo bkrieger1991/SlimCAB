@@ -33,25 +33,27 @@ SlimCAB.Infrastructure ----+
 ### 2.1 Project Responsibilities
 
 1. **`SlimCAB.Domain`** *(no external NuGet or framework dependencies)*
-   * `Entities/`: Domain entities (`ChangeRequest`, `ManagedSystem`, `SystemDependency`, `UrlMatchRule`, `FreezeWindow`, `CabMeeting`, `AuditEvent`, `Team`, `Site`, `ChangeTemplate`, `AppUser`).
-   * `Enums/`: `ChangeCategory`, `ChangeStatus`, `ImpactLevel`, `RiskLevel`, `TestStatus`, `RollbackCapability`, `SystemCriticality`, `FreezeSeverity`, `UserRole`, `AuditEventType`, `DependencyType`, `RecurrencePattern`.
+   * `Entities/`: Domain entities (`ChangeRequest`, `ManagedSystem`, `SystemDependency`, `UrlMatchRule`, `FreezeWindow`, `CabMeeting`, `AuditEvent`, `Team`, `Site`, `ChangeTemplate`, `AppUser`, `ExternalIntegration`).
+   * `Enums/`: `ChangeCategory`, `ChangeStatus`, `ImpactLevel`, `RiskLevel`, `TestStatus`, `RollbackCapability`, `SystemCriticality`, `FreezeSeverity`, `UserRole`, `AuditEventType`, `DependencyType`, `RecurrencePattern`, `ExternalProviderType`, `ExternalAuthMode`, `IntegrationImportMode`, `IntegrationSyncOutcome`.
    * `Services/` *(pure, stateless domain logic)*:
-     * `ChangeStateMachine`: Validates state transitions and progressive disclosure / `HardFreeze` field rules.
+     * `ChangeStateMachine`: Validates state transitions and progressive disclosure / `HardFreeze` field rules (including unassigned imported drafts).
      * `ConflictDetector`: Detects overlapping changes on affected systems, dependency conflicts, and freeze windows.
      * `DependencyGraphResolver`: Traverses `SystemDependency` edges (1–2 hops, cycle-safe) for conflict checks and `Incident Lookup`.
      * `UrlPatternMatcher`: Local prefix and regex matching for `Reference Links`.
+     * `ExternalMarkerMatcher`: Evaluates configurable label, title, and body markers, extracts optional short-code hints (`[CAB:ERP]`), strips marker tags, and converts Jira ADF JSON / Markdown descriptions into clean text.
      * `CabAgendaBuilder`: Builds the 4-section CAB meeting agenda.
      * `PasswordPolicyValidator`: Enforces local password complexity rules.
 
 2. **`SlimCAB.Application`** *(references only `SlimCAB.Domain`)*
-   * Feature-grouped (`Features/Changes`, `Features/CabMeeting`, `Features/IncidentLookup`, `Features/Governance`, `Features/Catalog`, `Features/Admin`).
-   * Use-case services (`ChangeCommandService`, `ChangeQueryService`, `ChangeTemplateService`, `CabMeetingService`, `IncidentLookupService`, `GovernanceReportService`, `CatalogService`, `FreezeWindowService`, `UserAdminService`, `SecurityAuditQueryService`).
+   * Feature-grouped (`Features/Changes`, `Features/CabMeeting`, `Features/IncidentLookup`, `Features/Governance`, `Features/Catalog`, `Features/Admin`, `Features/Integrations`).
+   * Use-case services (`ChangeCommandService`, `ChangeQueryService`, `ChangeTemplateService`, `CabMeetingService`, `IncidentLookupService`, `GovernanceReportService`, `CatalogService`, `FreezeWindowService`, `UserAdminService`, `SecurityAuditQueryService`, `ExternalIntegrationAdminService`, `ExternalIntegrationSyncService`).
    * DTOs / request and response records.
-   * Ports/interfaces implemented in infrastructure (`IAppDbContextFactory`, `IAuditWriter`, `ICsvAuditExporter`, `IPdfManagementReportExporter`, `IIcsFeedGenerator`, `IMeetingSyncService`, `ISampleDataSeeder`, `ICurrentUserAccessor`).
+   * Ports/interfaces implemented in infrastructure (`IAppDbContextFactory`, `IAuditWriter`, `ICsvAuditExporter`, `IPdfManagementReportExporter`, `IIcsFeedGenerator`, `IMeetingSyncService`, `ISampleDataSeeder`, `ICurrentUserAccessor`, `IExternalChangeSource`, `ITokenProtector`, `IExternalUrlValidator`).
 
 3. **`SlimCAB.Infrastructure`** *(references `SlimCAB.Application` & `SlimCAB.Domain`)*
    * `Persistence/`: `AppDbContext`, provider-specific contexts (`SqliteAppDbContext`, `PostgreSqlAppDbContext`), `ProviderDbContextFactory`, separate EF Core migrations, `DatabaseInitializer`, `SampleDataSeeder`.
    * `Auth/`: Generic OIDC registration, claim-to-role mapping (`GroupToRoleMapping`), hardened `LocalAuthService` (lockout, `PasswordHasher<AppUser>`, `SecurityStamp` cookie validation), `CurrentUserAccessor`.
+   * `Integrations/`: `DataProtectionTokenProtector`, `ExternalUrlValidator`, `SafeExternalHttpClientFactory` (HTTPS + DNS-rebinding SSRF guard), modular read-only `IExternalChangeSource` adapters (`GitHubChangeSource`, `AzureDevOpsChangeSource`, `JiraChangeSource`, `BitbucketChangeSource`), and `ExternalIntegrationPollingHostedService`.
    * `Exports/`: CSV, PDF (`PDFsharp`), and `.ics` feed generators.
    * `Auditing/`: `AuditWriter` (append-only DB persistence + structured `stdout` JSON logs).
    * `Configuration/`: `DockerSecretExtensions` (`*_FILE` configuration provider).
@@ -309,10 +311,10 @@ The application uses standard `OpenIdConnectOptions` with no identity-provider-s
 
 ---
 
-## 7. Self-Hosting & Deployment (Zero-Integration Container)
+## 7. Self-Hosting & Deployment (Zero-Integration Default + Opt-In External Sources)
 
 * **Multi-stage Dockerfile:** Built with `mcr.microsoft.com/dotnet/sdk:10.0` and run on `mcr.microsoft.com/dotnet/aspnet:10.0` as a non-root user.
-* **Zero-outbound guarantee:** The container requires no outbound network access (except browser redirects / OIDC token exchange against the configured `Authority` when OIDC is enabled). All MudBlazor CSS/JS assets, fonts, and Material Icons are served locally with no external CDNs.
+* **Zero-outbound default:** Out of the box, the container makes no outbound network requests (all MudBlazor CSS/JS assets, fonts, and Material Icons are bundled locally with no external CDNs). Outbound HTTPS requests occur strictly on an opt-in basis toward administrator-configured `Authority` (OIDC) or read-only `ExternalIntegration` endpoints (`GitHub`, `Azure DevOps`, `Jira`, `Bitbucket`) protected by `SafeExternalHttpClientFactory` (no redirects, SSRF IP filtering).
 * **Health check:** `/health` verifies HTTP availability and database connectivity.
 * **Compose options:**
   1. `docker-compose.yml`: Single container + `/app/data` volume (SQLite).

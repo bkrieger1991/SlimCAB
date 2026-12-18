@@ -49,6 +49,8 @@ Roles are defined in `SlimCAB.Domain.Enums.UserRole` as an ascending hierarchy. 
 | Toggle `Discussion Requested` | No | Yes | Yes | Yes |
 | Submit outcomes (`Completed`, `Rolled Back`, `Reschedule`) | No | Own team | All teams | All teams |
 | Create, edit, and archive change templates | No | Own team | All teams | All teams |
+| Claim unassigned imported drafts (`Claim for My Team`) | No | Into own team | Yes | Yes |
+| Trigger manual external source sync (`Sync Now`, 30s cooldown) | No | Yes | Yes | Yes |
 
 ### 3.2 CAB Meeting (`/cab-meeting`)
 
@@ -96,6 +98,7 @@ Protected by `[Authorize(Policy = AuthPolicies.Admin)]` (`Admin` only):
 * Create, edit, and archive teams
 * Create local users, toggle account active status, assign roles, and update team assignments
 * Create, edit, and archive reusable `Comment Snippets` for change and CAB meeting comments
+* Configure, test/preview, rotate encrypted API tokens for, resume, and archive external change source integrations (`Integrations` tab)
 * Inspect the security audit log (`Security` tab)
 * View security posture and copy passive feed URLs
 * Trigger sample evaluation data seeding (`Sample Data`)

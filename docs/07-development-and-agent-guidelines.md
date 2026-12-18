@@ -14,7 +14,7 @@
    * Clear, concise language suitable for non-technical users (`TeamMember`, `Viewer`, `Moderator`, QM).
    * **Zero emojis** in UI markup, strings, icons, documentation, or logs.
    * **No AI clichés** (no *"Awesome!"*, *"Let's dive in"*, *"Seamlessly"*, *"Empower"*).
-   * **No vendor-specific product names** in code or UI (use generic terms such as `Reference Link` and `Identity Provider / OIDC`).
+   * **Vendor-neutral core workflows:** Core change, CAB, and OIDC UI/code use generic terms (`Reference Link`, `Identity Provider / OIDC`); external provider names (`GitHub`, `AzureDevOps`, `Jira`, `Bitbucket`) are scoped strictly to the modular `IExternalChangeSource` integration feature.
 
 ---
 
@@ -54,7 +54,7 @@
 ### 4.2 KISS (Keep It Simple, Stupid)
 * **Avoid over-abstraction:** Do not wrap EF Core in generic `IRepository<T>` / `IUnitOfWork` layers — `AppDbContext` already implements those patterns. Application services work directly with `IAppDbContextFactory`.
 * **No unnecessary MediatR/CQRS boilerplate:** Explicit feature services (`ChangeCommandService`, `IncidentLookupService`) are easy to trace and maintain.
-* **Respect Zero-Integration:** Never add outbound `HttpClient` calls to external APIs.
+* **Isolate External Integrations:** SlimCAB runs in zero-integration mode by default. All opt-in outbound API calls must go through `IExternalChangeSource` and `ISafeExternalHttpClientFactory` inside `SlimCAB.Infrastructure/Integrations/`.
 
 ### 4.3 SOLID
 * **Single Responsibility:** Clear boundaries between `SlimCAB.Domain` (rules), `SlimCAB.Application` (use cases), `SlimCAB.Infrastructure` (EF Core, auth, exports, sync), and `SlimCAB.Web` (UI & HTTP endpoints).
@@ -91,6 +91,6 @@
 - [ ] Are all new UI strings English, factual, emoji-free, and free of AI clichés?
 - [ ] Were only MudBlazor components and `Icons.Material.*` used?
 - [ ] Does every database access use `IAppDbContextFactory` with `CancellationToken`?
-- [ ] Are there zero vendor-specific product names in code, docs, or UI?
+- [ ] Are external provider references isolated cleanly behind `IExternalChangeSource` while core workflows remain vendor-neutral?
 - [ ] Are domain rules placed in `SlimCAB.Domain` with focused xUnit coverage?
 - [ ] Do `dotnet build SlimCAB.slnx` (0 warnings, 0 errors) and `dotnet test SlimCAB.slnx` pass cleanly?
