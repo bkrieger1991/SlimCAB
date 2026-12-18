@@ -157,13 +157,24 @@ public sealed class IncidentLookupService
         CurrentUserInfo actor,
         CancellationToken ct = default)
     {
+        if (actor.Role < UserRole.TeamMember)
+        {
+            throw new UnauthorizedAccessException("TeamMember or higher role is required to flag incident causes.");
+        }
+
+        var cleanRefUrl = incidentReferenceUrl?.Trim() ?? string.Empty;
+        if (!string.IsNullOrEmpty(cleanRefUrl) && !UrlSafetyValidator.IsSafeHttpUrl(cleanRefUrl))
+        {
+            throw new ArgumentException("Incident reference URL must use http:// or https://.", nameof(incidentReferenceUrl));
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var change = await db.ChangeRequests.FirstOrDefaultAsync(c => c.Id == changeId, ct);
         if (change is null) return;
 
         change.CausedIncident = true;
         change.NeedsPostReview = true;
-        change.IncidentReferenceUrl = incidentReferenceUrl?.Trim() ?? string.Empty;
+        change.IncidentReferenceUrl = cleanRefUrl;
         change.IncidentNotes = incidentNotes?.Trim() ?? string.Empty;
         change.UpdatedAtUtc = _clock.UtcNow;
 

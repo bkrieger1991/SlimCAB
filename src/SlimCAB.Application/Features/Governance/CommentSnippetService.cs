@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SlimCAB.Application.Common;
 using SlimCAB.Domain.Entities;
+using SlimCAB.Domain.Enums;
 
 namespace SlimCAB.Application.Features.Governance;
 
@@ -23,10 +24,12 @@ public sealed record UpsertCommentSnippetRequest(
 public sealed class CommentSnippetService
 {
     private readonly IAppDbContextFactory _dbFactory;
+    private readonly IAuditWriter? _auditWriter;
 
-    public CommentSnippetService(IAppDbContextFactory dbFactory)
+    public CommentSnippetService(IAppDbContextFactory dbFactory, IAuditWriter? auditWriter = null)
     {
         _dbFactory = dbFactory;
+        _auditWriter = auditWriter;
     }
 
     public async Task<IReadOnlyList<CommentSnippetDto>> GetSnippetsAsync(bool includeInactive = false, CancellationToken ct = default)
@@ -42,8 +45,14 @@ public sealed class CommentSnippetService
 
     public async Task<(bool Success, Guid? SnippetId, string? Error)> UpsertSnippetAsync(
         UpsertCommentSnippetRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        CurrentUserInfo? actor = null)
     {
+        if (actor is not null && actor.Role < UserRole.Admin)
+        {
+            return (false, null, "Administrator privileges are required to modify comment snippets.");
+        }
+
         if (string.IsNullOrWhiteSpace(request.Label))
         {
             return (false, null, "Snippet label is required.");
@@ -71,21 +80,50 @@ public sealed class CommentSnippetService
             db.CommentSnippets.Add(entity);
         }
 
+        var isNew = !request.Id.HasValue;
         entity.Label = request.Label.Trim();
         entity.Content = request.Content.Trim();
         entity.SortOrder = request.SortOrder;
         entity.IsActive = true;
 
+        if (_auditWriter is not null && actor is not null)
+        {
+            _auditWriter.Record(
+                db,
+                AuditEventType.CatalogUpdated,
+                nameof(CommentSnippet),
+                entity.Id,
+                actor,
+                $"{(isNew ? "Created" : "Updated")} comment snippet '{entity.Label}'");
+        }
+
         await db.SaveChangesAsync(ct);
         return (true, entity.Id, null);
     }
 
-    public async Task ArchiveSnippetAsync(Guid id, CancellationToken ct = default)
+    public async Task ArchiveSnippetAsync(Guid id, CancellationToken ct = default, CurrentUserInfo? actor = null)
     {
+        if (actor is not null && actor.Role < UserRole.Admin)
+        {
+            throw new UnauthorizedAccessException("Administrator privileges are required to archive comment snippets.");
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var entity = await db.CommentSnippets.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (entity is null) return;
         entity.IsActive = false;
+
+        if (_auditWriter is not null && actor is not null)
+        {
+            _auditWriter.Record(
+                db,
+                AuditEventType.CatalogUpdated,
+                nameof(CommentSnippet),
+                entity.Id,
+                actor,
+                $"Archived comment snippet '{entity.Label}'");
+        }
+
         await db.SaveChangesAsync(ct);
     }
 }

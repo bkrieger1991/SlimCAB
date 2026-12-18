@@ -387,6 +387,11 @@ public sealed class ChangeCommandService
                 return new SaveChangeResult(false, null, ["Change not found."], []);
             }
 
+            if (existingEntity.Status is ChangeStatus.Approved or ChangeStatus.Completed or ChangeStatus.RolledBack or ChangeStatus.Canceled)
+            {
+                return new SaveChangeResult(false, null, ["Approved or closed changes cannot be edited directly."], []);
+            }
+
             if (existingEntity.SubmittingTeamId.HasValue && !actor.CanManageTeam(existingEntity.SubmittingTeamId.Value))
             {
                 return new SaveChangeResult(false, null, ["You can only edit or schedule changes belonging to your own team."], []);
@@ -470,6 +475,26 @@ public sealed class ChangeCommandService
         if (!validation.IsValid)
         {
             return new SaveChangeResult(false, null, validation.Errors, conflicts);
+        }
+
+        var invalidLinks = request.ReferenceLinks
+            .Where(l => !string.IsNullOrWhiteSpace(l.Url) && !UrlSafetyValidator.IsSafeHttpUrl(l.Url))
+            .Select(l => l.Url.Trim())
+            .ToList();
+        if (invalidLinks.Count > 0)
+        {
+            return new SaveChangeResult(false, null, ["Reference links must use absolute http:// or https:// URLs."], conflicts);
+        }
+
+        if (!isNew)
+        {
+            var candidateStatus = request.SaveAsDraft
+                ? ChangeStatus.Draft
+                : (existingEntity!.Status == ChangeStatus.InReview ? ChangeStatus.InReview : ChangeStatus.Scheduled);
+            if (!_stateMachine.CanTransition(existingEntity!.Status, candidateStatus, request.Category))
+            {
+                return new SaveChangeResult(false, null, [$"Cannot transition change from {existingEntity.Status} to {candidateStatus}."], conflicts);
+            }
         }
 
         var now = _clock.UtcNow;
@@ -712,6 +737,14 @@ public sealed class ChangeCommandService
         var now = _clock.UtcNow;
         var previousStatus = entity.Status;
 
+        if (!_stateMachine.CanTransition(previousStatus, request.Outcome, entity.Category))
+        {
+            var message = request.Outcome is ChangeStatus.Completed or ChangeStatus.RolledBack
+                ? "Normal and Emergency changes must be approved before they can be marked as completed or rolled back."
+                : $"Cannot transition change from {previousStatus} to {request.Outcome}.";
+            return (false, message);
+        }
+
         if (request.Outcome == ChangeStatus.Scheduled)
         {
             if (!request.NewPlannedStartUtc.HasValue || !request.NewPlannedEndUtc.HasValue
@@ -795,6 +828,11 @@ public sealed class ChangeCommandService
         CurrentUserInfo actor,
         CancellationToken ct = default)
     {
+        if (actor.Role < UserRole.TeamMember)
+        {
+            return false;
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var entity = await db.ChangeRequests.FirstOrDefaultAsync(c => c.Id == changeId, ct);
         if (entity is null) return false;

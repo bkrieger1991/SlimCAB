@@ -95,6 +95,11 @@ public sealed class UserAdminService
         CurrentUserInfo? actor = null,
         CancellationToken ct = default)
     {
+        if (actor is not null && actor.Role < UserRole.Admin)
+        {
+            return (false, "Administrator privileges are required to create users.");
+        }
+
         var (validPassword, errors) = _passwordValidator.Validate(request.Password);
         if (!validPassword)
         {
@@ -139,12 +144,28 @@ public sealed class UserAdminService
         CurrentUserInfo? actor = null,
         CancellationToken ct = default)
     {
+        if (actor is not null && actor.Role < UserRole.Admin)
+        {
+            throw new UnauthorizedAccessException("Administrator privileges are required to update users.");
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var user = await db.AppUsers.FirstOrDefaultAsync(u => u.Id == request.UserId, ct);
         if (user is null || string.Equals(user.Username, SystemIntegrationUsername, StringComparison.OrdinalIgnoreCase)) return;
 
         var previousRole = user.Role;
         var previousActive = user.IsActive;
+
+        if (previousRole == UserRole.Admin && previousActive && (!request.IsActive || request.Role != UserRole.Admin))
+        {
+            var otherActiveAdmins = await db.AppUsers.AnyAsync(
+                u => u.Id != user.Id && u.Role == UserRole.Admin && u.IsActive,
+                ct);
+            if (!otherActiveAdmins)
+            {
+                throw new InvalidOperationException("Cannot deactivate or demote the last active administrator.");
+            }
+        }
 
         user.DisplayName = request.DisplayName.Trim();
         user.Email = request.Email.Trim();

@@ -188,6 +188,11 @@ public sealed class CabMeetingService
         CurrentUserInfo actor,
         CancellationToken ct = default)
     {
+        if (actor.Role < UserRole.Moderator)
+        {
+            throw new UnauthorizedAccessException("Moderator or Admin role is required to start a CAB meeting.");
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
 
         var existingActive = await db.CabMeetings
@@ -274,6 +279,11 @@ public sealed class CabMeetingService
         CurrentUserInfo actor,
         CancellationToken ct = default)
     {
+        if (actor.Role < UserRole.Moderator)
+        {
+            return new RecordCabDecisionResult(false, null, "Moderator or Admin role is required to record CAB decisions.");
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var meeting = await db.CabMeetings
             .Include(m => m.Items)
@@ -400,6 +410,11 @@ public sealed class CabMeetingService
         CurrentUserInfo actor,
         CancellationToken ct = default)
     {
+        if (actor.Role < UserRole.Moderator)
+        {
+            throw new UnauthorizedAccessException("Moderator or Admin role is required to approve changes.");
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var meeting = await db.CabMeetings
             .Include(m => m.Items).ThenInclude(i => i.ChangeRequest)
@@ -439,6 +454,11 @@ public sealed class CabMeetingService
         CurrentUserInfo actor,
         CancellationToken ct = default)
     {
+        if (actor.Role < UserRole.TeamMember)
+        {
+            return;
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var change = await db.ChangeRequests.FirstOrDefaultAsync(c => c.Id == changeId, ct);
         if (change is null) return;
@@ -569,6 +589,11 @@ public sealed class CabMeetingService
         CurrentUserInfo actor,
         CancellationToken ct = default)
     {
+        if (actor.Role < UserRole.Moderator)
+        {
+            throw new UnauthorizedAccessException("Moderator or Admin role is required to close a CAB meeting.");
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var meeting = await db.CabMeetings
             .Include(m => m.Items).ThenInclude(i => i.ChangeRequest!).ThenInclude(c => c.AffectedSystems).ThenInclude(s => s.ManagedSystem!).ThenInclude(ms => ms.ChecklistItems)

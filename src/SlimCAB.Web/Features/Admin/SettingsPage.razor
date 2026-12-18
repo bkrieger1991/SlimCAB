@@ -18,6 +18,8 @@
 @inject IOptions<ChangeSchedulingOptions> SchedulingOptionsAccessor
 @inject IOptions<IntegrationSecurityOptions> IntegrationSecurityOptionsAccessor
 @inject ISampleDataSeeder SampleDataSeeder
+@inject IHostEnvironment HostEnvironment
+@inject IConfiguration Configuration
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject ISnackbar Snackbar
@@ -193,31 +195,34 @@
         </MudPaper>
     </MudTabPanel>
 
-    <MudTabPanel Text="Sample Data" Icon="@Icons.Material.Outlined.Dataset">
-        <MudPaper Class="pa-4 slimcab-card" Elevation="0">
-            <MudText Typo="Typo.subtitle1" Class="mb-2">30-Day Sample Dataset</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
-                Populates realistic teams, systems, dependencies, URL match rules, freeze windows, past and upcoming changes (including multi-system changes and incidents), closed CAB meetings, and recurring series. Safe to run once; existing sample data will not be duplicated.
-            </MudText>
+    @if (AllowSampleDataUi)
+    {
+        <MudTabPanel Text="Sample Data" Icon="@Icons.Material.Outlined.Dataset">
+            <MudPaper Class="pa-4 slimcab-card" Elevation="0">
+                <MudText Typo="Typo.subtitle1" Class="mb-2">30-Day Sample Dataset</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+                    Populates realistic teams, systems, dependencies, URL match rules, freeze windows, past and upcoming changes (including multi-system changes and incidents), closed CAB meetings, and recurring series. Safe to run once; existing sample data will not be duplicated.
+                </MudText>
 
-            <MudButton Variant="Variant.Filled"
-                       Color="Color.Primary"
-                       StartIcon="@Icons.Material.Outlined.Dataset"
-                       Disabled="_seeding"
-                       OnClick="SeedSampleDataAsync">
-                @(_seeding ? "Generating..." : "Generate 30-Day Sample Dataset")
-            </MudButton>
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Primary"
+                           StartIcon="@Icons.Material.Outlined.Dataset"
+                           Disabled="_seeding"
+                           OnClick="SeedSampleDataAsync">
+                    @(_seeding ? "Generating..." : "Generate 30-Day Sample Dataset")
+                </MudButton>
 
-            @if (_seedResult is not null)
-            {
-                <MudAlert Severity="@(_seedResult.AlreadySeeded ? Severity.Info : Severity.Success)"
-                          Variant="Variant.Outlined"
-                          Class="mt-4">
-                    @_seedResult.Message
-                </MudAlert>
-            }
-        </MudPaper>
-    </MudTabPanel>
+                @if (_seedResult is not null)
+                {
+                    <MudAlert Severity="@(_seedResult.AlreadySeeded ? Severity.Info : Severity.Success)"
+                              Variant="Variant.Outlined"
+                              Class="mt-4">
+                        @_seedResult.Message
+                    </MudAlert>
+                }
+            </MudPaper>
+        </MudTabPanel>
+    }
 
     <MudTabPanel Text="Security" Icon="@Icons.Material.Outlined.Security">
         <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
@@ -376,8 +381,16 @@
     private bool _seeding;
     private SampleSeedResult? _seedResult;
 
+    private bool AllowSampleDataUi =>
+        HostEnvironment.IsDevelopment() || Configuration.GetValue<bool>("Seed:EnableSampleDataUi");
+
     private async Task SeedSampleDataAsync()
     {
+        if (!AllowSampleDataUi)
+        {
+            return;
+        }
+
         _seeding = true;
         try
         {
@@ -424,7 +437,8 @@
     {
         var isEdit = _editingSnippetId.HasValue;
         var (ok, _, error) = await CommentSnippetService.UpsertSnippetAsync(
-            new UpsertCommentSnippetRequest(_editingSnippetId, _snippetLabel, _snippetContent, _snippetSortOrder));
+            new UpsertCommentSnippetRequest(_editingSnippetId, _snippetLabel, _snippetContent, _snippetSortOrder),
+            actor: _currentUser);
 
         if (!ok)
         {
@@ -455,7 +469,7 @@
 
     private async Task ArchiveSnippetAsync(Guid id)
     {
-        await CommentSnippetService.ArchiveSnippetAsync(id);
+        await CommentSnippetService.ArchiveSnippetAsync(id, actor: _currentUser);
         if (_editingSnippetId == id)
         {
             ResetSnippetForm();
@@ -473,7 +487,7 @@
         }
 
         var isEdit = _editingTeamId.HasValue;
-        await CatalogService.UpsertTeamAsync(new UpsertTeamRequest(_editingTeamId, _teamName, _teamCode, _teamColor));
+        await CatalogService.UpsertTeamAsync(new UpsertTeamRequest(_editingTeamId, _teamName, _teamCode, _teamColor), actor: _currentUser);
         ResetTeamForm();
         await LoadAllAsync();
         AppState.NotifyCatalogModified();
@@ -498,7 +512,7 @@
 
     private async Task ArchiveTeamAsync(Guid id)
     {
-        await CatalogService.ArchiveTeamAsync(id);
+        await CatalogService.ArchiveTeamAsync(id, actor: _currentUser);
         if (_editingTeamId == id)
         {
             ResetTeamForm();

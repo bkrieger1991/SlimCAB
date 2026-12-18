@@ -783,18 +783,18 @@ public sealed class SampleDataSeeder : ISampleDataSeeder
 
     private AppUser CreateUser(string username, string displayName, string email, UserRole role, Guid teamId, DateTime now)
     {
-        var user = new AppUser
+        return new AppUser
         {
             Username = username,
             DisplayName = displayName,
             Email = email,
             Role = role,
             TeamId = teamId,
-            IsLocalAccount = true,
-            IsActive = true,
+            IsLocalAccount = false,
+            PasswordHash = string.Empty,
+            SecurityStamp = Guid.NewGuid().ToString("N"),
+            IsActive = false,
             CreatedAtUtc = now
         };
-        user.PasswordHash = _passwordHasher.HashPassword(user, "DemoUser!2026");
-        return user;
     }
 }

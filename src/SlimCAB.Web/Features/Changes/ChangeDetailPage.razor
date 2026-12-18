@@ -46,7 +46,7 @@ else
                         Claim for My Team
                     </MudButton>
                 }
-                @if (_currentUser?.CanManageOrClaimChange(c.SubmittingTeamId) == true)
+                @if (_currentUser?.CanManageOrClaimChange(c.SubmittingTeamId) == true && c.Status is not ChangeStatus.Approved and not ChangeStatus.Completed and not ChangeStatus.RolledBack and not ChangeStatus.Canceled)
                 {
                     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Edit" OnClick="EditAsync">Edit</MudButton>
                 }
@@ -54,7 +54,7 @@ else
                 {
                     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.ContentCopy" OnClick="DuplicateAsync">Duplicate</MudButton>
                 }
-                @if (c.SubmittingTeamId.HasValue && _currentUser?.CanManageTeam(c.SubmittingTeamId.Value) == true && c.Status is ChangeStatus.Approved or ChangeStatus.Scheduled)
+                @if (c.SubmittingTeamId.HasValue && _currentUser?.CanManageTeam(c.SubmittingTeamId.Value) == true && (c.Status == ChangeStatus.Approved || (c.Status == ChangeStatus.Scheduled && c.Category == ChangeCategory.Standard)))
                 {
                     <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Outlined.CheckCircle" OnClick="MarkCompletedAsync">
                         Mark Completed

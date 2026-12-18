@@ -475,15 +475,18 @@ else
                                     Comments (@_focusedItem.Comments.Count)
                                 </MudButton>
                             </MudTooltip>
-                            <MudTooltip Text="Signal that you want to discuss this change live in the CAB meeting. Prevents automatic bulk approval for Standard changes.">
-                                <MudButton Size="Size.Small"
-                                           Variant="@(c.DiscussionRequested ? Variant.Filled : Variant.Outlined)"
-                                           Color="Color.Warning"
-                                           StartIcon="@Icons.Material.Outlined.PanTool"
-                                           OnClick="@(() => ToggleDiscussionLiveAsync(c.Id))">
-                                    @(c.DiscussionRequested ? "Discussion Requested" : "Request Discussion")
-                                </MudButton>
-                            </MudTooltip>
+                            @if (_canComment)
+                            {
+                                <MudTooltip Text="Signal that you want to discuss this change live in the CAB meeting. Prevents automatic bulk approval for Standard changes.">
+                                    <MudButton Size="Size.Small"
+                                               Variant="@(c.DiscussionRequested ? Variant.Filled : Variant.Outlined)"
+                                               Color="Color.Warning"
+                                               StartIcon="@Icons.Material.Outlined.PanTool"
+                                               OnClick="@(() => ToggleDiscussionLiveAsync(c.Id))">
+                                        @(c.DiscussionRequested ? "Discussion Requested" : "Request Discussion")
+                                    </MudButton>
+                                </MudTooltip>
+                            }
                         </div>
                     }
                 </MudPaper>

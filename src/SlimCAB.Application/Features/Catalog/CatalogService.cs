@@ -83,11 +83,29 @@ public sealed class CatalogService
 {
     private readonly IAppDbContextFactory _dbFactory;
     private readonly DependencyGraphResolver _graphResolver;
+    private readonly IAuditWriter? _auditWriter;
 
-    public CatalogService(IAppDbContextFactory dbFactory, DependencyGraphResolver graphResolver)
+    public CatalogService(IAppDbContextFactory dbFactory, DependencyGraphResolver graphResolver, IAuditWriter? auditWriter = null)
     {
         _dbFactory = dbFactory;
         _graphResolver = graphResolver;
+        _auditWriter = auditWriter;
+    }
+
+    private void GuardAdmin(CurrentUserInfo? actor)
+    {
+        if (actor is not null && actor.Role < UserRole.Admin)
+        {
+            throw new UnauthorizedAccessException("Administrator privileges are required to modify catalog data.");
+        }
+    }
+
+    private void RecordAudit(IAppDbContext db, string entityType, Guid entityId, CurrentUserInfo? actor, string summary)
+    {
+        if (_auditWriter is not null && actor is not null)
+        {
+            _auditWriter.Record(db, AuditEventType.CatalogUpdated, entityType, entityId, actor, summary);
+        }
     }
 
     public async Task<IReadOnlyList<TeamDto>> GetTeamsAsync(bool includeInactive = false, CancellationToken ct = default)
@@ -100,9 +118,17 @@ public sealed class CatalogService
             .ToListAsync(ct);
     }
 
-    public async Task<Guid> UpsertTeamAsync(UpsertTeamRequest request, CancellationToken ct = default)
+    public async Task<Guid> UpsertTeamAsync(UpsertTeamRequest request, CancellationToken ct = default, CurrentUserInfo? actor = null)
     {
+        GuardAdmin(actor);
+        var color = string.IsNullOrWhiteSpace(request.ColorHex) ? "#3B82F6" : request.ColorHex.Trim();
+        if (!UrlSafetyValidator.IsValidHexColor(color))
+        {
+            throw new ArgumentException("Team color must be a valid 6-digit hex color (e.g. #3B82F6).", nameof(request));
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var isNew = !request.Id.HasValue;
         Team entity;
         if (request.Id.HasValue)
         {
@@ -116,18 +142,21 @@ public sealed class CatalogService
 
         entity.Name = request.Name.Trim();
         entity.ShortCode = request.ShortCode.Trim().ToUpperInvariant();
-        entity.ColorHex = string.IsNullOrWhiteSpace(request.ColorHex) ? "#3B82F6" : request.ColorHex.Trim();
+        entity.ColorHex = color;
         entity.IsActive = true;
+        RecordAudit(db, nameof(Team), entity.Id, actor, $"{(isNew ? "Created" : "Updated")} team '{entity.Name}' ({entity.ShortCode})");
         await db.SaveChangesAsync(ct);
         return entity.Id;
     }
 
-    public async Task ArchiveTeamAsync(Guid teamId, CancellationToken ct = default)
+    public async Task ArchiveTeamAsync(Guid teamId, CancellationToken ct = default, CurrentUserInfo? actor = null)
     {
+        GuardAdmin(actor);
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var team = await db.Teams.FirstOrDefaultAsync(t => t.Id == teamId, ct);
         if (team is null) return;
         team.IsActive = false;
+        RecordAudit(db, nameof(Team), team.Id, actor, $"Archived team '{team.Name}' ({team.ShortCode})");
         await db.SaveChangesAsync(ct);
     }
 
@@ -141,9 +170,11 @@ public sealed class CatalogService
             .ToListAsync(ct);
     }
 
-    public async Task<Guid> UpsertSiteAsync(UpsertSiteRequest request, CancellationToken ct = default)
+    public async Task<Guid> UpsertSiteAsync(UpsertSiteRequest request, CancellationToken ct = default, CurrentUserInfo? actor = null)
     {
+        GuardAdmin(actor);
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var isNew = !request.Id.HasValue;
         Site entity;
         if (request.Id.HasValue)
         {
@@ -159,16 +190,19 @@ public sealed class CatalogService
         entity.Code = request.Code.Trim().ToUpperInvariant();
         entity.IsGlobal = request.IsGlobal;
         entity.IsActive = true;
+        RecordAudit(db, nameof(Site), entity.Id, actor, $"{(isNew ? "Created" : "Updated")} site '{entity.Name}' ({entity.Code})");
         await db.SaveChangesAsync(ct);
         return entity.Id;
     }
 
-    public async Task ArchiveSiteAsync(Guid siteId, CancellationToken ct = default)
+    public async Task ArchiveSiteAsync(Guid siteId, CancellationToken ct = default, CurrentUserInfo? actor = null)
     {
+        GuardAdmin(actor);
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var site = await db.Sites.FirstOrDefaultAsync(s => s.Id == siteId, ct);
         if (site is null) return;
         site.IsActive = false;
+        RecordAudit(db, nameof(Site), site.Id, actor, $"Archived site '{site.Name}' ({site.Code})");
         await db.SaveChangesAsync(ct);
     }
 
@@ -201,9 +235,11 @@ public sealed class CatalogService
             .ToList();
     }
 
-    public async Task<Guid> UpsertSystemAsync(UpsertSystemRequest request, CancellationToken ct = default)
+    public async Task<Guid> UpsertSystemAsync(UpsertSystemRequest request, CancellationToken ct = default, CurrentUserInfo? actor = null)
     {
+        GuardAdmin(actor);
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var isNew = !request.Id.HasValue;
         var targetSiteIds = request.SiteIds.Where(id => id != Guid.Empty).Distinct().ToList();
         var targetSiteSet = targetSiteIds.ToHashSet();
 
@@ -273,16 +309,19 @@ public sealed class CatalogService
             }
         }
 
+        RecordAudit(db, nameof(ManagedSystem), entity.Id, actor, $"{(isNew ? "Created" : "Updated")} system '{entity.Code}' (Criticality: {entity.Criticality})");
         await db.SaveChangesAsync(ct);
         return entity.Id;
     }
 
-    public async Task ArchiveSystemAsync(Guid systemId, CancellationToken ct = default)
+    public async Task ArchiveSystemAsync(Guid systemId, CancellationToken ct = default, CurrentUserInfo? actor = null)
     {
+        GuardAdmin(actor);
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var sys = await db.ManagedSystems.FirstOrDefaultAsync(s => s.Id == systemId, ct);
         if (sys is null) return;
         sys.IsActive = false;
+        RecordAudit(db, nameof(ManagedSystem), sys.Id, actor, $"Archived system '{sys.Code}'");
         await db.SaveChangesAsync(ct);
     }
 
@@ -306,8 +345,9 @@ public sealed class CatalogService
             .ToListAsync(ct);
     }
 
-    public async Task<(bool Success, string? Error)> AddDependencyAsync(CreateDependencyRequest request, CancellationToken ct = default)
+    public async Task<(bool Success, string? Error)> AddDependencyAsync(CreateDependencyRequest request, CancellationToken ct = default, CurrentUserInfo? actor = null)
     {
+        GuardAdmin(actor);
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var existing = await db.SystemDependencies.AsNoTracking().ToListAsync(ct);
 
@@ -321,19 +361,22 @@ public sealed class CatalogService
             return (false, "Cannot add dependency because it would create a circular dependency.");
         }
 
-        db.SystemDependencies.Add(new SystemDependency
+        var dep = new SystemDependency
         {
             SourceSystemId = request.SourceSystemId,
             TargetSystemId = request.TargetSystemId,
             DependencyType = request.DependencyType,
             Notes = request.Notes.Trim()
-        });
+        };
+        db.SystemDependencies.Add(dep);
+        RecordAudit(db, nameof(SystemDependency), dep.Id, actor, $"Added {dep.DependencyType} dependency");
         await db.SaveChangesAsync(ct);
         return (true, null);
     }
 
-    public async Task<(bool Success, string? Error)> UpdateDependencyAsync(UpdateDependencyRequest request, CancellationToken ct = default)
+    public async Task<(bool Success, string? Error)> UpdateDependencyAsync(UpdateDependencyRequest request, CancellationToken ct = default, CurrentUserInfo? actor = null)
     {
+        GuardAdmin(actor);
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var entity = await db.SystemDependencies.FirstOrDefaultAsync(d => d.Id == request.Id, ct);
         if (entity is null)
@@ -360,16 +403,19 @@ public sealed class CatalogService
         entity.DependencyType = request.DependencyType;
         entity.Notes = request.Notes.Trim();
 
+        RecordAudit(db, nameof(SystemDependency), entity.Id, actor, $"Updated {entity.DependencyType} dependency");
         await db.SaveChangesAsync(ct);
         return (true, null);
     }
 
-    public async Task DeleteDependencyAsync(Guid dependencyId, CancellationToken ct = default)
+    public async Task DeleteDependencyAsync(Guid dependencyId, CancellationToken ct = default, CurrentUserInfo? actor = null)
     {
+        GuardAdmin(actor);
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var dep = await db.SystemDependencies.FirstOrDefaultAsync(d => d.Id == dependencyId, ct);
         if (dep is null) return;
         db.SystemDependencies.Remove(dep);
+        RecordAudit(db, nameof(SystemDependency), dep.Id, actor, "Deleted system dependency");
         await db.SaveChangesAsync(ct);
     }
 
@@ -393,9 +439,11 @@ public sealed class CatalogService
             .ToListAsync(ct);
     }
 
-    public async Task<Guid> UpsertUrlRuleAsync(UpsertUrlRuleRequest request, CancellationToken ct = default)
+    public async Task<Guid> UpsertUrlRuleAsync(UpsertUrlRuleRequest request, CancellationToken ct = default, CurrentUserInfo? actor = null)
     {
+        GuardAdmin(actor);
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var isNew = !request.Id.HasValue;
         UrlMatchRule entity;
         if (request.Id.HasValue)
         {
@@ -413,16 +461,19 @@ public sealed class CatalogService
         entity.LabelTemplate = request.LabelTemplate.Trim();
         entity.Priority = request.Priority;
         entity.IsActive = true;
+        RecordAudit(db, nameof(UrlMatchRule), entity.Id, actor, $"{(isNew ? "Created" : "Updated")} URL match rule '{entity.Pattern}'");
         await db.SaveChangesAsync(ct);
         return entity.Id;
     }
 
-    public async Task DeleteUrlRuleAsync(Guid ruleId, CancellationToken ct = default)
+    public async Task DeleteUrlRuleAsync(Guid ruleId, CancellationToken ct = default, CurrentUserInfo? actor = null)
     {
+        GuardAdmin(actor);
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var rule = await db.UrlMatchRules.FirstOrDefaultAsync(r => r.Id == ruleId, ct);
         if (rule is null) return;
         rule.IsActive = false;
+        RecordAudit(db, nameof(UrlMatchRule), rule.Id, actor, $"Archived URL match rule '{rule.Pattern}'");
         await db.SaveChangesAsync(ct);
     }
 }

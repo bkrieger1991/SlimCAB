@@ -30,7 +30,7 @@ public sealed class ChangeStateMachine
 {
     private static readonly Dictionary<ChangeStatus, HashSet<ChangeStatus>> AllowedTransitions = new()
     {
-        [ChangeStatus.Draft] = [ChangeStatus.Scheduled, ChangeStatus.Canceled, ChangeStatus.Completed, ChangeStatus.RolledBack],
+        [ChangeStatus.Draft] = [ChangeStatus.Scheduled, ChangeStatus.Canceled],
         [ChangeStatus.Scheduled] = [ChangeStatus.Draft, ChangeStatus.InReview, ChangeStatus.Approved, ChangeStatus.NeedsClarification, ChangeStatus.Deferred, ChangeStatus.Canceled, ChangeStatus.Completed, ChangeStatus.RolledBack],
         [ChangeStatus.InReview] = [ChangeStatus.Approved, ChangeStatus.NeedsClarification, ChangeStatus.Deferred, ChangeStatus.Canceled],
         [ChangeStatus.NeedsClarification] = [ChangeStatus.Scheduled, ChangeStatus.InReview, ChangeStatus.Approved, ChangeStatus.Deferred, ChangeStatus.Canceled],
@@ -49,6 +49,23 @@ public sealed class ChangeStateMachine
         }
 
         return AllowedTransitions.TryGetValue(from, out var targets) && targets.Contains(to);
+    }
+
+    public bool CanTransition(ChangeStatus from, ChangeStatus to, ChangeCategory category)
+    {
+        if (from == to)
+        {
+            return true;
+        }
+
+        if (to is ChangeStatus.Completed or ChangeStatus.RolledBack)
+        {
+            return category == ChangeCategory.Standard
+                ? from is ChangeStatus.Approved or ChangeStatus.Scheduled
+                : from == ChangeStatus.Approved;
+        }
+
+        return CanTransition(from, to);
     }
 
     public bool RequiresExtendedDetails(

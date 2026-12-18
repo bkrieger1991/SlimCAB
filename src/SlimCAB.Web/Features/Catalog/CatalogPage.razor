@@ -507,6 +507,7 @@
 
 @code {
     private bool _isAdmin;
+    private CurrentUserInfo? _currentUser;
     private IReadOnlyList<TeamDto> _teams = [];
     private IReadOnlyList<SiteDto> _sites = [];
     private IReadOnlyList<SystemDto> _systems = [];
@@ -547,8 +548,8 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var user = await CurrentUserAccessor.GetCurrentUserAsync();
-        _isAdmin = user?.Role == UserRole.Admin;
+        _currentUser = await CurrentUserAccessor.GetCurrentUserAsync();
+        _isAdmin = _currentUser?.Role == UserRole.Admin;
         await LoadAllAsync();
     }
 
@@ -577,7 +578,8 @@
 
         await CatalogService.UpsertSystemAsync(new UpsertSystemRequest(
             _sysForm.Id, _sysForm.Name, _sysForm.Code, _sysForm.Description,
-            _sysForm.OwnerTeamId, _sysForm.Criticality, _sysForm.SiteIds.ToList(), _sysForm.ChecklistItems.ToList()));
+            _sysForm.OwnerTeamId, _sysForm.Criticality, _sysForm.SiteIds.ToList(), _sysForm.ChecklistItems.ToList()),
+            actor: _currentUser);
 
         ResetSystemForm();
         await LoadAllAsync();
@@ -644,7 +646,7 @@
 
     private async Task ArchiveSystemAsync(Guid id)
     {
-        await CatalogService.ArchiveSystemAsync(id);
+        await CatalogService.ArchiveSystemAsync(id, actor: _currentUser);
         await LoadAllAsync();
         AppState.NotifyCatalogModified();
         Snackbar.Add("System archived.", Severity.Info);
@@ -661,9 +663,11 @@
         var isEdit = _editingDepId.HasValue;
         var (ok, error) = isEdit
             ? await CatalogService.UpdateDependencyAsync(
-                new UpdateDependencyRequest(_editingDepId!.Value, _depSourceId.Value, _depTargetId.Value, _depType, _depNotes))
+                new UpdateDependencyRequest(_editingDepId!.Value, _depSourceId.Value, _depTargetId.Value, _depType, _depNotes),
+                actor: _currentUser)
             : await CatalogService.AddDependencyAsync(
-                new CreateDependencyRequest(_depSourceId.Value, _depTargetId.Value, _depType, _depNotes));
+                new CreateDependencyRequest(_depSourceId.Value, _depTargetId.Value, _depType, _depNotes),
+                actor: _currentUser);
 
         if (!ok)
         {
@@ -697,7 +701,7 @@
 
     private async Task DeleteDependencyAsync(Guid id)
     {
-        await CatalogService.DeleteDependencyAsync(id);
+        await CatalogService.DeleteDependencyAsync(id, actor: _currentUser);
         if (_editingDepId == id)
         {
             ResetDependencyForm();
@@ -716,7 +720,8 @@
 
         var isEdit = _editingRuleId.HasValue;
         await CatalogService.UpsertUrlRuleAsync(new UpsertUrlRuleRequest(
-            _editingRuleId, _ruleSystemId.Value, _rulePattern, _ruleType, _ruleLabelTemplate, _rulePriority));
+            _editingRuleId, _ruleSystemId.Value, _rulePattern, _ruleType, _ruleLabelTemplate, _rulePriority),
+            actor: _currentUser);
 
         ResetUrlRuleForm();
         await LoadAllAsync();
@@ -746,7 +751,7 @@
 
     private async Task DeleteUrlRuleAsync(Guid id)
     {
-        await CatalogService.DeleteUrlRuleAsync(id);
+        await CatalogService.DeleteUrlRuleAsync(id, actor: _currentUser);
         if (_editingRuleId == id)
         {
             ResetUrlRuleForm();
@@ -769,7 +774,8 @@
         var isEdit = _editingFreezeId.HasValue;
         await FreezeWindowService.UpsertAsync(new UpsertFreezeWindowRequest(
             _editingFreezeId, _freezeTitle, _freezeReason, startUtc, endUtc, _freezeSeverity,
-            _freezeAllSystems, _freezeSiteIds.ToList(), _freezeSystemIds.ToList()));
+            _freezeAllSystems, _freezeSiteIds.ToList(), _freezeSystemIds.ToList()),
+            actor: _currentUser);
 
         ResetFreezeForm();
         await LoadAllAsync();
@@ -805,7 +811,7 @@
 
     private async Task ArchiveFreezeAsync(Guid id)
     {
-        await FreezeWindowService.ArchiveAsync(id);
+        await FreezeWindowService.ArchiveAsync(id, actor: _currentUser);
         if (_editingFreezeId == id)
         {
             ResetFreezeForm();
@@ -823,7 +829,7 @@
         }
 
         var isEdit = _editingSiteId.HasValue;
-        await CatalogService.UpsertSiteAsync(new UpsertSiteRequest(_editingSiteId, _siteName, _siteCode, _siteIsGlobal));
+        await CatalogService.UpsertSiteAsync(new UpsertSiteRequest(_editingSiteId, _siteName, _siteCode, _siteIsGlobal), actor: _currentUser);
         ResetSiteForm();
         await LoadAllAsync();
         AppState.NotifyCatalogModified();
@@ -848,7 +854,7 @@
 
     private async Task ArchiveSiteAsync(Guid id)
     {
-        await CatalogService.ArchiveSiteAsync(id);
+        await CatalogService.ArchiveSiteAsync(id, actor: _currentUser);
         if (_editingSiteId == id)
         {
             ResetSiteForm();

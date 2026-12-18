@@ -36,10 +36,12 @@ public sealed record UpsertFreezeWindowRequest(
 public sealed class FreezeWindowService
 {
     private readonly IAppDbContextFactory _dbFactory;
+    private readonly IAuditWriter? _auditWriter;
 
-    public FreezeWindowService(IAppDbContextFactory dbFactory)
+    public FreezeWindowService(IAppDbContextFactory dbFactory, IAuditWriter? auditWriter = null)
     {
         _dbFactory = dbFactory;
+        _auditWriter = auditWriter;
     }
 
     public async Task<IReadOnlyList<FreezeWindowDto>> GetFreezeWindowsAsync(CancellationToken ct = default)
@@ -68,9 +70,15 @@ public sealed class FreezeWindowService
             .ToList();
     }
 
-    public async Task<Guid> UpsertAsync(UpsertFreezeWindowRequest request, CancellationToken ct = default)
+    public async Task<Guid> UpsertAsync(UpsertFreezeWindowRequest request, CancellationToken ct = default, CurrentUserInfo? actor = null)
     {
+        if (actor is not null && actor.Role < UserRole.Admin)
+        {
+            throw new UnauthorizedAccessException("Administrator privileges are required to modify freeze windows.");
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var isNew = !request.Id.HasValue;
         var targetSiteIds = request.AppliesToAllSystems
             ? []
             : request.TargetSiteIds.Where(id => id != Guid.Empty).Distinct().ToList();
@@ -130,16 +138,44 @@ public sealed class FreezeWindowService
             db.FreezeWindowSystems.Add(new FreezeWindowSystem { FreezeWindowId = entity.Id, ManagedSystemId = systemId });
         }
 
+        if (_auditWriter is not null && actor is not null)
+        {
+            _auditWriter.Record(
+                db,
+                AuditEventType.FreezeWindowUpdated,
+                nameof(FreezeWindow),
+                entity.Id,
+                actor,
+                $"{(isNew ? "Created" : "Updated")} freeze window '{entity.Title}' ({entity.Severity})");
+        }
+
         await db.SaveChangesAsync(ct);
         return entity.Id;
     }
 
-    public async Task ArchiveAsync(Guid id, CancellationToken ct = default)
+    public async Task ArchiveAsync(Guid id, CancellationToken ct = default, CurrentUserInfo? actor = null)
     {
+        if (actor is not null && actor.Role < UserRole.Admin)
+        {
+            throw new UnauthorizedAccessException("Administrator privileges are required to archive freeze windows.");
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var fw = await db.FreezeWindows.FirstOrDefaultAsync(f => f.Id == id, ct);
         if (fw is null) return;
         fw.IsActive = false;
+
+        if (_auditWriter is not null && actor is not null)
+        {
+            _auditWriter.Record(
+                db,
+                AuditEventType.FreezeWindowUpdated,
+                nameof(FreezeWindow),
+                fw.Id,
+                actor,
+                $"Archived freeze window '{fw.Title}' ({fw.Severity})");
+        }
+
         await db.SaveChangesAsync(ct);
     }
 }
