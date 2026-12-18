@@ -30,7 +30,8 @@
         {
             <MudGrid Spacing="2">
                 <MudItem xs="12">
-                    <ReferenceLinkEditor Links="_links"
+                    <ReferenceLinkEditor @ref="_linkEditor"
+                                         Links="_links"
                                          LinksChanged="@(l => _links = l)"
                                          OnSystemSuggested="HandleSuggestedSystemAsync" />
                     @if (!string.IsNullOrWhiteSpace(_suggestedHint))
@@ -305,6 +306,7 @@
     private string _freezeExceptionReason = string.Empty;
 
     private IReadOnlyCollection<Guid> _affectedSiteIds = new HashSet<Guid>();
+    private ReferenceLinkEditor? _linkEditor;
     private List<ReferenceLinkDto> _links = [];
     private IReadOnlyList<DetectedConflict> _conflicts = [];
     private IReadOnlyList<string> _errors = [];
@@ -588,6 +590,11 @@
     {
         if (_currentUser is null) return;
         _errors = [];
+
+        if (_linkEditor is not null)
+        {
+            await _linkEditor.CommitPendingLinkAsync();
+        }
 
         var (startUtc, endUtc, parseError) = ResolvePlannedWindow();
         if (parseError is not null)
