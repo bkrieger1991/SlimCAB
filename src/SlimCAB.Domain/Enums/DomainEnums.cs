@@ -169,7 +169,9 @@ public enum AuditEventType
     ReportExported = 23,
     CatalogUpdated = 24,
     FreezeWindowUpdated = 25,
-    CommentAdded = 26
+    CommentAdded = 26,
+    IntegrationUpdated = 27,
+    ExternalChangeImported = 28
 }
 
 /// <summary>
@@ -180,4 +182,45 @@ public enum RecurrencePattern
     Weekly = 0,
     BiWeekly = 1,
     Monthly = 2
+}
+
+/// <summary>
+/// Supported external change discovery source providers.
+/// </summary>
+public enum ExternalProviderType
+{
+    GitHub = 0,
+    AzureDevOps = 1,
+    Jira = 2,
+    Bitbucket = 3
+}
+
+/// <summary>
+/// Authentication scheme used against an external provider REST API.
+/// </summary>
+public enum ExternalAuthMode
+{
+    BearerToken = 0,
+    BasicCredentials = 1
+}
+
+/// <summary>
+/// Target status assigned to newly discovered external changes.
+/// </summary>
+public enum IntegrationImportMode
+{
+    Draft = 0,
+    ScheduledTbd = 1
+}
+
+/// <summary>
+/// Result classification of the most recent synchronization attempt for an integration.
+/// </summary>
+public enum IntegrationSyncOutcome
+{
+    NeverRun = 0,
+    Succeeded = 1,
+    PartialWarning = 2,
+    Failed = 3,
+    AutoPausedAuthError = 4
 }

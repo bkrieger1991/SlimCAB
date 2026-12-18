@@ -11,7 +11,7 @@ public class ChangeRequest
     public string Title { get; set; } = string.Empty;
     public string Summary { get; set; } = string.Empty;
 
-    public Guid SubmittingTeamId { get; set; }
+    public Guid? SubmittingTeamId { get; set; }
     public Team? SubmittingTeam { get; set; }
 
     public ChangeCategory Category { get; set; } = ChangeCategory.Normal;
@@ -38,6 +38,12 @@ public class ChangeRequest
 
     public Guid? TemplateId { get; set; }
     public DateTime? SeriesOccurrenceDateUtc { get; set; }
+
+    public Guid? ExternalIntegrationId { get; set; }
+    public ExternalIntegration? ExternalIntegration { get; set; }
+    public string? ExternalItemId { get; set; }
+    public string ExternalDisplayKey { get; set; } = string.Empty;
+    public string ExternalStatus { get; set; } = string.Empty;
 
     public Guid CreatedByUserId { get; set; }
     public AppUser? CreatedByUser { get; set; }

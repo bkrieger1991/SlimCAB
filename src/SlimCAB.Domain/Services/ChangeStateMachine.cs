@@ -67,7 +67,8 @@ public sealed class ChangeStateMachine
         ChangeValidationInput input,
         SystemCriticality highestSystemCriticality,
         bool hasHardFreezeConflict,
-        bool dateOptional = false)
+        bool dateOptional = false,
+        bool allowUnassignedSystemsInDraft = false)
     {
         var errors = new List<string>();
 
@@ -76,7 +77,8 @@ public sealed class ChangeStateMachine
             errors.Add("Title is required.");
         }
 
-        if (input.AffectedSystemIds.Count == 0 || input.AffectedSystemIds.All(id => id == Guid.Empty))
+        if (!(input.IsDraft && allowUnassignedSystemsInDraft)
+            && (input.AffectedSystemIds.Count == 0 || input.AffectedSystemIds.All(id => id == Guid.Empty)))
         {
             errors.Add("At least one affected system is required.");
         }
