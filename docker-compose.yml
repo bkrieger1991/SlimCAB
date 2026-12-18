@@ -2,13 +2,18 @@ services:
   slimcab:
     build: .
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       - Database__Provider=Sqlite
       - Database__ConnectionString=Data Source=/data/slimcab.db
+      - Security__DataProtectionKeysPath=/data/keys
       - Auth__Mode=Local
     volumes:
       - slimcab_data:/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/health || exit 1"]

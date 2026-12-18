@@ -19,12 +19,25 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       - Database__Provider=PostgreSQL
       - Database__ConnectionString=Host=postgres;Port=5432;Database=slimcab;Username=slimcab;Password=slimcab_change_me
+      - Security__DataProtectionKeysPath=/data/keys
       - Auth__Mode=Local
+    volumes:
+      - slimcab_data:/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
 volumes:
   slimcab_pgdata:
+  slimcab_data:

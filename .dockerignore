@@ -1,0 +1,15 @@
+.git
+.gitignore
+.vs
+.vscode
+**/bin
+**/obj
+**/data
+*.db
+*.db-shm
+*.db-wal
+appsettings.Development.json
+*.local.json
+.env
+docs
+tests

@@ -30,13 +30,14 @@ RUN set -eux; \
         sleep 10; \
     done; \
     rm -rf /var/lib/apt/lists/*
-RUN mkdir -p /data && chown -R app:app /data /app
+RUN mkdir -p /data/keys && chown -R app:app /data
 USER app
 
 ENV ASPNETCORE_URLS=http://+:8080
 ENV Database__Provider=Sqlite
 ENV Database__ConnectionString="Data Source=/data/slimcab.db"
 ENV Branding__CustomCssPath=/data/custom.css
+ENV Security__DataProtectionKeysPath=/data/keys
 
 EXPOSE 8080
 VOLUME ["/data"]
