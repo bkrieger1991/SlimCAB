@@ -97,11 +97,10 @@
                             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyDatePresetAsync("tomorrow"))">Tomorrow</MudChip>
                             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyDatePresetAsync("tuesday"))">Next Tuesday</MudChip>
                             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyDatePresetAsync("nextweek"))">Next Week</MudChip>
-                            @if (SchedulingOptions.DateOptional)
-                            {
+                            <MudTooltip Text="Clear the planned date field">
                                 <MudChip T="string" Size="Size.Small" Variant="@(!_plannedDate.HasValue ? Variant.Filled : Variant.Outlined)"
-                                         Color="Color.Default" OnClick="@(() => ApplyDatePresetAsync("tbd"))">TBD (No Date)</MudChip>
-                            }
+                                         Color="Color.Default" OnClick="@(() => ApplyDatePresetAsync("tbd"))">Not yet defined</MudChip>
+                            </MudTooltip>
                         </div>
                     </MudItem>
 
@@ -128,12 +127,11 @@
                             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyWindowPresetAsync("maint"))">Next Maintenance Window</MudChip>
                             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyWindowPresetAsync("tuesday"))">Next Tuesday 07:00</MudChip>
                             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => ApplyWindowPresetAsync("nextweek"))">Next Week</MudChip>
-                            @if (SchedulingOptions.DateOptional)
-                            {
+                            <MudTooltip Text="Clear both planned start and end fields">
                                 <MudChip T="string" Size="Size.Small"
                                          Variant="@(string.IsNullOrWhiteSpace(_plannedStartText) && string.IsNullOrWhiteSpace(_plannedEndText) ? Variant.Filled : Variant.Outlined)"
-                                         Color="Color.Default" OnClick="ClearWindowAsync">TBD (No Date)</MudChip>
-                            }
+                                         Color="Color.Default" OnClick="ClearWindowAsync">Not yet defined</MudChip>
+                            </MudTooltip>
                         </div>
                     </MudItem>
 
