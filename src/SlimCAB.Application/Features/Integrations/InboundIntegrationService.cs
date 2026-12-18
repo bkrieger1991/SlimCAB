@@ -239,6 +239,13 @@ public sealed class InboundIntegrationService
         return (true, null);
     }
 
+    public async Task<bool> IsValidApiKeyAsync(string rawApiKey, CancellationToken ct = default)
+    {
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+        var key = await AuthenticateKeyAsync(db, rawApiKey, _clock.UtcNow, ct);
+        return key is not null;
+    }
+
     public async Task<InboundChangeIngestResult> IngestAsync(
         string? rawApiKey,
         InboundChangeIngestRequest? request,
@@ -303,6 +310,20 @@ public sealed class InboundIntegrationService
                 ResolvedSystems: [],
                 RoutingSource: null,
                 Error: "'plannedEndUtc' must be after 'plannedStartUtc'.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.ReferenceUrl) && !UrlSafetyValidator.IsSafeHttpUrl(request.ReferenceUrl))
+        {
+            return new InboundChangeIngestResult(
+                IsAuthenticated: true,
+                IsValid: false,
+                WasCreated: false,
+                ChangeId: null,
+                Status: null,
+                ResolvedTeam: null,
+                ResolvedSystems: [],
+                RoutingSource: null,
+                Error: "Field 'referenceUrl' must be an absolute http:// or https:// URL.");
         }
 
         var cleanExternalId = string.IsNullOrWhiteSpace(request.ExternalId)
@@ -435,6 +456,20 @@ public sealed class InboundIntegrationService
 
         if (!string.IsNullOrWhiteSpace(request.TeamCode) && teamsByCode.TryGetValue(request.TeamCode.Trim(), out var payloadTeam))
         {
+            if (apiKey.DefaultTeamId.HasValue && apiKey.DefaultTeamId.Value != payloadTeam.Id)
+            {
+                return new InboundChangeIngestResult(
+                    IsAuthenticated: true,
+                    IsValid: false,
+                    WasCreated: false,
+                    ChangeId: null,
+                    Status: null,
+                    ResolvedTeam: null,
+                    ResolvedSystems: [],
+                    RoutingSource: null,
+                    Error: "API key is scoped to its assigned team and cannot submit changes for another team.");
+            }
+
             resolvedTeamId = payloadTeam.Id;
             matchedPayloadCodes.Add(payloadTeam.ShortCode);
         }
@@ -507,10 +542,18 @@ public sealed class InboundIntegrationService
             routingReasons.Add($"API Key Default ({defSys.Code})");
         }
 
-        if (!resolvedTeamId.HasValue && apiKey.DefaultTeamId.HasValue && teamsById.TryGetValue(apiKey.DefaultTeamId.Value, out var defTeam))
+        if (apiKey.DefaultTeamId.HasValue && teamsById.TryGetValue(apiKey.DefaultTeamId.Value, out var scopedTeam))
         {
-            resolvedTeamId = defTeam.Id;
-            routingReasons.Add($"API Key Default ({defTeam.ShortCode})");
+            if (!resolvedTeamId.HasValue)
+            {
+                resolvedTeamId = scopedTeam.Id;
+                routingReasons.Add($"API Key Default ({scopedTeam.ShortCode})");
+            }
+            else if (resolvedTeamId.Value != scopedTeam.Id)
+            {
+                resolvedTeamId = scopedTeam.Id;
+                routingReasons.Add($"API Key Scope ({scopedTeam.ShortCode})");
+            }
         }
 
         var routingSource = routingReasons.Count > 0
@@ -536,6 +579,22 @@ public sealed class InboundIntegrationService
         var targetStatus = ChangeStatus.Draft;
         if (effectiveImportMode == IntegrationImportMode.ScheduledTbd && resolvedTeamId.HasValue && resolvedSystems.Count > 0)
         {
+            var hasHardFreeze = false;
+            if (plannedStartUtc.HasValue && plannedEndUtc.HasValue)
+            {
+                var sysIds = resolvedSystems.Select(s => s.Id).ToHashSet();
+                var activeHardFreezes = await db.FreezeWindows.AsNoTracking()
+                    .Include(f => f.TargetSystems)
+                    .Where(f => f.IsActive
+                        && f.Severity == FreezeSeverity.HardFreeze
+                        && f.StartUtc < plannedEndUtc.Value
+                        && f.EndUtc > plannedStartUtc.Value)
+                    .ToListAsync(ct);
+
+                hasHardFreeze = activeHardFreezes.Any(f =>
+                    f.AppliesToAllSystems || f.TargetSystems.Any(ts => sysIds.Contains(ts.ManagedSystemId)));
+            }
+
             var highestCrit = resolvedSystems.Max(s => s.Criticality);
             var validation = _stateMachine.Validate(
                 new ChangeValidationInput(
@@ -553,7 +612,7 @@ public sealed class InboundIntegrationService
                     RollbackNotes: string.Empty,
                     FreezeExceptionReason: string.Empty),
                 highestCrit,
-                hasHardFreezeConflict: false,
+                hasHardFreezeConflict: hasHardFreeze,
                 dateOptional: true);
 
             if (validation.IsValid)
@@ -562,7 +621,9 @@ public sealed class InboundIntegrationService
             }
             else
             {
-                routingSource += " [Fallback to Draft: Extended CAB details required]";
+                routingSource += hasHardFreeze
+                    ? " [Fallback to Draft: Active Hard Freeze conflict]"
+                    : " [Fallback to Draft: Extended CAB details required]";
             }
         }
 

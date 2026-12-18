@@ -72,7 +72,12 @@ public sealed class CsvAuditExporter : ICsvAuditExporter
             return "\"\"";
         }
 
-        var escaped = value.Replace("\"", "\"\"", StringComparison.Ordinal);
+        var trimmedStart = value.TrimStart(' ');
+        var sanitized = trimmedStart.Length > 0 && (trimmedStart[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+            ? "'" + value
+            : value;
+
+        var escaped = sanitized.Replace("\"", "\"\"", StringComparison.Ordinal);
         return $"\"{escaped}\"";
     }
 

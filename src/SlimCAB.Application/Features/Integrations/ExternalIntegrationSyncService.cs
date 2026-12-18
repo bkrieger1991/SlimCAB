@@ -592,7 +592,7 @@ public sealed class ExternalIntegrationSyncService
                     });
                 }
 
-                if (!string.IsNullOrWhiteSpace(raw.WebUrl))
+                if (!string.IsNullOrWhiteSpace(raw.WebUrl) && UrlSafetyValidator.IsSafeHttpUrl(raw.WebUrl))
                 {
                     newChange.ReferenceLinks.Add(new ChangeReferenceLink
                     {

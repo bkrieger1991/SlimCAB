@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Extensions.Options;
 using SlimCAB.Application.Features.Changes;
 using SlimCAB.Domain.Enums;
@@ -7,7 +9,7 @@ namespace SlimCAB.Web.Endpoints;
 public sealed class FeedOptions
 {
     public const string SectionName = "Feeds";
-    public bool AllowAnonymous { get; set; } = true;
+    public bool AllowAnonymous { get; set; } = false;
     public string ReadOnlyToken { get; set; } = string.Empty;
 }
 
@@ -65,13 +67,35 @@ public static class FeedEndpoints
 
     private static bool IsAuthorizedFeedRequest(HttpContext context, FeedOptions options, string? token)
     {
-        if (!string.IsNullOrWhiteSpace(options.ReadOnlyToken))
+        if (context.User.Identity?.IsAuthenticated == true)
         {
-            return string.Equals(token, options.ReadOnlyToken, StringComparison.Ordinal)
-                || context.User.Identity?.IsAuthenticated == true;
+            return true;
         }
 
-        return options.AllowAnonymous || context.User.Identity?.IsAuthenticated == true;
+        if (!string.IsNullOrWhiteSpace(options.ReadOnlyToken))
+        {
+            var candidate = token;
+            if (string.IsNullOrWhiteSpace(candidate)
+                && context.Request.Headers.TryGetValue("Authorization", out var authHeader))
+            {
+                var raw = authHeader.FirstOrDefault();
+                if (!string.IsNullOrWhiteSpace(raw) && raw.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                {
+                    candidate = raw["Bearer ".Length..].Trim();
+                }
+            }
+
+            if (string.IsNullOrEmpty(candidate))
+            {
+                return false;
+            }
+
+            var expectedBytes = Encoding.UTF8.GetBytes(options.ReadOnlyToken);
+            var candidateBytes = Encoding.UTF8.GetBytes(candidate);
+            return CryptographicOperations.FixedTimeEquals(expectedBytes, candidateBytes);
+        }
+
+        return options.AllowAnonymous;
     }
 
     private static async Task<IReadOnlyList<ChangeListItemDto>> LoadFeedItemsAsync(

@@ -29,11 +29,39 @@ public static class InboundIntegrationEndpoints
                     statusCode: StatusCodes.Status401Unauthorized);
             }
 
+            if (!await inboundService.IsValidApiKeyAsync(rawKey, ct))
+            {
+                return Results.Json(
+                    new { error = "Invalid, expired, or revoked API key." },
+                    statusCode: StatusCodes.Status401Unauthorized);
+            }
+
+            const int maxPayloadBytes = 64 * 1024;
+            if (httpContext.Request.ContentLength is > maxPayloadBytes)
+            {
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            }
+
+            using var buffer = new MemoryStream();
+            var chunk = new byte[4096];
+            int bytesRead;
+            while ((bytesRead = await httpContext.Request.Body.ReadAsync(chunk, ct)) > 0)
+            {
+                if (buffer.Length + bytesRead > maxPayloadBytes)
+                {
+                    return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+                }
+
+                await buffer.WriteAsync(chunk.AsMemory(0, bytesRead), ct);
+            }
+
+            buffer.Position = 0;
+
             InboundChangeIngestRequest? payload;
             try
             {
                 payload = await JsonSerializer.DeserializeAsync<InboundChangeIngestRequest>(
-                    httpContext.Request.Body,
+                    buffer,
                     IngestJsonOptions,
                     ct);
             }
