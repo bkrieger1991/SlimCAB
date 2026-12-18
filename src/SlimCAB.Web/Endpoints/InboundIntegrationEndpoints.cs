@@ -1,0 +1,102 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using SlimCAB.Application.Features.Integrations;
+
+namespace SlimCAB.Web.Endpoints;
+
+/// <summary>
+/// Maps the API-key-authenticated inbound push ingestion endpoint for CI/CD pipelines, GitOps, and external automation tools.
+/// </summary>
+public static class InboundIntegrationEndpoints
+{
+    private static readonly JsonSerializerOptions IngestJsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    public static IEndpointRouteBuilder MapInboundIntegrationEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapPost("/api/integrations/ingest", async (
+            HttpContext httpContext,
+            InboundIntegrationService inboundService,
+            CancellationToken ct) =>
+        {
+            var rawKey = ExtractApiKey(httpContext.Request);
+            if (string.IsNullOrWhiteSpace(rawKey))
+            {
+                return Results.Json(
+                    new { error = "Missing API key. Supply 'Authorization: Bearer <key>' or 'X-Api-Key: <key>'." },
+                    statusCode: StatusCodes.Status401Unauthorized);
+            }
+
+            InboundChangeIngestRequest? payload;
+            try
+            {
+                payload = await JsonSerializer.DeserializeAsync<InboundChangeIngestRequest>(
+                    httpContext.Request.Body,
+                    IngestJsonOptions,
+                    ct);
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest(new { error = "Invalid JSON request body." });
+            }
+
+            var result = await inboundService.IngestAsync(rawKey, payload, ct);
+            if (!result.IsAuthenticated)
+            {
+                return Results.Json(
+                    new { error = result.Error ?? "Unauthorized." },
+                    statusCode: StatusCodes.Status401Unauthorized);
+            }
+
+            if (!result.IsValid || !result.ChangeId.HasValue)
+            {
+                return Results.BadRequest(new { error = result.Error ?? "Invalid ingest request." });
+            }
+
+            var responseBody = new
+            {
+                changeId = result.ChangeId.Value,
+                created = result.WasCreated,
+                status = result.Status?.ToString(),
+                team = result.ResolvedTeam,
+                systems = result.ResolvedSystems,
+                routingSource = result.RoutingSource,
+                url = $"/changes/{result.ChangeId.Value}"
+            };
+
+            return result.WasCreated
+                ? Results.Created($"/changes/{result.ChangeId.Value}", responseBody)
+                : Results.Ok(responseBody);
+        })
+        .AllowAnonymous()
+        .DisableAntiforgery()
+        .RequireRateLimiting("ingest");
+
+        return app;
+    }
+
+    internal static string? ExtractApiKey(HttpRequest request)
+    {
+        if (request.Headers.TryGetValue("X-Api-Key", out var apiKeyHeader))
+        {
+            var val = apiKeyHeader.FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(val))
+            {
+                return val.Trim();
+            }
+        }
+
+        if (request.Headers.TryGetValue("Authorization", out var authHeader))
+        {
+            var raw = authHeader.FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(raw) && raw.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            {
+                return raw["Bearer ".Length..].Trim();
+            }
+        }
+
+        return null;
+    }
+}

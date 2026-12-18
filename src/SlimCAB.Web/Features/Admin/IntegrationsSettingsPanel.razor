@@ -26,9 +26,12 @@
             <MudSelect T="ExternalProviderType" Value="_providerType" ValueChanged="OnProviderChanged"
                        Label="Provider" Variant="Variant.Outlined" Margin="Margin.Dense">
                 <MudSelectItem T="ExternalProviderType" Value="ExternalProviderType.GitHub">GitHub (Cloud &amp; Enterprise)</MudSelectItem>
+                <MudSelectItem T="ExternalProviderType" Value="ExternalProviderType.GitLab">GitLab (Cloud &amp; Self-Hosted)</MudSelectItem>
                 <MudSelectItem T="ExternalProviderType" Value="ExternalProviderType.AzureDevOps">Azure DevOps (Cloud &amp; Server)</MudSelectItem>
-                <MudSelectItem T="ExternalProviderType" Value="ExternalProviderType.Jira">Jira (Cloud &amp; Data Center)</MudSelectItem>
                 <MudSelectItem T="ExternalProviderType" Value="ExternalProviderType.Bitbucket">Bitbucket (Cloud &amp; Data Center)</MudSelectItem>
+                <MudSelectItem T="ExternalProviderType" Value="ExternalProviderType.Jira">Jira (Cloud &amp; Data Center)</MudSelectItem>
+                <MudSelectItem T="ExternalProviderType" Value="ExternalProviderType.YouTrack">YouTrack (Cloud &amp; Server)</MudSelectItem>
+                <MudSelectItem T="ExternalProviderType" Value="ExternalProviderType.OpenProject">OpenProject (Cloud &amp; Self-Hosted)</MudSelectItem>
             </MudSelect>
         </MudItem>
         <MudItem xs="12" md="4">
@@ -81,7 +84,7 @@
         </MudItem>
         <MudItem xs="12" md="2" Class="d-flex align-center">
             <MudSwitch T="bool" @bind-Value="_includeDraftPrs" Color="Color.Primary"
-                       Disabled="@(_providerType == ExternalProviderType.Jira)"
+                       Disabled="@IsTicketProvider(_providerType)"
                        Label="Include Draft PRs" />
         </MudItem>
 
@@ -344,3 +347,8 @@
         </MudText>
     </NoRecordsContent>
 </MudTable>
+
+<InboundApiKeysPanel CurrentUser="CurrentUser"
+                     Teams="Teams"
+                     Systems="Systems"
+                     OnAuditTrailModified="OnAuditTrailModified" />

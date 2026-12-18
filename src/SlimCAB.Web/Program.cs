@@ -43,6 +43,15 @@ builder.Services.AddRateLimiter(options =>
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
+    options.AddPolicy("ingest", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
 });
 
 builder.Services.AddRazorComponents()
@@ -125,6 +134,7 @@ app.MapAuthAndHealthEndpoints();
 app.MapBrandingEndpoints();
 app.MapReportEndpoints();
 app.MapFeedEndpoints();
+app.MapInboundIntegrationEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

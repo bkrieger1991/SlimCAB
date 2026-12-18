@@ -69,13 +69,16 @@ public partial class IntegrationsSettingsPanel
 
         if (!_editingId.HasValue)
         {
-            (_baseUrl, _authMode) = provider switch
+            (_baseUrl, _authMode, _authUsername) = provider switch
             {
-                ExternalProviderType.GitHub => ("https://api.github.com", ExternalAuthMode.BearerToken),
-                ExternalProviderType.AzureDevOps => ("https://dev.azure.com/your-org", ExternalAuthMode.BasicCredentials),
-                ExternalProviderType.Jira => ("https://your-domain.atlassian.net", ExternalAuthMode.BasicCredentials),
-                ExternalProviderType.Bitbucket => ("https://api.bitbucket.org", ExternalAuthMode.BearerToken),
-                _ => (_baseUrl, _authMode)
+                ExternalProviderType.GitHub => ("https://api.github.com", ExternalAuthMode.BearerToken, string.Empty),
+                ExternalProviderType.GitLab => ("https://gitlab.com", ExternalAuthMode.BearerToken, string.Empty),
+                ExternalProviderType.AzureDevOps => ("https://dev.azure.com/your-org", ExternalAuthMode.BasicCredentials, string.Empty),
+                ExternalProviderType.Jira => ("https://your-domain.atlassian.net", ExternalAuthMode.BasicCredentials, string.Empty),
+                ExternalProviderType.Bitbucket => ("https://api.bitbucket.org", ExternalAuthMode.BearerToken, string.Empty),
+                ExternalProviderType.YouTrack => ("https://your-org.youtrack.cloud", ExternalAuthMode.BearerToken, string.Empty),
+                ExternalProviderType.OpenProject => ("https://your-org.openproject.com", ExternalAuthMode.BasicCredentials, "apikey"),
+                _ => (_baseUrl, _authMode, string.Empty)
             };
 
             if (provider == ExternalProviderType.Bitbucket)
@@ -307,25 +310,37 @@ public partial class IntegrationsSettingsPanel
         Snackbar.Add("Integration archived.", Severity.Info);
     }
 
+    private static bool IsTicketProvider(ExternalProviderType provider)
+        => provider is ExternalProviderType.Jira or ExternalProviderType.YouTrack or ExternalProviderType.OpenProject;
+
     private static string GetMinimalScopeGuidance(ExternalProviderType provider) => provider switch
     {
         ExternalProviderType.GitHub =>
             "Minimal Read-Only Token Scope (TISAX): Use a fine-grained GitHub PAT with 'Pull requests: Read-only' and 'Metadata: Read-only' (Bearer Token). For GitHub Enterprise Server, enter your instance URL (for example, https://github.corp.internal).",
+        ExternalProviderType.GitLab =>
+            "Minimal Read-Only Token Scope (TISAX): Use a GitLab Personal, Group, or Project Access Token restricted to 'read_api' scope (Bearer Token). Supports gitlab.com and self-hosted GitLab CE/EE.",
         ExternalProviderType.AzureDevOps =>
             "Minimal Read-Only Token Scope (TISAX): Use an Azure DevOps PAT restricted to 'Code: Read' only with Basic authentication (leave Username blank for PATs). Supports dev.azure.com/{org} and self-hosted Azure DevOps Server collections.",
         ExternalProviderType.Jira =>
             "Minimal Read-Only Token Scope (TISAX): For Jira Cloud (*.atlassian.net), use Basic authentication (service user email + API token). For self-hosted Jira Data Center, use Bearer Token (PAT) with read-only 'Browse Projects' permission.",
         ExternalProviderType.Bitbucket =>
             "Minimal Read-Only Token Scope (TISAX): Use a Repository/Project/Workspace Access Token (Bearer Token) or Bitbucket Cloud App Password (Basic: username + app password) limited to 'Pull requests: Read'.",
+        ExternalProviderType.YouTrack =>
+            "Minimal Read-Only Token Scope (TISAX): Use a YouTrack Permanent Token ('perm:...') for a read-only observer account (Bearer Token). Supports *.youtrack.cloud and self-hosted YouTrack Server.",
+        ExternalProviderType.OpenProject =>
+            "Minimal Read-Only Token Scope (TISAX): Use an OpenProject API token with Basic authentication (Username 'apikey' + token) for a read-only member account, or OAuth2 Bearer Token.",
         _ => "Use a dedicated read-only API token."
     };
 
     private static string GetBaseUrlPlaceholder(ExternalProviderType provider) => provider switch
     {
         ExternalProviderType.GitHub => "https://api.github.com or https://github.corp.internal",
+        ExternalProviderType.GitLab => "https://gitlab.com or https://gitlab.corp.internal",
         ExternalProviderType.AzureDevOps => "https://dev.azure.com/my-org or https://tfs.corp.internal/tfs/DefaultCollection",
         ExternalProviderType.Jira => "https://company.atlassian.net or https://jira.corp.internal",
         ExternalProviderType.Bitbucket => "https://api.bitbucket.org or https://bitbucket.corp.internal",
+        ExternalProviderType.YouTrack => "https://company.youtrack.cloud or https://youtrack.corp.internal",
+        ExternalProviderType.OpenProject => "https://company.openproject.com or https://openproject.corp.internal",
         _ => "https://"
     };
 
@@ -334,24 +349,31 @@ public partial class IntegrationsSettingsPanel
         ExternalProviderType.AzureDevOps => "Leave blank for PAT",
         ExternalProviderType.Jira => "svc-cab@company.com (Jira Cloud)",
         ExternalProviderType.Bitbucket => "bitbucket-username (App Password)",
+        ExternalProviderType.OpenProject => "apikey",
         _ => "Optional username"
     };
 
     private static string GetScopeLabel(ExternalProviderType provider) => provider switch
     {
         ExternalProviderType.GitHub => "Scope Filter (Org / Owner or owner/repo list)",
+        ExternalProviderType.GitLab => "Scope Filter (Group or namespace/project list)",
         ExternalProviderType.AzureDevOps => "Scope Filter (Optional Project or Project/Repo list)",
         ExternalProviderType.Jira => "Scope Filter (Project keys or base JQL)",
         ExternalProviderType.Bitbucket => "Scope Filter (workspace/repo or PROJECT/repo list)",
+        ExternalProviderType.YouTrack => "Scope Filter (Project short names or YouTrack search query)",
+        ExternalProviderType.OpenProject => "Scope Filter (Optional project identifiers, comma-separated)",
         _ => "Scope Filter"
     };
 
     private static string GetScopePlaceholder(ExternalProviderType provider) => provider switch
     {
         ExternalProviderType.GitHub => "my-org or my-org/erp-api, my-org/mes-core",
+        ExternalProviderType.GitLab => "my-group or my-group/erp-api, my-group/subgroup",
         ExternalProviderType.AzureDevOps => "ERP, MES/mes-core (leave blank for all projects)",
         ExternalProviderType.Jira => "ERP, MES or project = ERP AND issuetype = Change",
         ExternalProviderType.Bitbucket => "my-workspace/erp-api or ERP/erp-api",
+        ExternalProviderType.YouTrack => "ERP, MES or #ERP Type: Change State: -Canceled",
+        ExternalProviderType.OpenProject => "erp-platform, mes-ops (leave blank for all projects)",
         _ => string.Empty
     };
 
