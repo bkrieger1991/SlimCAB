@@ -30,7 +30,7 @@ RUN set -eux; \
         sleep 10; \
     done; \
     rm -rf /var/lib/apt/lists/*
-RUN mkdir -p /data/keys && chown -R app:app /data
+RUN mkdir -p /data/keys && chown -R app:app /data && chmod 700 /data/keys
 USER app
 
 ENV ASPNETCORE_URLS=http://+:8080

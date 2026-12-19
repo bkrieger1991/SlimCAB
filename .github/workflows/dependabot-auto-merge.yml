@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   auto-merge:
-    name: Approve and Auto-Merge Patch/Minor Updates
+    name: Approve and Auto-Merge Patch Updates
     runs-on: ubuntu-latest
     if: github.actor == 'dependabot[bot]'
 
@@ -20,10 +20,8 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Approve and enable auto-merge for patch and minor updates
-        if: >-
-          steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
-          steps.metadata.outputs.update-type == 'version-update:semver-minor'
+      - name: Approve and enable auto-merge for patch updates only
+        if: steps.metadata.outputs.update-type == 'version-update:semver-patch'
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
