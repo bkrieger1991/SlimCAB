@@ -242,7 +242,7 @@
                 <MudTd>
                     @foreach (var link in context.ReferenceLinks)
                     {
-                        <MudLink Href="@link.Url" Target="_blank" Typo="Typo.caption" Class="mr-2">@link.Label</MudLink>
+                        <MudLink Href="@link.Url" Target="_blank" rel="noopener noreferrer" Typo="Typo.caption" Class="mr-2">@link.Label</MudLink>
                     }
                 </MudTd>
                 <MudTd><span class="mono-text">@context.CreatedAtUtc.ToString("yyyy-MM-dd")</span></MudTd>

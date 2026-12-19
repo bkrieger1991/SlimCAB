@@ -1,0 +1,134 @@
+@using SlimCAB.Application.Features.Catalog
+@inject CatalogService CatalogService
+@inject ISnackbar Snackbar
+@inject AppStateNotifier AppState
+
+<MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+    <MudText Typo="Typo.subtitle1" Class="mb-3">@(_editingTeamId.HasValue ? "Edit Team" : "Add Team")</MudText>
+    <MudGrid>
+        <MudItem xs="12" md="3">
+            <MudTextField @bind-Value="_teamCode" Label="Short Code" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="ERP" />
+        </MudItem>
+        <MudItem xs="12" md="5">
+            <MudTextField @bind-Value="_teamName" Label="Team Name" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudTextField @bind-Value="_teamColor" Label="Color Hex" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="#1985A1" />
+        </MudItem>
+        <MudItem xs="12" md="2" Class="d-flex align-center gap-2">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveTeamAsync" FullWidth="true">@(_editingTeamId.HasValue ? "Save Team" : "Add Team")</MudButton>
+            @if (_editingTeamId.HasValue)
+            {
+                <MudTooltip Text="Cancel editing and reset form">
+                    <MudIconButton Icon="@Icons.Material.Outlined.Close" aria-label="Cancel editing" OnClick="ResetTeamForm" />
+                </MudTooltip>
+            }
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudTable Items="Teams" Dense="true" Hover="true" Elevation="0" Class="slimcab-card">
+    <HeaderContent>
+        <MudTh>Code</MudTh>
+        <MudTh>Name</MudTh>
+        <MudTh>Color</MudTh>
+        <MudTh>Actions</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd><span class="mono-text">@context.ShortCode</span></MudTd>
+        <MudTd>@context.Name</MudTd>
+        <MudTd>
+            <span class="d-inline-block mr-2" style="@($"width:12px;height:12px;border-radius:3px;background-color:{context.ColorHex};vertical-align:middle;")"></span>
+            <span class="mono-text">@context.ColorHex</span>
+        </MudTd>
+        <MudTd>
+            <div class="d-flex align-center">
+                <MudTooltip Text="Edit team">
+                    <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" aria-label="Edit team" OnClick="@(() => EditTeam(context))" />
+                </MudTooltip>
+                <MudTooltip Text="Archive team (preserves historical changes)">
+                    <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" aria-label="Archive team" OnClick="@(() => ArchiveTeamAsync(context.Id))" />
+                </MudTooltip>
+            </div>
+        </MudTd>
+    </RowTemplate>
+</MudTable>
+
+@code {
+    [Parameter] public CurrentUserInfo? CurrentUser { get; set; }
+    [Parameter] public IReadOnlyList<TeamDto> Teams { get; set; } = [];
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private Guid? _editingTeamId;
+    private string _teamCode = string.Empty;
+    private string _teamName = string.Empty;
+    private string _teamColor = "#1985A1";
+
+    private async Task SaveTeamAsync()
+    {
+        if (CurrentUser is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_teamCode) || string.IsNullOrWhiteSpace(_teamName))
+        {
+            Snackbar.Add("Short code and team name are required.", Severity.Warning);
+            return;
+        }
+
+        try
+        {
+            var isEdit = _editingTeamId.HasValue;
+            await CatalogService.UpsertTeamAsync(new UpsertTeamRequest(_editingTeamId, _teamName, _teamCode, _teamColor), actor: CurrentUser);
+            ResetTeamForm();
+            await OnChanged.InvokeAsync();
+            AppState.NotifyCatalogModified();
+            Snackbar.Add(isEdit ? "Team updated." : "Team added.", Severity.Success);
+        }
+        catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private void EditTeam(TeamDto team)
+    {
+        _editingTeamId = team.Id;
+        _teamCode = team.ShortCode;
+        _teamName = team.Name;
+        _teamColor = team.ColorHex;
+    }
+
+    private void ResetTeamForm()
+    {
+        _editingTeamId = null;
+        _teamCode = string.Empty;
+        _teamName = string.Empty;
+        _teamColor = "#1985A1";
+    }
+
+    private async Task ArchiveTeamAsync(Guid id)
+    {
+        if (CurrentUser is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await CatalogService.ArchiveTeamAsync(id, actor: CurrentUser);
+            if (_editingTeamId == id)
+            {
+                ResetTeamForm();
+            }
+            await OnChanged.InvokeAsync();
+            AppState.NotifyCatalogModified();
+            Snackbar.Add("Team archived.", Severity.Info);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+}

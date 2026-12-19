@@ -254,7 +254,7 @@ else
                             @foreach (var link in c.ReferenceLinks)
                             {
                                 <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Info"
-                                           StartIcon="@Icons.Material.Outlined.Link" Href="@link.Url" Target="_blank">
+                                           StartIcon="@Icons.Material.Outlined.Link" Href="@link.Url" Target="_blank" rel="noopener noreferrer">
                                     @link.Label
                                 </MudButton>
                             }

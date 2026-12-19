@@ -1,0 +1,54 @@
+@inject ISampleDataSeeder SampleDataSeeder
+@inject ISnackbar Snackbar
+@inject AppStateNotifier AppState
+
+<MudPaper Class="pa-4 slimcab-card" Elevation="0">
+    <MudText Typo="Typo.subtitle1" Class="mb-2">30-Day Sample Dataset</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+        Populates realistic teams, systems, dependencies, URL match rules, freeze windows, past and upcoming changes (including multi-system changes and incidents), closed CAB meetings, and recurring series. Safe to run once; existing sample data will not be duplicated.
+    </MudText>
+
+    <MudButton Variant="Variant.Filled"
+               Color="Color.Primary"
+               StartIcon="@Icons.Material.Outlined.Dataset"
+               Disabled="_seeding"
+               OnClick="SeedSampleDataAsync">
+        @(_seeding ? "Generating..." : "Generate 30-Day Sample Dataset")
+    </MudButton>
+
+    @if (_seedResult is not null)
+    {
+        <MudAlert Severity="@(_seedResult.AlreadySeeded ? Severity.Info : Severity.Success)"
+                  Variant="Variant.Outlined"
+                  Class="mt-4">
+            @_seedResult.Message
+        </MudAlert>
+    }
+</MudPaper>
+
+@code {
+    [Parameter] public EventCallback OnSeeded { get; set; }
+
+    private bool _seeding;
+    private SampleSeedResult? _seedResult;
+
+    private async Task SeedSampleDataAsync()
+    {
+        _seeding = true;
+        try
+        {
+            _seedResult = await SampleDataSeeder.SeedAsync();
+            await OnSeeded.InvokeAsync();
+            if (!_seedResult.AlreadySeeded)
+            {
+                AppState.NotifyCatalogModified();
+                AppState.NotifyChangesModified();
+            }
+            Snackbar.Add(_seedResult.Message, _seedResult.AlreadySeeded ? Severity.Info : Severity.Success);
+        }
+        finally
+        {
+            _seeding = false;
+        }
+    }
+}

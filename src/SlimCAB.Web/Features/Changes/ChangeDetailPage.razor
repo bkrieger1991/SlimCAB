@@ -93,7 +93,7 @@ else
                         <div><strong>Flagged as Incident Cause:</strong> @_detail.IncidentNotes</div>
                         @if (!string.IsNullOrWhiteSpace(_detail.IncidentReferenceUrl))
                         {
-                            <MudLink Href="@_detail.IncidentReferenceUrl" Target="_blank">Open Incident Reference</MudLink>
+                            <MudLink Href="@_detail.IncidentReferenceUrl" Target="_blank" rel="noopener noreferrer">Open Incident Reference</MudLink>
                         }
                     </MudAlert>
                 }
@@ -233,7 +233,7 @@ else
                     <div class="d-flex flex-column gap-2">
                         @foreach (var link in c.ReferenceLinks)
                         {
-                            <MudLink Href="@link.Url" Target="_blank" Class="d-flex align-center gap-1">
+                            <MudLink Href="@link.Url" Target="_blank" rel="noopener noreferrer" Class="d-flex align-center gap-1">
                                 <MudIcon Icon="@Icons.Material.Outlined.Link" Size="Size.Small" />
                                 <span>@link.Label</span>
                             </MudLink>

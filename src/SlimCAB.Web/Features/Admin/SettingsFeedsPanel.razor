@@ -1,0 +1,62 @@
+@using SlimCAB.Application.Features.Catalog
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+
+<MudPaper Class="pa-4 slimcab-card" Elevation="0">
+    <MudText Typo="Typo.subtitle1" Class="mb-2">Passive Calendar &amp; JSON Feeds</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+        Subscribe to read-only feeds in your calendar client without outbound push integration.
+    </MudText>
+    <MudGrid>
+        <MudItem xs="12" md="5">
+            <MudSelect T="Guid?" @bind-Value="_feedTeamId" Label="Filter by Team (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                @foreach (var t in Teams)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)t.Id)">@t.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="5" Class="d-flex align-center">
+            <MudSwitch T="bool" @bind-Value="_feedDowntimesOnly" Color="Color.Primary" Label="Downtimes &amp; Maintenance Only" />
+        </MudItem>
+        <MudItem xs="12">
+            <MudTextField Value="@BuildIcsUrl()" Label="iCalendar (.ics) URL" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Outlined.ContentCopy" OnAdornmentClick="CopyIcsUrlAsync" />
+        </MudItem>
+        <MudItem xs="12">
+            <MudTextField Value="@BuildJsonUrl()" Label="Read-Only JSON URL" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Outlined.ContentCopy" OnAdornmentClick="CopyJsonUrlAsync" />
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@code {
+    [Parameter] public IReadOnlyList<TeamDto> Teams { get; set; } = [];
+
+    private Guid? _feedTeamId;
+    private bool _feedDowntimesOnly;
+
+    private string BuildFeedQuery()
+    {
+        var query = new List<string>();
+        if (_feedTeamId.HasValue) query.Add($"teamId={_feedTeamId.Value}");
+        if (_feedDowntimesOnly) query.Add("downtimeOnly=true");
+        return query.Count > 0 ? "?" + string.Join("&", query) : string.Empty;
+    }
+
+    private string BuildIcsUrl() => $"{Navigation.BaseUri.TrimEnd('/')}/feeds/calendar.ics{BuildFeedQuery()}";
+    private string BuildJsonUrl() => $"{Navigation.BaseUri.TrimEnd('/')}/feeds/changes.json{BuildFeedQuery()}";
+
+    private async Task CopyIcsUrlAsync()
+    {
+        await JS.InvokeVoidAsync("slimCab.copyText", BuildIcsUrl());
+        Snackbar.Add("iCalendar feed URL copied.", Severity.Info);
+    }
+
+    private async Task CopyJsonUrlAsync()
+    {
+        await JS.InvokeVoidAsync("slimCab.copyText", BuildJsonUrl());
+        Snackbar.Add("JSON feed URL copied.", Severity.Info);
+    }
+}

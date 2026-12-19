@@ -1,0 +1,386 @@
+@using SlimCAB.Application.Features.Admin
+@using SlimCAB.Application.Features.Catalog
+@inject UserAdminService UserAdminService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+    <MudText Typo="Typo.subtitle1" Class="mb-3">Create Local User</MudText>
+    <MudGrid>
+        <MudItem xs="12" md="2">
+            <MudTextField @bind-Value="_newUsername" Label="Username" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudTextField @bind-Value="_newDisplayName" Label="Display Name" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudTextField @bind-Value="_newEmail" Label="Email" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudSelect T="UserRole" @bind-Value="_newRole" Label="Role" Variant="Variant.Outlined" Margin="Margin.Dense">
+                @foreach (var r in Enum.GetValues<UserRole>())
+                {
+                    <MudSelectItem T="UserRole" Value="r">@r</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudSelect T="Guid?" @bind-Value="_newTeamId" Label="Team" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                @foreach (var t in Teams)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)t.Id)">@t.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudTextField @bind-Value="_newPassword" Label="Initial Password" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          HelperText="Min. 12 chars (upper, lower, digit, special). Change required on first login." />
+        </MudItem>
+        <MudItem xs="12" md="2" Class="d-flex align-start pt-3">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateUserAsync" FullWidth="true">Create User</MudButton>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudPaper Class="slimcab-card" Elevation="0">
+    <div class="pa-3 pb-2 d-flex flex-wrap align-center justify-space-between gap-2">
+        <MudText Typo="Typo.subtitle2">User Accounts (@Users.Count)</MudText>
+        <MudText Typo="Typo.caption" Color="Color.Secondary">
+            Administrators can lock or unlock both local and SSO (OIDC) accounts immediately.
+        </MudText>
+    </div>
+    <MudTable Items="Users" Dense="true" Hover="true" Elevation="0">
+        <HeaderContent>
+            <MudTh>User</MudTh>
+            <MudTh>Team</MudTh>
+            <MudTh>Role</MudTh>
+            <MudTh>Type</MudTh>
+            <MudTh>Status</MudTh>
+            <MudTh Style="width: 190px;">Actions</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>
+                <div>
+                    <MudText Typo="Typo.body2" Style="font-weight: 600;">@context.DisplayName</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mono-text">@context.Username</MudText>
+                </div>
+            </MudTd>
+            <MudTd>
+                <MudSelect T="Guid?" Value="context.TeamId" ValueChanged="@(t => UpdateUserTeamAsync(context, t))"
+                           Disabled="context.IsAnonymized" Dense="true" Margin="Margin.Dense" Clearable="true" Placeholder="Unassigned">
+                    @foreach (var t in Teams)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)t.Id)">@t.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudTd>
+            <MudTd>
+                <MudSelect T="UserRole" Value="context.Role" ValueChanged="@(r => UpdateUserRoleAsync(context, r))"
+                           Disabled="context.IsAnonymized" Dense="true" Margin="Margin.Dense">
+                    @foreach (var r in Enum.GetValues<UserRole>())
+                    {
+                        <MudSelectItem T="UserRole" Value="r">@r</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudTd>
+            <MudTd>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(context.IsLocalAccount ? Color.Default : Color.Info)">
+                    @(context.IsLocalAccount ? "Local" : "SSO")
+                </MudChip>
+            </MudTd>
+            <MudTd>
+                @if (context.IsAnonymized)
+                {
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Default">Anonymized</MudChip>
+                }
+                else if (!context.IsActive)
+                {
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Filled" Color="Color.Error">Locked (Admin)</MudChip>
+                }
+                else if (IsTemporarilyLockedOut(context))
+                {
+                    <MudTooltip Text="@($"Brute-force lockout until {context.LockoutEndUtc:yyyy-MM-dd HH:mm} UTC")">
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Filled" Color="Color.Warning">Temp. Locked</MudChip>
+                    </MudTooltip>
+                }
+                else
+                {
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success">Active</MudChip>
+                }
+            </MudTd>
+            <MudTd>
+                @if (!context.IsAnonymized)
+                {
+                    <div class="d-flex align-center gap-1">
+                        @if (context.IsActive)
+                        {
+                            <MudTooltip Text="@($"Lock {(context.IsLocalAccount ? "local" : "SSO")} account & end active sessions")">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Lock" Size="Size.Small" Color="Color.Error"
+                                               aria-label="Lock user account" OnClick="@(() => SetLockStateAsync(context, true))" />
+                            </MudTooltip>
+                        }
+                        else
+                        {
+                            <MudTooltip Text="@($"Unlock {(context.IsLocalAccount ? "local" : "SSO")} account")">
+                                <MudIconButton Icon="@Icons.Material.Outlined.LockOpen" Size="Size.Small" Color="Color.Success"
+                                               aria-label="Unlock user account" OnClick="@(() => SetLockStateAsync(context, false))" />
+                            </MudTooltip>
+                        }
+
+                        @if (IsTemporarilyLockedOut(context))
+                        {
+                            <MudTooltip Text="Clear temporary brute-force lockout">
+                                <MudIconButton Icon="@Icons.Material.Outlined.NoEncryptionGmailerrorred" Size="Size.Small" Color="Color.Warning"
+                                               aria-label="Clear brute-force lockout" OnClick="@(() => ClearLockoutAsync(context))" />
+                            </MudTooltip>
+                        }
+
+                        @if (context.IsLocalAccount)
+                        {
+                            <MudTooltip Text="Reset local password">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Password" Size="Size.Small" Color="Color.Primary"
+                                               aria-label="Reset password" OnClick="@(() => OpenResetPasswordDialog(context))" />
+                            </MudTooltip>
+                        }
+
+                        <MudTooltip Text="Revoke active sessions (force re-login)">
+                            <MudIconButton Icon="@Icons.Material.Outlined.Logout" Size="Size.Small"
+                                           aria-label="Revoke sessions" OnClick="@(() => RevokeSessionsAsync(context))" />
+                        </MudTooltip>
+
+                        @if (CurrentUser is null || context.Id != CurrentUser.UserId)
+                        {
+                            <MudTooltip Text="Anonymize user (GDPR Art. 17)">
+                                <MudIconButton Icon="@Icons.Material.Outlined.PersonOff" Size="Size.Small" Color="Color.Warning"
+                                               aria-label="Anonymize user" OnClick="@(() => AnonymizeUserAsync(context))" />
+                            </MudTooltip>
+                        }
+                    </div>
+                }
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+</MudPaper>
+
+<MudDialog @bind-Visible="_showResetDialog" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">Reset Password — @_resetTargetUser?.DisplayName</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+            Set a temporary password for <strong class="mono-text">@_resetTargetUser?.Username</strong>. The user will be forced to change it on next login, and all active sessions will be revoked.
+        </MudText>
+        <MudTextField @bind-Value="_resetTempPassword" Label="Temporary Password" InputType="InputType.Password"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" FullWidth="true"
+                      HelperText="Minimum 12 characters, including uppercase, lowercase, digit, and special character." />
+        @if (!string.IsNullOrWhiteSpace(_resetError))
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Dense="true" Class="mt-3">@_resetError</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CloseResetPasswordDialog">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ConfirmResetPasswordAsync">Reset Password</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter] public CurrentUserInfo? CurrentUser { get; set; }
+    [Parameter] public IReadOnlyList<TeamDto> Teams { get; set; } = [];
+    [Parameter] public IReadOnlyList<AppUserDto> Users { get; set; } = [];
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private string _newUsername = string.Empty;
+    private string _newDisplayName = string.Empty;
+    private string _newEmail = string.Empty;
+    private UserRole _newRole = UserRole.TeamMember;
+    private Guid? _newTeamId;
+    private string _newPassword = string.Empty;
+
+    private bool _showResetDialog;
+    private AppUserDto? _resetTargetUser;
+    private string _resetTempPassword = string.Empty;
+    private string? _resetError;
+    private readonly DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+
+    protected override void OnParametersSet()
+    {
+        if (_newTeamId is null && Teams.Count > 0)
+        {
+            _newTeamId = Teams[0].Id;
+        }
+    }
+
+    private static bool IsTemporarilyLockedOut(AppUserDto user)
+        => user.LockoutEndUtc.HasValue && user.LockoutEndUtc.Value > DateTime.UtcNow;
+
+    private async Task CreateUserAsync()
+    {
+        if (CurrentUser is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_newUsername) || string.IsNullOrWhiteSpace(_newDisplayName) || string.IsNullOrWhiteSpace(_newPassword))
+        {
+            Snackbar.Add("Username, display name, and password are required.", Severity.Warning);
+            return;
+        }
+
+        var (ok, error) = await UserAdminService.CreateLocalUserAsync(
+            new CreateLocalUserRequest(_newUsername, _newDisplayName, _newEmail, _newRole, _newTeamId, _newPassword),
+            CurrentUser);
+
+        if (!ok)
+        {
+            Snackbar.Add(error ?? "Could not create user.", Severity.Error);
+            return;
+        }
+
+        _newUsername = string.Empty;
+        _newDisplayName = string.Empty;
+        _newEmail = string.Empty;
+        _newPassword = string.Empty;
+        await OnChanged.InvokeAsync();
+        Snackbar.Add("User created.", Severity.Success);
+    }
+
+    private async Task UpdateUserRoleAsync(AppUserDto user, UserRole role)
+    {
+        if (CurrentUser is null) return;
+        try
+        {
+            await UserAdminService.UpdateUserAsync(new UpdateUserRequest(user.Id, user.DisplayName, user.Email, role, user.TeamId, user.IsActive), CurrentUser);
+            await OnChanged.InvokeAsync();
+            Snackbar.Add("Role updated.", Severity.Success);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task UpdateUserTeamAsync(AppUserDto user, Guid? teamId)
+    {
+        if (CurrentUser is null) return;
+        try
+        {
+            await UserAdminService.UpdateUserAsync(new UpdateUserRequest(user.Id, user.DisplayName, user.Email, user.Role, teamId, user.IsActive), CurrentUser);
+            await OnChanged.InvokeAsync();
+            Snackbar.Add("Team updated.", Severity.Success);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task SetLockStateAsync(AppUserDto user, bool locked)
+    {
+        if (CurrentUser is null) return;
+        try
+        {
+            await UserAdminService.SetUserLockStateAsync(user.Id, locked, CurrentUser);
+            await OnChanged.InvokeAsync();
+            Snackbar.Add(
+                locked
+                    ? $"Account '{user.Username}' locked and active sessions revoked."
+                    : $"Account '{user.Username}' unlocked.",
+                locked ? Severity.Warning : Severity.Success);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task ClearLockoutAsync(AppUserDto user)
+    {
+        if (CurrentUser is null) return;
+        try
+        {
+            await UserAdminService.ClearBruteForceLockoutAsync(user.Id, CurrentUser);
+            await OnChanged.InvokeAsync();
+            Snackbar.Add($"Temporary lockout cleared for '{user.Username}'.", Severity.Success);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task RevokeSessionsAsync(AppUserDto user)
+    {
+        if (CurrentUser is null) return;
+        try
+        {
+            await UserAdminService.RevokeUserSessionsAsync(user.Id, CurrentUser);
+            await OnChanged.InvokeAsync();
+            Snackbar.Add($"Active sessions revoked for '{user.Username}'.", Severity.Info);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private void OpenResetPasswordDialog(AppUserDto user)
+    {
+        _resetTargetUser = user;
+        _resetTempPassword = string.Empty;
+        _resetError = null;
+        _showResetDialog = true;
+    }
+
+    private void CloseResetPasswordDialog()
+    {
+        _showResetDialog = false;
+        _resetTargetUser = null;
+        _resetTempPassword = string.Empty;
+        _resetError = null;
+    }
+
+    private async Task ConfirmResetPasswordAsync()
+    {
+        if (CurrentUser is null || _resetTargetUser is null) return;
+
+        var (ok, error) = await UserAdminService.ResetLocalUserPasswordAsync(_resetTargetUser.Id, _resetTempPassword, CurrentUser);
+        if (!ok)
+        {
+            _resetError = error ?? "Could not reset password.";
+            return;
+        }
+
+        var username = _resetTargetUser.Username;
+        CloseResetPasswordDialog();
+        await OnChanged.InvokeAsync();
+        Snackbar.Add($"Password reset for '{username}'. Change required on next login.", Severity.Success);
+    }
+
+    private async Task AnonymizeUserAsync(AppUserDto user)
+    {
+        if (CurrentUser is null) return;
+
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Anonymize User (GDPR Art. 17)",
+            $"This permanently removes personal data (username, display name, email, SSO subject, password hash) for '{user.DisplayName}' ({user.Username}) and anonymizes their name in audit logs and comments. Change records remain intact for compliance. Continue?",
+            yesText: "Anonymize Permanently",
+            cancelText: "Cancel");
+
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        try
+        {
+            await UserAdminService.AnonymizeUserAsync(user.Id, CurrentUser);
+            await OnChanged.InvokeAsync();
+            Snackbar.Add("User account anonymized.", Severity.Info);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+}

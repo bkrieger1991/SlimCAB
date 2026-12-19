@@ -1,0 +1,164 @@
+@using Microsoft.Extensions.Options
+@using SlimCAB.Application.Features.Admin
+@using SlimCAB.Application.Features.Governance
+@using SlimCAB.Application.Features.Integrations
+@using SlimCAB.Infrastructure.Persistence
+@using SlimCAB.Web.Endpoints
+@inject IOptions<AuthOptions> AuthOptionsAccessor
+@inject IOptions<SecurityOptions> SecurityOptionsAccessor
+@inject IOptions<FeedOptions> FeedOptionsAccessor
+@inject IOptions<ChangeSchedulingOptions> SchedulingOptionsAccessor
+@inject IOptions<IntegrationSecurityOptions> IntegrationSecurityOptionsAccessor
+@inject IConfiguration Configuration
+@inject IHostEnvironment HostEnvironment
+@inject AuthLogRetentionService AuthLogRetentionService
+@inject ISnackbar Snackbar
+
+<MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
+    <MudText Typo="Typo.subtitle1" Class="mb-3">Security Posture</MudText>
+    <MudGrid Spacing="2">
+        <MudItem xs="6" md="3">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Auth Mode</MudText>
+            <MudText Typo="Typo.body2">@AuthOptionsAccessor.Value.Mode</MudText>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">OIDC Role Mapping</MudText>
+            <MudText Typo="Typo.body2">@(AuthOptionsAccessor.Value.Oidc.GroupToRoleMapping.Count > 0 ? $"Active ({AuthOptionsAccessor.Value.Oidc.GroupToRoleMapping.Count})" : "Not configured")</MudText>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Session Timeout (Idle / Abs.)</MudText>
+            <MudText Typo="Typo.body2">
+                @SecurityOptionsAccessor.Value.SessionTimeoutMinutes min /
+                @(SecurityOptionsAccessor.Value.AbsoluteSessionTimeoutMinutes > 0 ? $"{SecurityOptionsAccessor.Value.AbsoluteSessionTimeoutMinutes} min" : "Off")
+            </MudText>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Persistent Cookies</MudText>
+            <MudText Typo="Typo.body2">@(SecurityOptionsAccessor.Value.PersistentSessions ? "Enabled" : "Session-only")</MudText>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Four-Eyes Principle</MudText>
+            <MudText Typo="Typo.body2">@(SecurityOptionsAccessor.Value.EnforceFourEyesPrinciple ? "Enforced" : "Off")</MudText>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Anonymous Feeds</MudText>
+            <MudText Typo="Typo.body2" Color="@(FeedOptionsAccessor.Value.AllowAnonymous ? Color.Warning : Color.Success)">
+                @(FeedOptionsAccessor.Value.AllowAnonymous ? "Enabled" : "Disabled (Protected)")
+            </MudText>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Reverse Proxy Trust</MudText>
+            <MudText Typo="Typo.body2">@GetProxyPostureLabel()</MudText>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">SIEM JSON Logging</MudText>
+            <MudText Typo="Typo.body2">@(IsJsonConsoleEnabled ? "JSON (stdout)" : "Console text")</MudText>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Bootstrap Setup Token</MudText>
+            <MudText Typo="Typo.body2">@(!string.IsNullOrWhiteSpace(SecurityOptionsAccessor.Value.BootstrapSetupToken) ? "Configured" : "Not set (POC default)")</MudText>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Data Protection Key Wrap</MudText>
+            <MudText Typo="Typo.body2">@(!string.IsNullOrWhiteSpace(SecurityOptionsAccessor.Value.DataProtectionCertificatePath) ? "X.509 Certificate" : "Filesystem (chmod 700)")</MudText>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Auth-Log Retention</MudText>
+            <MudText Typo="Typo.body2">@(SecurityOptionsAccessor.Value.AuthAuditRetentionDays > 0 ? $"{SecurityOptionsAccessor.Value.AuthAuditRetentionDays} days" : "Disabled (Keep all)")</MudText>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Integration Transport</MudText>
+            <MudText Typo="Typo.body2" Color="@(IntegrationSecurityOptionsAccessor.Value.AllowInsecureHttp ? Color.Warning : Color.Success)">
+                @(IntegrationSecurityOptionsAccessor.Value.AllowInsecureHttp ? "HTTP Allowed (Dev)" : "HTTPS Only + SSRF Guard")
+            </MudText>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Change Date Mode</MudText>
+            <MudText Typo="Typo.body2">@SchedulingOptionsAccessor.Value.DateMode</MudText>
+        </MudItem>
+        <MudItem xs="6" md="3">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Change Date Optional (TBD)</MudText>
+            <MudText Typo="Typo.body2">@(SchedulingOptionsAccessor.Value.DateOptional ? "Yes" : "No")</MudText>
+        </MudItem>
+    </MudGrid>
+
+    @if (SecurityOptionsAccessor.Value.AuthAuditRetentionDays > 0)
+    {
+        <MudDivider Class="my-4" />
+        <div class="d-flex flex-wrap align-center justify-space-between gap-2">
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                Purges only expired auth/session logs (<code>LoginSucceeded</code>, <code>LoginFailed</code>, <code>Logout</code>, <code>AccountLockedOut</code>). Change and approval audit records are preserved.
+            </MudText>
+            <MudButton Variant="Variant.Outlined" Color="Color.Warning" Size="Size.Small"
+                       StartIcon="@Icons.Material.Outlined.CleaningServices"
+                       Disabled="_purging"
+                       OnClick="RunRetentionCleanupAsync">
+                @(_purging ? "Cleaning..." : "Run Auth-Log Cleanup Now")
+            </MudButton>
+        </div>
+    }
+</MudPaper>
+
+<MudPaper Class="pa-4 slimcab-card" Elevation="0">
+    <MudText Typo="Typo.subtitle1" Class="mb-3">Recent Security &amp; Admin Events</MudText>
+    <MudTable Items="SecurityEvents" Dense="true" Hover="true" Elevation="0">
+        <HeaderContent>
+            <MudTh>Timestamp (UTC)</MudTh>
+            <MudTh>Event</MudTh>
+            <MudTh>Actor</MudTh>
+            <MudTh>Summary</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><span class="mono-text">@context.OccurredAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</span></MudTd>
+            <MudTd><span class="mono-text">@context.EventType</span></MudTd>
+            <MudTd>@context.ActorDisplayName</MudTd>
+            <MudTd>@context.Summary</MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">No security events logged yet.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    [Parameter] public CurrentUserInfo? CurrentUser { get; set; }
+    [Parameter] public IReadOnlyList<SecurityAuditEntryDto> SecurityEvents { get; set; } = [];
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private bool _purging;
+
+    private bool IsJsonConsoleEnabled
+        => Configuration.GetValue<bool?>("Logging:UseJsonConsole") ?? !HostEnvironment.IsDevelopment();
+
+    private string GetProxyPostureLabel()
+    {
+        var sec = SecurityOptionsAccessor.Value;
+        if (sec.TrustAllProxies) return "Trust All (Opt-in)";
+        var count = (sec.TrustedProxies?.Length ?? 0) + (sec.TrustedNetworks?.Length ?? 0);
+        return count > 0 ? $"Configured ({count})" : "Loopback only";
+    }
+
+    private async Task RunRetentionCleanupAsync()
+    {
+        if (CurrentUser is null) return;
+        _purging = true;
+        try
+        {
+            var deleted = await AuthLogRetentionService.PurgeExpiredAuthLogsAsync(
+                SecurityOptionsAccessor.Value.AuthAuditRetentionDays,
+                actor: CurrentUser);
+            await OnChanged.InvokeAsync();
+            Snackbar.Add(
+                deleted > 0 ? $"Purged {deleted} expired auth log event(s)." : "No expired auth log events found.",
+                Severity.Info);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _purging = false;
+        }
+    }
+}

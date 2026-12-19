@@ -194,7 +194,7 @@
                             <MudTd>
                                 @if (!string.IsNullOrWhiteSpace(m.WebUrl))
                                 {
-                                    <MudLink Href="@m.WebUrl" Target="_blank" Class="mono-text">@m.DisplayKey</MudLink>
+                                    <MudLink Href="@m.WebUrl" Target="_blank" rel="noopener noreferrer" Class="mono-text">@m.DisplayKey</MudLink>
                                 }
                                 else
                                 {

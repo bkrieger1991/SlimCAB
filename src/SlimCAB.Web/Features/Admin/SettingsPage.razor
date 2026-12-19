@@ -1,29 +1,17 @@
 @page "/settings"
+@page "/settings/{Section}"
 @attribute [Authorize(Policy = AuthPolicies.Admin)]
-@using Microsoft.Extensions.Options
 @using SlimCAB.Application.Features.Admin
 @using SlimCAB.Application.Features.Catalog
 @using SlimCAB.Application.Features.Governance
-@using SlimCAB.Application.Features.Integrations
-@using SlimCAB.Infrastructure.Persistence
-@using SlimCAB.Web.Endpoints
 @inject CatalogService CatalogService
 @inject UserAdminService UserAdminService
 @inject CommentSnippetService CommentSnippetService
 @inject SecurityAuditQueryService SecurityAuditQueryService
 @inject ICurrentUserAccessor CurrentUserAccessor
-@inject IOptions<AuthOptions> AuthOptionsAccessor
-@inject IOptions<SecurityOptions> SecurityOptionsAccessor
-@inject IOptions<FeedOptions> FeedOptionsAccessor
-@inject IOptions<ChangeSchedulingOptions> SchedulingOptionsAccessor
-@inject IOptions<IntegrationSecurityOptions> IntegrationSecurityOptionsAccessor
-@inject ISampleDataSeeder SampleDataSeeder
 @inject IHostEnvironment HostEnvironment
 @inject IConfiguration Configuration
 @inject NavigationManager Navigation
-@inject IJSRuntime JS
-@inject ISnackbar Snackbar
-@inject AppStateNotifier AppState
 
 <PageTitle>Settings - SlimCAB</PageTitle>
 
@@ -33,325 +21,122 @@
         <HelpTip Title="Administration &amp; Security"
                  Text="Manage teams, user accounts and roles, external change source integrations, subscribable calendar feeds, sample evaluation data, and security audit logs." />
     </div>
-    <MudText Typo="Typo.body2" Color="Color.Secondary">Manage teams, users, roles, external integrations, and passive calendar feeds.</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary">Manage organization, access control, integrations, and security compliance.</MudText>
 </div>
 
-<MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pt-4" Color="Color.Primary">
-    <MudTabPanel Text="Teams" Icon="@Icons.Material.Outlined.Groups">
-        <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
-            <MudText Typo="Typo.subtitle1" Class="mb-3">@(_editingTeamId.HasValue ? "Edit Team" : "Add Team")</MudText>
-            <MudGrid>
-                <MudItem xs="12" md="3">
-                    <MudTextField @bind-Value="_teamCode" Label="Short Code" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="ERP" />
-                </MudItem>
-                <MudItem xs="12" md="5">
-                    <MudTextField @bind-Value="_teamName" Label="Team Name" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                </MudItem>
-                <MudItem xs="12" md="2">
-                    <MudTextField @bind-Value="_teamColor" Label="Color Hex" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="#1985A1" />
-                </MudItem>
-                <MudItem xs="12" md="2" Class="d-flex align-center gap-2">
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveTeamAsync" FullWidth="true">@(_editingTeamId.HasValue ? "Save Team" : "Add Team")</MudButton>
-                    @if (_editingTeamId.HasValue)
-                    {
-                        <MudTooltip Text="Cancel editing and reset form">
-                            <MudIconButton Icon="@Icons.Material.Outlined.Close" aria-label="Cancel editing" OnClick="ResetTeamForm" />
-                        </MudTooltip>
-                    }
-                </MudItem>
-            </MudGrid>
-        </MudPaper>
+<!-- Mobile / compact category switcher -->
+<div class="d-md-none mb-4">
+    <MudSelect T="string"
+               Value="@_activeSection"
+               ValueChanged="SelectSection"
+               Label="Settings Category"
+               Variant="Variant.Outlined"
+               Margin="Margin.Dense"
+               FullWidth="true">
+        @foreach (var item in VisibleItems)
+        {
+            <MudSelectItem T="string" Value="@item.Key">@item.Group — @item.Title</MudSelectItem>
+        }
+    </MudSelect>
+</div>
 
-        <MudTable Items="_teams" Dense="true" Hover="true" Elevation="0" Class="slimcab-card">
-            <HeaderContent>
-                <MudTh>Code</MudTh>
-                <MudTh>Name</MudTh>
-                <MudTh>Color</MudTh>
-                <MudTh>Actions</MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd><span class="mono-text">@context.ShortCode</span></MudTd>
-                <MudTd>@context.Name</MudTd>
-                <MudTd>
-                    <span class="d-inline-block mr-2" style="@($"width:12px;height:12px;border-radius:3px;background-color:{context.ColorHex};vertical-align:middle;")"></span>
-                    <span class="mono-text">@context.ColorHex</span>
-                </MudTd>
-                <MudTd>
-                    <div class="d-flex align-center">
-                        <MudTooltip Text="Edit team">
-                            <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" aria-label="Edit team" OnClick="@(() => EditTeam(context))" />
-                        </MudTooltip>
-                        <MudTooltip Text="Archive team (preserves historical changes)">
-                            <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" aria-label="Archive team" OnClick="@(() => ArchiveTeamAsync(context.Id))" />
-                        </MudTooltip>
-                    </div>
-                </MudTd>
-            </RowTemplate>
-        </MudTable>
-    </MudTabPanel>
-
-    <MudTabPanel Text="Users &amp; Roles" Icon="@Icons.Material.Outlined.ManageAccounts">
-        <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
-            <MudText Typo="Typo.subtitle1" Class="mb-3">Create Local User</MudText>
-            <MudGrid>
-                <MudItem xs="12" md="2">
-                    <MudTextField @bind-Value="_newUsername" Label="Username" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                </MudItem>
-                <MudItem xs="12" md="3">
-                    <MudTextField @bind-Value="_newDisplayName" Label="Display Name" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                </MudItem>
-                <MudItem xs="12" md="2">
-                    <MudTextField @bind-Value="_newEmail" Label="Email" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                </MudItem>
-                <MudItem xs="12" md="2">
-                    <MudSelect T="UserRole" @bind-Value="_newRole" Label="Role" Variant="Variant.Outlined" Margin="Margin.Dense">
-                        @foreach (var r in Enum.GetValues<UserRole>())
-                        {
-                            <MudSelectItem T="UserRole" Value="r">@r</MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudItem>
-                <MudItem xs="12" md="2">
-                    <MudSelect T="Guid?" @bind-Value="_newTeamId" Label="Team" Variant="Variant.Outlined" Margin="Margin.Dense">
-                        @foreach (var t in _teams)
-                        {
-                            <MudSelectItem T="Guid?" Value="@((Guid?)t.Id)">@t.Name</MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudItem>
-                <MudItem xs="12" md="3">
-                    <MudTextField @bind-Value="_newPassword" Label="Initial Password" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                </MudItem>
-                <MudItem xs="12" md="2" Class="d-flex align-center">
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateUserAsync" FullWidth="true">Create User</MudButton>
-                </MudItem>
-            </MudGrid>
-        </MudPaper>
-
-        <MudTable Items="_users" Dense="true" Hover="true" Elevation="0" Class="slimcab-card">
-            <HeaderContent>
-                <MudTh>Username</MudTh>
-                <MudTh>Display Name</MudTh>
-                <MudTh>Team</MudTh>
-                <MudTh>Role</MudTh>
-                <MudTh>Type</MudTh>
-                <MudTh>Status</MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd><span class="mono-text">@context.Username</span></MudTd>
-                <MudTd>@context.DisplayName</MudTd>
-                <MudTd>
-                    <MudSelect T="Guid?" Value="context.TeamId" ValueChanged="@(t => UpdateUserTeamAsync(context, t))"
-                               Dense="true" Margin="Margin.Dense" Clearable="true" Placeholder="Unassigned">
-                        @foreach (var t in _teams)
-                        {
-                            <MudSelectItem T="Guid?" Value="@((Guid?)t.Id)">@t.Name</MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudTd>
-                <MudTd>
-                    <MudSelect T="UserRole" Value="context.Role" ValueChanged="@(r => UpdateUserRoleAsync(context, r))" Dense="true" Margin="Margin.Dense">
-                        @foreach (var r in Enum.GetValues<UserRole>())
-                        {
-                            <MudSelectItem T="UserRole" Value="r">@r</MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudTd>
-                <MudTd>@(context.IsLocalAccount ? "Local" : "SSO")</MudTd>
-                <MudTd>
-                    <MudSwitch T="bool" Value="context.IsActive" ValueChanged="@(a => ToggleUserActiveAsync(context, a))" Color="Color.Success" />
-                </MudTd>
-            </RowTemplate>
-        </MudTable>
-    </MudTabPanel>
-
-    <MudTabPanel Text="Calendar Feeds" Icon="@Icons.Material.Outlined.CalendarMonth">
-        <MudPaper Class="pa-4 slimcab-card" Elevation="0">
-            <MudText Typo="Typo.subtitle1" Class="mb-2">Passive Calendar &amp; JSON Feeds</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
-                Subscribe to read-only feeds in your calendar client without outbound push integration.
-            </MudText>
-            <MudGrid>
-                <MudItem xs="12" md="4">
-                    <MudSelect T="Guid?" @bind-Value="_feedTeamId" Label="Filter by Team (optional)" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
-                        @foreach (var t in _teams)
-                        {
-                            <MudSelectItem T="Guid?" Value="@((Guid?)t.Id)">@t.Name</MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudItem>
-                <MudItem xs="12" md="4" Class="d-flex align-center">
-                    <MudSwitch T="bool" @bind-Value="_feedDowntimesOnly" Color="Color.Primary" Label="Downtimes &amp; Maintenance Only" />
-                </MudItem>
-                <MudItem xs="12">
-                    <MudTextField Value="@BuildIcsUrl()" Label="iCalendar (.ics) URL" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                  Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Outlined.ContentCopy" OnAdornmentClick="CopyIcsUrlAsync" />
-                </MudItem>
-                <MudItem xs="12">
-                    <MudTextField Value="@BuildJsonUrl()" Label="Read-Only JSON URL" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                  Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Outlined.ContentCopy" OnAdornmentClick="CopyJsonUrlAsync" />
-                </MudItem>
-            </MudGrid>
-        </MudPaper>
-    </MudTabPanel>
-
-    @if (AllowSampleDataUi)
-    {
-        <MudTabPanel Text="Sample Data" Icon="@Icons.Material.Outlined.Dataset">
-            <MudPaper Class="pa-4 slimcab-card" Elevation="0">
-                <MudText Typo="Typo.subtitle1" Class="mb-2">30-Day Sample Dataset</MudText>
-                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
-                    Populates realistic teams, systems, dependencies, URL match rules, freeze windows, past and upcoming changes (including multi-system changes and incidents), closed CAB meetings, and recurring series. Safe to run once; existing sample data will not be duplicated.
-                </MudText>
-
-                <MudButton Variant="Variant.Filled"
-                           Color="Color.Primary"
-                           StartIcon="@Icons.Material.Outlined.Dataset"
-                           Disabled="_seeding"
-                           OnClick="SeedSampleDataAsync">
-                    @(_seeding ? "Generating..." : "Generate 30-Day Sample Dataset")
-                </MudButton>
-
-                @if (_seedResult is not null)
+<div class="settings-layout">
+    <!-- Desktop vertical grouped sidebar -->
+    <aside class="settings-sidebar d-none d-md-block">
+        <MudPaper Elevation="0" Class="slimcab-card pa-2 settings-sidebar-inner">
+            @foreach (var group in VisibleGroups)
+            {
+                <div class="settings-group-header">@group.Key</div>
+                @foreach (var item in group)
                 {
-                    <MudAlert Severity="@(_seedResult.AlreadySeeded ? Severity.Info : Severity.Success)"
-                              Variant="Variant.Outlined"
-                              Class="mt-4">
-                        @_seedResult.Message
-                    </MudAlert>
+                    var isActive = string.Equals(_activeSection, item.Key, StringComparison.OrdinalIgnoreCase);
+                    <button type="button"
+                            class="settings-nav-item @(isActive ? "settings-nav-item-active" : string.Empty)"
+                            aria-current="@(isActive ? "page" : null)"
+                            @onclick="@(() => SelectSection(item.Key))">
+                        <MudIcon Icon="@item.Icon" Size="Size.Small" Class="mr-2" />
+                        <span>@item.Title</span>
+                    </button>
                 }
-            </MudPaper>
-        </MudTabPanel>
-    }
-
-    <MudTabPanel Text="Security" Icon="@Icons.Material.Outlined.Security">
-        <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
-            <MudText Typo="Typo.subtitle1" Class="mb-3">Security Posture</MudText>
-            <MudGrid Spacing="2">
-                <MudItem xs="6" md="3">
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">Auth Mode</MudText>
-                    <MudText Typo="Typo.body2">@AuthOptionsAccessor.Value.Mode</MudText>
-                </MudItem>
-                <MudItem xs="6" md="3">
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">Session Timeout</MudText>
-                    <MudText Typo="Typo.body2">@SecurityOptionsAccessor.Value.SessionTimeoutMinutes min</MudText>
-                </MudItem>
-                <MudItem xs="6" md="3">
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">Four-Eyes Principle</MudText>
-                    <MudText Typo="Typo.body2">@(SecurityOptionsAccessor.Value.EnforceFourEyesPrinciple ? "Enforced" : "Off")</MudText>
-                </MudItem>
-                <MudItem xs="6" md="3">
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">Anonymous Feeds</MudText>
-                    <MudText Typo="Typo.body2" Color="@(FeedOptionsAccessor.Value.AllowAnonymous ? Color.Warning : Color.Success)">
-                        @(FeedOptionsAccessor.Value.AllowAnonymous ? "Enabled" : "Disabled (Protected)")
-                    </MudText>
-                </MudItem>
-                <MudItem xs="6" md="3">
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">Change Date Mode</MudText>
-                    <MudText Typo="Typo.body2">@SchedulingOptionsAccessor.Value.DateMode</MudText>
-                </MudItem>
-                <MudItem xs="6" md="3">
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">Change Date Optional (TBD)</MudText>
-                    <MudText Typo="Typo.body2">@(SchedulingOptionsAccessor.Value.DateOptional ? "Yes" : "No")</MudText>
-                </MudItem>
-                <MudItem xs="6" md="3">
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">Integration Transport</MudText>
-                    <MudText Typo="Typo.body2" Color="@(IntegrationSecurityOptionsAccessor.Value.AllowInsecureHttp ? Color.Warning : Color.Success)">
-                        @(IntegrationSecurityOptionsAccessor.Value.AllowInsecureHttp ? "HTTP Allowed (Dev)" : "HTTPS Only + SSRF Guard")
-                    </MudText>
-                </MudItem>
-            </MudGrid>
+            }
         </MudPaper>
+    </aside>
 
-        <MudPaper Class="pa-4 slimcab-card" Elevation="0">
-            <MudText Typo="Typo.subtitle1" Class="mb-3">Recent Security &amp; Admin Events</MudText>
-            <MudTable Items="_securityEvents" Dense="true" Hover="true" Elevation="0">
-                <HeaderContent>
-                    <MudTh>Timestamp (UTC)</MudTh>
-                    <MudTh>Event</MudTh>
-                    <MudTh>Actor</MudTh>
-                    <MudTh>Summary</MudTh>
-                </HeaderContent>
-                <RowTemplate>
-                    <MudTd><span class="mono-text">@context.OccurredAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</span></MudTd>
-                    <MudTd><span class="mono-text">@context.EventType</span></MudTd>
-                    <MudTd>@context.ActorDisplayName</MudTd>
-                    <MudTd>@context.Summary</MudTd>
-                </RowTemplate>
-                <NoRecordsContent>
-                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">No security events logged yet.</MudText>
-                </NoRecordsContent>
-            </MudTable>
-        </MudPaper>
-    </MudTabPanel>
+    <!-- Active settings content pane -->
+    <section class="settings-content">
+        @if (ActiveMeta is { } meta)
+        {
+            <div class="mb-3">
+                <MudText Typo="Typo.h6">@meta.Title</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">@meta.Subtitle</MudText>
+            </div>
+        }
 
-    <MudTabPanel Text="Comment Snippets" Icon="@Icons.Material.Outlined.Quickreply">
-        <MudPaper Class="pa-4 mb-4 slimcab-card" Elevation="0">
-            <MudText Typo="Typo.subtitle1" Class="mb-1">@(_editingSnippetId.HasValue ? "Edit Comment Snippet" : "Add Comment Snippet")</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
-                Reusable 1-click text blocks shown above comment inputs in CAB meetings and on change detail pages.
-            </MudText>
-            <MudGrid>
-                <MudItem xs="12" md="3">
-                    <MudTextField @bind-Value="_snippetLabel" Label="Button Label" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="Notify Shift Lead" />
-                </MudItem>
-                <MudItem xs="12" md="6">
-                    <MudTextField @bind-Value="_snippetContent" Label="Snippet Text" Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="Notify shift lead before starting execution." />
-                </MudItem>
-                <MudItem xs="12" md="1">
-                    <MudNumericField T="int" @bind-Value="_snippetSortOrder" Label="Order" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                </MudItem>
-                <MudItem xs="12" md="2" Class="d-flex align-center gap-2">
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSnippetAsync" FullWidth="true">
-                        @(_editingSnippetId.HasValue ? "Save" : "Add")
-                    </MudButton>
-                    @if (_editingSnippetId.HasValue)
-                    {
-                        <MudTooltip Text="Cancel editing and reset form">
-                            <MudIconButton Icon="@Icons.Material.Outlined.Close" aria-label="Cancel editing" OnClick="ResetSnippetForm" />
-                        </MudTooltip>
-                    }
-                </MudItem>
-            </MudGrid>
-        </MudPaper>
+        @switch (_activeSection)
+        {
+            case "teams":
+                <SettingsTeamsPanel CurrentUser="_currentUser"
+                                    Teams="_teams"
+                                    OnChanged="ReloadAllAsync" />
+                break;
 
-        <MudTable Items="_commentSnippets" Dense="true" Hover="true" Elevation="0" Class="slimcab-card">
-            <HeaderContent>
-                <MudTh>Order</MudTh>
-                <MudTh>Label</MudTh>
-                <MudTh>Text</MudTh>
-                <MudTh>Actions</MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd>@context.SortOrder</MudTd>
-                <MudTd><MudText Typo="Typo.body2" Style="font-weight: 600;">@context.Label</MudText></MudTd>
-                <MudTd>@context.Content</MudTd>
-                <MudTd>
-                    <div class="d-flex align-center">
-                        <MudTooltip Text="Edit comment snippet">
-                            <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" aria-label="Edit comment snippet" OnClick="@(() => EditSnippet(context))" />
-                        </MudTooltip>
-                        <MudTooltip Text="Archive comment snippet">
-                            <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" Color="Color.Warning" aria-label="Archive comment snippet" OnClick="@(() => ArchiveSnippetAsync(context.Id))" />
-                        </MudTooltip>
-                    </div>
-                </MudTd>
-            </RowTemplate>
-            <NoRecordsContent>
-                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">No comment snippets configured.</MudText>
-            </NoRecordsContent>
-        </MudTable>
-    </MudTabPanel>
+            case "snippets":
+                <SettingsSnippetsPanel CurrentUser="_currentUser"
+                                       Snippets="_commentSnippets"
+                                       OnChanged="ReloadAllAsync" />
+                break;
 
-    <MudTabPanel Text="Integrations" Icon="@Icons.Material.Outlined.Hub">
-        <IntegrationsSettingsPanel CurrentUser="_currentUser"
-                                   Teams="_teams"
-                                   Systems="_systems"
-                                   OnAuditTrailModified="ReloadSecurityEventsAsync" />
-    </MudTabPanel>
-</MudTabs>
+            case "users":
+                <SettingsUsersPanel CurrentUser="_currentUser"
+                                    Teams="_teams"
+                                    Users="_users"
+                                    OnChanged="ReloadAllAsync" />
+                break;
+
+            case "integrations":
+                <IntegrationsSettingsPanel CurrentUser="_currentUser"
+                                           Teams="_teams"
+                                           Systems="_systems"
+                                           OnAuditTrailModified="ReloadSecurityEventsAsync" />
+                break;
+
+            case "feeds":
+                <SettingsFeedsPanel Teams="_teams" />
+                break;
+
+            case "security":
+                <SettingsSecurityPanel CurrentUser="_currentUser"
+                                       SecurityEvents="_securityEvents"
+                                       OnChanged="ReloadSecurityEventsAsync" />
+                break;
+
+            case "sample-data":
+                @if (AllowSampleDataUi)
+                {
+                    <SettingsSampleDataPanel OnSeeded="ReloadAllAsync" />
+                }
+                break;
+        }
+    </section>
+</div>
 
 @code {
+    [Parameter] public string? Section { get; set; }
+
+    private sealed record SettingsNavItem(string Key, string Group, string Title, string Subtitle, string Icon);
+
+    private static readonly SettingsNavItem[] AllItems =
+    [
+        new("teams", "Organization", "Teams", "Maintain organizational teams used for ownership, filtering, and CAB attendance.", Icons.Material.Outlined.Groups),
+        new("snippets", "Organization", "Comment Snippets", "Reusable 1-click text blocks for change details and CAB meeting comments.", Icons.Material.Outlined.Quickreply),
+        new("users", "Access & Identity", "Users & Roles", "Create local accounts, assign roles, lock/unlock local or SSO users, reset passwords, revoke sessions, and anonymize data.", Icons.Material.Outlined.ManageAccounts),
+        new("integrations", "Integrations & Feeds", "External Integrations", "Configure read-only outbound change discovery sources and hashed inbound ingestion API keys.", Icons.Material.Outlined.Hub),
+        new("feeds", "Integrations & Feeds", "Calendar Feeds", "Generate passive read-only iCalendar (.ics) and JSON feed URLs.", Icons.Material.Outlined.CalendarMonth),
+        new("security", "Security & Compliance", "Security & Audit", "Review security posture, execute auth-log retention cleanup, and inspect immutable audit events.", Icons.Material.Outlined.Security),
+        new("sample-data", "System", "Sample Data", "Generate an optional 30-day evaluation dataset for demos and POCs.", Icons.Material.Outlined.Dataset)
+    ];
+
+    private string _activeSection = "teams";
     private CurrentUserInfo? _currentUser;
     private IReadOnlyList<TeamDto> _teams = [];
     private IReadOnlyList<SystemDto> _systems = [];
@@ -359,234 +144,59 @@
     private IReadOnlyList<CommentSnippetDto> _commentSnippets = [];
     private IReadOnlyList<SecurityAuditEntryDto> _securityEvents = [];
 
-    private Guid? _editingSnippetId;
-    private string _snippetLabel = string.Empty;
-    private string _snippetContent = string.Empty;
-    private int _snippetSortOrder = 100;
-
-    private Guid? _editingTeamId;
-    private string _teamCode = string.Empty;
-    private string _teamName = string.Empty;
-    private string _teamColor = "#1985A1";
-
-    private string _newUsername = string.Empty;
-    private string _newDisplayName = string.Empty;
-    private string _newEmail = string.Empty;
-    private UserRole _newRole = UserRole.TeamMember;
-    private Guid? _newTeamId;
-    private string _newPassword = string.Empty;
-
-    private Guid? _feedTeamId;
-    private bool _feedDowntimesOnly;
-    private bool _seeding;
-    private SampleSeedResult? _seedResult;
-
     private bool AllowSampleDataUi =>
         HostEnvironment.IsDevelopment() || Configuration.GetValue<bool>("Seed:EnableSampleDataUi");
 
-    private async Task SeedSampleDataAsync()
-    {
-        if (!AllowSampleDataUi)
-        {
-            return;
-        }
+    private IEnumerable<SettingsNavItem> VisibleItems =>
+        AllItems.Where(i => i.Key != "sample-data" || AllowSampleDataUi);
 
-        _seeding = true;
-        try
-        {
-            _seedResult = await SampleDataSeeder.SeedAsync();
-            await LoadAllAsync();
-            if (!_seedResult.AlreadySeeded)
-            {
-                AppState.NotifyCatalogModified();
-                AppState.NotifyChangesModified();
-            }
-            Snackbar.Add(_seedResult.Message, _seedResult.AlreadySeeded ? Severity.Info : Severity.Success);
-        }
-        finally
-        {
-            _seeding = false;
-        }
-    }
+    private IEnumerable<IGrouping<string, SettingsNavItem>> VisibleGroups =>
+        VisibleItems.GroupBy(i => i.Group);
+
+    private SettingsNavItem? ActiveMeta =>
+        VisibleItems.FirstOrDefault(i => string.Equals(i.Key, _activeSection, StringComparison.OrdinalIgnoreCase));
 
     protected override async Task OnInitializedAsync()
     {
         _currentUser = await CurrentUserAccessor.GetCurrentUserAsync();
-        await LoadAllAsync();
+        await ReloadAllAsync();
     }
 
-    private async Task LoadAllAsync()
+    protected override void OnParametersSet()
+    {
+        var requested = Section?.Trim().ToLowerInvariant();
+        if (!string.IsNullOrEmpty(requested) && VisibleItems.Any(i => i.Key == requested))
+        {
+            _activeSection = requested;
+        }
+        else if (!VisibleItems.Any(i => i.Key == _activeSection))
+        {
+            _activeSection = "teams";
+        }
+    }
+
+    private void SelectSection(string key)
+    {
+        if (!VisibleItems.Any(i => i.Key == key))
+        {
+            return;
+        }
+
+        _activeSection = key;
+        Navigation.NavigateTo($"/settings/{key}", replace: true);
+    }
+
+    private async Task ReloadAllAsync()
     {
         _teams = await CatalogService.GetTeamsAsync();
         _systems = await CatalogService.GetSystemsAsync();
         _users = await UserAdminService.GetUsersAsync();
         _commentSnippets = await CommentSnippetService.GetSnippetsAsync();
         _securityEvents = await SecurityAuditQueryService.GetRecentAsync(50);
-        if (_newTeamId is null && _teams.Count > 0)
-        {
-            _newTeamId = _teams[0].Id;
-        }
     }
 
     private async Task ReloadSecurityEventsAsync()
     {
         _securityEvents = await SecurityAuditQueryService.GetRecentAsync(50);
-    }
-
-    private async Task SaveSnippetAsync()
-    {
-        var isEdit = _editingSnippetId.HasValue;
-        var (ok, _, error) = await CommentSnippetService.UpsertSnippetAsync(
-            new UpsertCommentSnippetRequest(_editingSnippetId, _snippetLabel, _snippetContent, _snippetSortOrder),
-            actor: _currentUser);
-
-        if (!ok)
-        {
-            Snackbar.Add(error ?? "Could not save comment snippet.", Severity.Warning);
-            return;
-        }
-
-        ResetSnippetForm();
-        await LoadAllAsync();
-        Snackbar.Add(isEdit ? "Comment snippet updated." : "Comment snippet added.", Severity.Success);
-    }
-
-    private void EditSnippet(CommentSnippetDto snippet)
-    {
-        _editingSnippetId = snippet.Id;
-        _snippetLabel = snippet.Label;
-        _snippetContent = snippet.Content;
-        _snippetSortOrder = snippet.SortOrder;
-    }
-
-    private void ResetSnippetForm()
-    {
-        _editingSnippetId = null;
-        _snippetLabel = string.Empty;
-        _snippetContent = string.Empty;
-        _snippetSortOrder = 100;
-    }
-
-    private async Task ArchiveSnippetAsync(Guid id)
-    {
-        await CommentSnippetService.ArchiveSnippetAsync(id, actor: _currentUser);
-        if (_editingSnippetId == id)
-        {
-            ResetSnippetForm();
-        }
-        await LoadAllAsync();
-        Snackbar.Add("Comment snippet archived.", Severity.Info);
-    }
-
-    private async Task SaveTeamAsync()
-    {
-        if (string.IsNullOrWhiteSpace(_teamCode) || string.IsNullOrWhiteSpace(_teamName))
-        {
-            Snackbar.Add("Short code and team name are required.", Severity.Warning);
-            return;
-        }
-
-        var isEdit = _editingTeamId.HasValue;
-        await CatalogService.UpsertTeamAsync(new UpsertTeamRequest(_editingTeamId, _teamName, _teamCode, _teamColor), actor: _currentUser);
-        ResetTeamForm();
-        await LoadAllAsync();
-        AppState.NotifyCatalogModified();
-        Snackbar.Add(isEdit ? "Team updated." : "Team added.", Severity.Success);
-    }
-
-    private void EditTeam(TeamDto team)
-    {
-        _editingTeamId = team.Id;
-        _teamCode = team.ShortCode;
-        _teamName = team.Name;
-        _teamColor = team.ColorHex;
-    }
-
-    private void ResetTeamForm()
-    {
-        _editingTeamId = null;
-        _teamCode = string.Empty;
-        _teamName = string.Empty;
-        _teamColor = "#1985A1";
-    }
-
-    private async Task ArchiveTeamAsync(Guid id)
-    {
-        await CatalogService.ArchiveTeamAsync(id, actor: _currentUser);
-        if (_editingTeamId == id)
-        {
-            ResetTeamForm();
-        }
-        await LoadAllAsync();
-        AppState.NotifyCatalogModified();
-    }
-
-    private async Task CreateUserAsync()
-    {
-        if (string.IsNullOrWhiteSpace(_newUsername) || string.IsNullOrWhiteSpace(_newDisplayName) || string.IsNullOrWhiteSpace(_newPassword))
-        {
-            Snackbar.Add("Username, display name, and password are required.", Severity.Warning);
-            return;
-        }
-
-        var (ok, error) = await UserAdminService.CreateLocalUserAsync(
-            new CreateLocalUserRequest(_newUsername, _newDisplayName, _newEmail, _newRole, _newTeamId, _newPassword),
-            _currentUser);
-
-        if (!ok)
-        {
-            Snackbar.Add(error ?? "Could not create user.", Severity.Error);
-            return;
-        }
-
-        _newUsername = string.Empty;
-        _newDisplayName = string.Empty;
-        _newEmail = string.Empty;
-        _newPassword = string.Empty;
-        await LoadAllAsync();
-        Snackbar.Add("User created.", Severity.Success);
-    }
-
-    private async Task UpdateUserRoleAsync(AppUserDto user, UserRole role)
-    {
-        await UserAdminService.UpdateUserAsync(new UpdateUserRequest(user.Id, user.DisplayName, user.Email, role, user.TeamId, user.IsActive), _currentUser);
-        await LoadAllAsync();
-        Snackbar.Add("Role updated.", Severity.Success);
-    }
-
-    private async Task UpdateUserTeamAsync(AppUserDto user, Guid? teamId)
-    {
-        await UserAdminService.UpdateUserAsync(new UpdateUserRequest(user.Id, user.DisplayName, user.Email, user.Role, teamId, user.IsActive), _currentUser);
-        await LoadAllAsync();
-        Snackbar.Add("Team updated.", Severity.Success);
-    }
-
-    private async Task ToggleUserActiveAsync(AppUserDto user, bool isActive)
-    {
-        await UserAdminService.UpdateUserAsync(new UpdateUserRequest(user.Id, user.DisplayName, user.Email, user.Role, user.TeamId, isActive), _currentUser);
-        await LoadAllAsync();
-    }
-
-    private string BuildFeedQuery()
-    {
-        var query = new List<string>();
-        if (_feedTeamId.HasValue) query.Add($"teamId={_feedTeamId.Value}");
-        if (_feedDowntimesOnly) query.Add("downtimeOnly=true");
-        return query.Count > 0 ? "?" + string.Join("&", query) : string.Empty;
-    }
-
-    private string BuildIcsUrl() => $"{Navigation.BaseUri.TrimEnd('/')}/feeds/calendar.ics{BuildFeedQuery()}";
-    private string BuildJsonUrl() => $"{Navigation.BaseUri.TrimEnd('/')}/feeds/changes.json{BuildFeedQuery()}";
-
-    private async Task CopyIcsUrlAsync()
-    {
-        await JS.InvokeVoidAsync("slimCab.copyText", BuildIcsUrl());
-        Snackbar.Add("iCalendar feed URL copied.", Severity.Info);
-    }
-
-    private async Task CopyJsonUrlAsync()
-    {
-        await JS.InvokeVoidAsync("slimCab.copyText", BuildJsonUrl());
-        Snackbar.Add("JSON feed URL copied.", Severity.Info);
     }
 }

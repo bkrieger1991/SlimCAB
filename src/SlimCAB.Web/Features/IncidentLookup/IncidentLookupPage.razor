@@ -300,7 +300,7 @@
                     }
                     @foreach (var link in c.ReferenceLinks)
                     {
-                        <MudLink Href="@link.Url" Target="_blank" Color="Color.Info" Typo="Typo.caption">@link.Label</MudLink>
+                        <MudLink Href="@link.Url" Target="_blank" rel="noopener noreferrer" Color="Color.Info" Typo="Typo.caption">@link.Label</MudLink>
                     }
                 </div>
 

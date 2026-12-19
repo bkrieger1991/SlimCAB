@@ -250,3 +250,75 @@ html, body {
 .mud-button-outlined.mud-button-outlined-info:hover {
     border-color: var(--sc-info);
 }
+
+/* Scalable vertical Settings layout */
+.settings-layout {
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+}
+
+.settings-sidebar {
+    width: 248px;
+    flex: 0 0 248px;
+}
+
+.settings-sidebar-inner {
+    position: sticky;
+    top: 76px;
+}
+
+.settings-content {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.settings-group-header {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--sc-text-disabled);
+    padding: 12px 10px 4px 10px;
+}
+
+.settings-group-header:first-child {
+    padding-top: 4px;
+}
+
+.settings-nav-item {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    text-align: left;
+    padding: 8px 10px;
+    margin-bottom: 2px;
+    border: none;
+    border-left: 3px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--sc-text-secondary);
+    font-family: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+}
+
+.settings-nav-item:hover {
+    background-color: var(--sc-action-hover);
+    color: var(--sc-text-primary);
+}
+
+.settings-nav-item-active {
+    background-color: color-mix(in srgb, var(--sc-accent) 16%, transparent);
+    border-left-color: var(--sc-accent);
+    color: var(--sc-text-primary);
+    font-weight: 600;
+}
+
+@media (max-width: 959px) {
+    .settings-layout {
+        display: block;
+    }
+}
