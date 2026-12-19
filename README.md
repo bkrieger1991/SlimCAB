@@ -2,6 +2,9 @@
 
 **Self-hosted IT change tracking, CAB meeting coordination, and incident change-lookup web application.**
 
+[![CI, Docker & Security Scan](https://github.com/bkrieger1991/SlimCAB/actions/workflows/ci-docker.yml/badge.svg)](https://github.com/bkrieger1991/SlimCAB/actions/workflows/ci-docker.yml)
+[![Dependabot Updates](https://github.com/bkrieger1991/SlimCAB/actions/workflows/dependabot/dependabot-updates/badge.svg)](https://github.com/bkrieger1991/SlimCAB/actions/workflows/dependabot/dependabot-updates)
+[![Container Image (GHCR)](https://img.shields.io/badge/GHCR-ghcr.io%2Fbkrieger1991%2Fslimcab-2496ED?logo=docker&logoColor=white)](https://ghcr.io/bkrieger1991/slimcab)
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/)
 [![Blazor InteractiveServer](https://img.shields.io/badge/Blazor-InteractiveServer-512BD4)](https://learn.microsoft.com/aspnet/core/blazor/)
 [![Database](https://img.shields.io/badge/Database-SQLite%20%7C%20PostgreSQL-003B57)](#technology-stack)
@@ -11,6 +14,14 @@
 SlimCAB is an open-source web application for internal IT departments and software engineering teams that track system changes, review them in Change Advisory Board (CAB) meetings, and search recent changes during production incidents.
 
 It records who changes which systems, in which time window, and for what reason. External issue trackers, repositories, or documents can be referenced as plain URLs with **zero outbound API calls by default**; organizations that want automation can optionally enable read-only outbound change discovery sources (GitHub, GitLab, Azure DevOps, Jira, Bitbucket, YouTrack, OpenProject) or push changes via the hashed-API-key inbound endpoint (`POST /api/integrations/ingest`). It runs in a single container backed by SQLite or PostgreSQL.
+
+**Prebuilt container image (GHCR):**
+
+```bash
+docker pull ghcr.io/bkrieger1991/slimcab:latest
+```
+
+See [Quick Start](#quick-start) for Docker Compose and local setup instructions.
 
 ![SlimCAB Overview](docs/images/overview.png)
 <!-- Replace docs/images/overview.png with a main application screenshot -->
