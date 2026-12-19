@@ -117,6 +117,17 @@ html, body {
     font-family: var(--sc-font-mono);
 }
 
+.slimcab-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.slimcab-brand-icon {
+    display: block;
+    flex-shrink: 0;
+}
+
 .slimcab-card {
     border: 1px solid var(--sc-border);
     background-color: var(--sc-bg-surface);

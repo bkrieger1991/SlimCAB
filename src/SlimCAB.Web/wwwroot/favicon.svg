@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="none" role="img" aria-label="SlimCAB">
+  <defs>
+    <linearGradient id="sc-bg" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#229DBD"/>
+      <stop offset="100%" stop-color="#136A82"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="7" fill="url(#sc-bg)"/>
+  <rect x="0.5" y="0.5" width="31" height="31" rx="6.5" stroke="#FFFFFF" stroke-opacity="0.14"/>
+  <path d="M19 8.1A8.5 8.5 0 1 0 23.1 20.5" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M13 16.2L16 19.2L24.8 10.4" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -23,7 +23,10 @@
                            aria-label="Toggle navigation menu"
                            OnClick="@(() => _drawerOpen = !_drawerOpen)" />
         </MudTooltip>
-        <MudText Typo="Typo.h6" Class="ml-2 mr-4" Style="font-weight: 700; letter-spacing: 0.02em;">@BrandingOptionsAccessor.Value.EffectiveAppTitle</MudText>
+        <div class="slimcab-brand ml-2 mr-4">
+            <SlimCabBrandIcon Size="26" />
+            <MudText Typo="Typo.h6" Style="font-weight: 700; letter-spacing: 0.02em;">@BrandingOptionsAccessor.Value.EffectiveAppTitle</MudText>
+        </div>
         <MudSpacer />
         <MudTooltip Text="Incident Lookup (Shortcut: /)">
             <MudIconButton Icon="@Icons.Material.Outlined.ManageSearch"
