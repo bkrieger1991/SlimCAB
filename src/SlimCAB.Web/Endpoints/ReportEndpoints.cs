@@ -27,7 +27,12 @@ public static class ReportEndpoints
             IAuditWriter auditWriter,
             CancellationToken ct) =>
         {
-            var (fromUtc, toUtc) = NormalizeRange(from, to);
+            var (valid, fromUtc, toUtc, error) = TryNormalizeAndValidateRange(from, to);
+            if (!valid)
+            {
+                return Results.BadRequest(new { error });
+            }
+
             var report = await reportService.BuildReportAsync(
                 new ReportFilterQuery(fromUtc, toUtc, siteId, systemId, teamId), ct);
 
@@ -37,7 +42,7 @@ public static class ReportEndpoints
             var bytes = csvExporter.ExportChangesCsv(report.AllChangesInPeriod);
             var filename = $"slimcab-changes-{fromUtc:yyyyMMdd}-{toUtc:yyyyMMdd}.csv";
             return Results.File(bytes, "text/csv; charset=utf-8", filename);
-        }).RequireAuthorization(AuthPolicies.Viewer);
+        }).RequireAuthorization(AuthPolicies.Viewer).RequireRateLimiting("reports");
 
         app.MapGet("/api/reports/pdf", async (
             DateTime? from,
@@ -52,7 +57,12 @@ public static class ReportEndpoints
             IAuditWriter auditWriter,
             CancellationToken ct) =>
         {
-            var (fromUtc, toUtc) = NormalizeRange(from, to);
+            var (valid, fromUtc, toUtc, error) = TryNormalizeAndValidateRange(from, to);
+            if (!valid)
+            {
+                return Results.BadRequest(new { error });
+            }
+
             var report = await reportService.BuildReportAsync(
                 new ReportFilterQuery(fromUtc, toUtc, siteId, systemId, teamId), ct);
             var actor = await currentUserAccessor.GetCurrentUserAsync(ct);
@@ -63,7 +73,7 @@ public static class ReportEndpoints
             var bytes = pdfExporter.ExportManagementReportPdf(report, actor?.DisplayName ?? "System");
             var filename = $"slimcab-management-report-{fromUtc:yyyyMMdd}-{toUtc:yyyyMMdd}.pdf";
             return Results.File(bytes, "application/pdf", filename);
-        }).RequireAuthorization(AuthPolicies.Viewer);
+        }).RequireAuthorization(AuthPolicies.Viewer).RequireRateLimiting("reports");
 
         app.MapGet("/api/changes/{id:guid}/audit.csv", async (
             Guid id,
@@ -85,7 +95,7 @@ public static class ReportEndpoints
 
             var bytes = csvExporter.ExportSingleChangeAuditCsv(id, detail.Change.Title, detail.AuditHistory);
             return Results.File(bytes, "text/csv; charset=utf-8", $"slimcab-audit-{id:N}.csv");
-        }).RequireAuthorization(AuthPolicies.Viewer);
+        }).RequireAuthorization(AuthPolicies.Viewer).RequireRateLimiting("reports");
 
         return app;
     }
@@ -113,11 +123,24 @@ public static class ReportEndpoints
         await db.SaveChangesAsync(ct);
     }
 
-    private static (DateTime FromUtc, DateTime ToUtc) NormalizeRange(DateTime? from, DateTime? to)
+    private const double MaxReportRangeDays = 1096;
+
+    private static (bool IsValid, DateTime FromUtc, DateTime ToUtc, string? Error) TryNormalizeAndValidateRange(DateTime? from, DateTime? to)
     {
         var now = DateTime.UtcNow;
         var toUtc = to.HasValue ? DateTime.SpecifyKind(to.Value, DateTimeKind.Utc) : now.AddDays(1);
         var fromUtc = from.HasValue ? DateTime.SpecifyKind(from.Value, DateTimeKind.Utc) : now.AddDays(-30);
-        return (fromUtc, toUtc);
+
+        if (fromUtc > toUtc)
+        {
+            return (false, fromUtc, toUtc, "'from' date must be on or before 'to' date.");
+        }
+
+        if ((toUtc - fromUtc).TotalDays > MaxReportRangeDays)
+        {
+            return (false, fromUtc, toUtc, $"Report date range cannot exceed {(int)MaxReportRangeDays} days.");
+        }
+
+        return (true, fromUtc, toUtc, null);
     }
 }

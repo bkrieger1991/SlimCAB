@@ -5,6 +5,7 @@
 @using SlimCAB.Infrastructure.Persistence
 @inject LocalAuthService LocalAuth
 @inject IOptions<AuthOptions> AuthOptionsAccessor
+@inject IOptions<SecurityOptions> SecurityOptionsAccessor
 @inject IOptions<BrandingOptions> BrandingOptionsAccessor
 @inject NavigationManager Navigation
 
@@ -24,7 +25,7 @@
             </div>
         }
 
-        @if (ShowOidc)
+        @if (ShowOidc && Options.Oidc.GroupToRoleMapping.Count == 0)
         {
             <div style="margin-bottom: 20px;">
                 <a href="/auth/oidc-login?returnUrl=%2F"
@@ -43,6 +44,17 @@
 
         <form method="post" action="/auth/local-setup">
             <AntiforgeryToken />
+            @if (RequiresSetupToken)
+            {
+                <div style="margin-bottom: 14px;">
+                    <label for="setupToken" style="display: block; font-size: 0.8rem; color: var(--sc-text-secondary); margin-bottom: 6px;">Bootstrap Setup Token</label>
+                    <input id="setupToken" name="setupToken" type="password" required autocomplete="off"
+                           style="width: 100%; box-sizing: border-box; padding: 10px 12px; background-color: var(--sc-bg-inset); border: 1px solid var(--sc-border); border-radius: 6px; color: var(--sc-text-primary); font-size: 0.9rem;" />
+                    <div style="margin-top: 4px; font-size: 0.74rem; color: var(--sc-text-secondary);">
+                        Required because <code>Security:BootstrapSetupToken</code> is configured on this instance.
+                    </div>
+                </div>
+            }
             <div style="margin-bottom: 14px;">
                 <label for="username" style="display: block; font-size: 0.8rem; color: var(--sc-text-secondary); margin-bottom: 6px;">Username</label>
                 <input id="username" name="username" type="text" required minlength="3" maxlength="64" autocomplete="username"
@@ -84,6 +96,8 @@
     public string? Error { get; set; }
 
     private AuthOptions Options => AuthOptionsAccessor.Value;
+
+    private bool RequiresSetupToken => !string.IsNullOrWhiteSpace(SecurityOptionsAccessor.Value.BootstrapSetupToken);
 
     private bool ShowOidc =>
         string.Equals(Options.Mode, "Hybrid", StringComparison.OrdinalIgnoreCase)

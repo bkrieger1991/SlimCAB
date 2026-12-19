@@ -1,9 +1,12 @@
+using System.Net;
 using System.Security.Claims;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using MudBlazor.Services;
 using SlimCAB.Application;
 using SlimCAB.Application.Common;
@@ -18,18 +21,73 @@ using SlimCAB.Web.Services;
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddDockerSecrets();
 
+var useJsonConsole = builder.Configuration.GetValue<bool?>("Logging:UseJsonConsole")
+    ?? !builder.Environment.IsDevelopment();
+if (useJsonConsole)
+{
+    builder.Logging.AddJsonConsole(options =>
+    {
+        options.IncludeScopes = false;
+        options.UseUtcTimestamp = true;
+        options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ";
+    });
+}
+
 var securityOptions = builder.Configuration.GetSection(SecurityOptions.SectionName).Get<SecurityOptions>()
     ?? new SecurityOptions();
 var keysPath = Path.GetFullPath(securityOptions.DataProtectionKeysPath);
 Directory.CreateDirectory(keysPath);
+if (!OperatingSystem.IsWindows())
+{
+    try
+    {
+        File.SetUnixFileMode(keysPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+    catch
+    {
+        // Best-effort hardening when filesystem does not support POSIX permissions.
+    }
+}
 
-builder.Services.AddDataProtection()
+var dataProtectionBuilder = builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(keysPath))
     .SetApplicationName("SlimCAB");
+
+if (!string.IsNullOrWhiteSpace(securityOptions.DataProtectionCertificatePath))
+{
+    var certPath = Path.GetFullPath(securityOptions.DataProtectionCertificatePath);
+    var cert = X509CertificateLoader.LoadPkcs12FromFile(certPath, securityOptions.DataProtectionCertificatePassword);
+    dataProtectionBuilder.ProtectKeysWithCertificate(cert);
+}
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = Math.Max(1, securityOptions.ForwardLimit);
+
+    if (securityOptions.TrustAllProxies)
+    {
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+    }
+    else
+    {
+        foreach (var rawProxy in securityOptions.TrustedProxies ?? [])
+        {
+            if (IPAddress.TryParse(rawProxy?.Trim(), out var proxyIp))
+            {
+                options.KnownProxies.Add(proxyIp);
+            }
+        }
+
+        foreach (var rawNetwork in securityOptions.TrustedNetworks ?? [])
+        {
+            if (System.Net.IPNetwork.TryParse(rawNetwork?.Trim(), out var network))
+            {
+                options.KnownIPNetworks.Add(network);
+            }
+        }
+    }
 });
 
 builder.Services.AddRateLimiter(options =>
@@ -50,6 +108,24 @@ builder.Services.AddRateLimiter(options =>
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    options.AddPolicy("feeds", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    options.AddPolicy("reports", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
@@ -90,6 +166,21 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+var effectiveAuthOptions = app.Services.GetRequiredService<IOptions<AuthOptions>>().Value;
+var oidcOrigin = string.Empty;
+var isOidcMode = string.Equals(effectiveAuthOptions.Mode, "Oidc", StringComparison.OrdinalIgnoreCase)
+    || string.Equals(effectiveAuthOptions.Mode, "Hybrid", StringComparison.OrdinalIgnoreCase);
+if (isOidcMode
+    && Uri.TryCreate(effectiveAuthOptions.Oidc.Authority?.Trim(), UriKind.Absolute, out var oidcUri)
+    && (string.Equals(oidcUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(oidcUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)))
+{
+    oidcOrigin = $" {oidcUri.Scheme}://{oidcUri.Authority}";
+}
+
+var contentSecurityPolicy =
+    $"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'{oidcOrigin}";
+
 app.Use(async (context, next) =>
 {
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
@@ -97,8 +188,7 @@ app.Use(async (context, next) =>
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
     context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
     context.Response.Headers["Cross-Origin-Opener-Policy"] = "same-origin";
-    context.Response.Headers["Content-Security-Policy"] =
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+    context.Response.Headers["Content-Security-Policy"] = contentSecurityPolicy;
     await next();
 });
 

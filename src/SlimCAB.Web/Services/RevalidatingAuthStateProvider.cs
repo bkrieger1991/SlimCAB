@@ -2,6 +2,8 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using SlimCAB.Application.Common;
 using SlimCAB.Infrastructure.Auth;
 using SlimCAB.Infrastructure.Persistence;
 
@@ -53,6 +55,18 @@ public sealed class RevalidatingSlimCabAuthStateProvider : RevalidatingServerAut
             .Where(u => u.Id == userId)
             .Select(u => new { u.IsActive, u.SecurityStamp, u.Role })
             .FirstOrDefaultAsync(cancellationToken);
+
+        var secOpts = scope.ServiceProvider.GetRequiredService<IOptions<SecurityOptions>>().Value;
+        if (secOpts.AbsoluteSessionTimeoutMinutes > 0)
+        {
+            var issuedRaw = user.FindFirstValue(SlimCabClaimTypes.IssuedAtUtc);
+            if (!long.TryParse(issuedRaw, out var issuedUnix)
+                || DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeSeconds(issuedUnix)
+                    > TimeSpan.FromMinutes(secOpts.AbsoluteSessionTimeoutMinutes))
+            {
+                return false;
+            }
+        }
 
         return userState is not null
             && userState.IsActive

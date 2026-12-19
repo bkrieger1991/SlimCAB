@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -25,11 +27,16 @@ public sealed class AuditWriter : IAuditWriter
 {
     private readonly IDateTimeProvider _clock;
     private readonly ILogger<AuditWriter>? _logger;
+    private readonly IHttpContextAccessor? _httpContextAccessor;
 
-    public AuditWriter(IDateTimeProvider clock, ILogger<AuditWriter>? logger = null)
+    public AuditWriter(
+        IDateTimeProvider clock,
+        ILogger<AuditWriter>? logger = null,
+        IHttpContextAccessor? httpContextAccessor = null)
     {
         _clock = clock;
         _logger = logger;
+        _httpContextAccessor = httpContextAccessor;
     }
 
     public void Record(
@@ -61,13 +68,19 @@ public sealed class AuditWriter : IAuditWriter
             CabMeetingId = cabMeetingId
         });
 
+        var httpContext = _httpContextAccessor?.HttpContext;
+        var clientIp = httpContext?.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+        var traceId = Activity.Current?.Id ?? httpContext?.TraceIdentifier ?? string.Empty;
+
         _logger?.LogInformation(
-            "AUDIT {EventType} Entity={EntityType}:{EntityId} Actor={Actor} Team={Team} Summary={Summary}",
+            "AUDIT {EventType} Entity={EntityType}:{EntityId} Actor={Actor} Team={Team} ClientIp={ClientIp} TraceId={TraceId} Summary={Summary}",
             eventType,
             entityType,
             entityId,
             SanitizeLogValue(actor.Username),
             SanitizeLogValue(actor.TeamName),
+            SanitizeLogValue(clientIp),
+            SanitizeLogValue(traceId),
             SanitizeLogValue(summary));
     }
 

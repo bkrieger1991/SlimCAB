@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -31,6 +34,8 @@ public static class AuthAndHealthEndpoints
             IAntiforgery antiforgery,
             LocalAuthService localAuth,
             IOptions<AuthOptions> authOptions,
+            IOptions<SecurityOptions> securityOptions,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             if (!await ValidateAntiforgeryAsync(httpContext, antiforgery))
@@ -44,6 +49,24 @@ public static class AuthAndHealthEndpoints
             }
 
             var form = await httpContext.Request.ReadFormAsync(ct);
+
+            var expectedSetupToken = securityOptions.Value.BootstrapSetupToken;
+            if (!string.IsNullOrWhiteSpace(expectedSetupToken))
+            {
+                var providedToken = form["setupToken"].ToString();
+                if (!FixedTimeEqualsUtf8(expectedSetupToken.Trim(), providedToken.Trim()))
+                {
+                    var logger = loggerFactory.CreateLogger("SlimCAB.Auth.Setup");
+                    var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+                    var traceId = Activity.Current?.Id ?? httpContext.TraceIdentifier;
+                    logger.LogWarning(
+                        "AUDIT SetupTokenFailed ClientIp={ClientIp} TraceId={TraceId} Summary=Invalid bootstrap setup token supplied",
+                        clientIp,
+                        traceId);
+                    return Results.Redirect("/auth/setup?error=" + Uri.EscapeDataString("Invalid setup token."));
+                }
+            }
+
             var username = form["username"].ToString();
             var displayName = form["displayName"].ToString();
             var email = form["email"].ToString();
@@ -65,7 +88,7 @@ public static class AuthAndHealthEndpoints
             await httpContext.SignInAsync(
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 result.Principal,
-                new AuthenticationProperties { IsPersistent = true });
+                new AuthenticationProperties { IsPersistent = securityOptions.Value.PersistentSessions });
 
             return Results.LocalRedirect("/");
         }).AllowAnonymous().RequireRateLimiting("login");
@@ -75,6 +98,7 @@ public static class AuthAndHealthEndpoints
             IAntiforgery antiforgery,
             LocalAuthService localAuth,
             IOptions<AuthOptions> authOptions,
+            IOptions<SecurityOptions> securityOptions,
             CancellationToken ct) =>
         {
             if (!await ValidateAntiforgeryAsync(httpContext, antiforgery))
@@ -96,14 +120,13 @@ public static class AuthAndHealthEndpoints
             var authResult = await localAuth.AuthenticateWithDetailsAsync(username, password, ct);
             if (authResult.Principal is null)
             {
-                var errorCode = authResult.IsLockedOut ? "locked" : "invalid";
-                return Results.Redirect($"/auth/login?error={errorCode}&returnUrl={Uri.EscapeDataString(returnUrl)}");
+                return Results.Redirect($"/auth/login?error=invalid&returnUrl={Uri.EscapeDataString(returnUrl)}");
             }
 
             await httpContext.SignInAsync(
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 authResult.Principal,
-                new AuthenticationProperties { IsPersistent = true });
+                new AuthenticationProperties { IsPersistent = securityOptions.Value.PersistentSessions });
 
             return authResult.MustChangePassword
                 ? Results.LocalRedirect("/auth/change-password")
@@ -115,6 +138,7 @@ public static class AuthAndHealthEndpoints
             IAntiforgery antiforgery,
             LocalAuthService localAuth,
             ICurrentUserAccessor currentUserAccessor,
+            IOptions<SecurityOptions> securityOptions,
             CancellationToken ct) =>
         {
             if (!await ValidateAntiforgeryAsync(httpContext, antiforgery))
@@ -148,7 +172,7 @@ public static class AuthAndHealthEndpoints
             await httpContext.SignInAsync(
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 result.RefreshedPrincipal,
-                new AuthenticationProperties { IsPersistent = true });
+                new AuthenticationProperties { IsPersistent = securityOptions.Value.PersistentSessions });
 
             return Results.LocalRedirect("/");
         }).RequireAuthorization().RequireRateLimiting("login");
@@ -217,6 +241,18 @@ public static class AuthAndHealthEndpoints
         {
             return false;
         }
+    }
+
+    private static bool FixedTimeEqualsUtf8(string expected, string candidate)
+    {
+        if (string.IsNullOrEmpty(expected) || string.IsNullOrEmpty(candidate))
+        {
+            return false;
+        }
+
+        var expectedBytes = Encoding.UTF8.GetBytes(expected);
+        var candidateBytes = Encoding.UTF8.GetBytes(candidate);
+        return CryptographicOperations.FixedTimeEquals(expectedBytes, candidateBytes);
     }
 
     private static bool IsSafeLocalUrl(string? url)

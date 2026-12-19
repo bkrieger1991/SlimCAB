@@ -171,7 +171,12 @@ public enum AuditEventType
     FreezeWindowUpdated = 25,
     CommentAdded = 26,
     IntegrationUpdated = 27,
-    ExternalChangeImported = 28
+    ExternalChangeImported = 28,
+    AccountLockedByAdmin = 29,
+    AccountUnlockedByAdmin = 30,
+    UserAnonymized = 31,
+    AuthLogsPurged = 32,
+    SessionsRevoked = 33
 }
 
 /// <summary>

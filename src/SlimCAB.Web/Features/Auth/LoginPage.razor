@@ -18,13 +18,11 @@
         @if (Error is not null)
         {
             <div style="margin-bottom: 16px; padding: 10px 12px; border: 1px solid var(--sc-error); background-color: color-mix(in srgb, var(--sc-error) 12%, transparent); border-radius: var(--sc-radius); color: var(--sc-error-text); font-size: 0.85rem;">
-                @(string.Equals(Error, "locked", StringComparison.OrdinalIgnoreCase)
-                    ? "Account is temporarily locked due to repeated failed sign-in attempts. Please wait and try again."
-                    : "Invalid username or password. Please check your credentials and try again.")
+                Invalid username or password, or account is temporarily locked. Please check your credentials and try again.
             </div>
         }
 
-        @if (_needsInit && ShowOidc)
+        @if (_needsInit && ShowOidc && Options.Oidc.GroupToRoleMapping.Count == 0)
         {
             <div style="margin-bottom: 16px; padding: 10px 12px; border: 1px solid var(--sc-accent); background-color: color-mix(in srgb, var(--sc-accent) 12%, transparent); border-radius: var(--sc-radius); color: var(--sc-text-primary); font-size: 0.85rem;">
                 <strong>Initial Setup:</strong> No active administrator exists yet. The first user signing in via Single Sign-On will automatically be provisioned as Administrator.
@@ -102,9 +100,13 @@
     protected override async Task OnInitializedAsync()
     {
         _needsInit = await LocalAuth.NeedsInitializationAsync();
-        if (_needsInit && ShowLocal && !ShowOidc)
+        var hasRoleMapping = Options.Oidc.GroupToRoleMapping.Count > 0;
+        if (_needsInit && ShowLocal && (!ShowOidc || hasRoleMapping))
         {
-            Navigation.NavigateTo("/auth/setup", forceLoad: true);
+            if (!ShowOidc)
+            {
+                Navigation.NavigateTo("/auth/setup", forceLoad: true);
+            }
         }
     }
 }

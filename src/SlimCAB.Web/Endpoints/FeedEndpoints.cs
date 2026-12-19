@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
@@ -30,17 +31,19 @@ public static class FeedEndpoints
             IOptions<FeedOptions> feedOptions,
             ChangeQueryService changeQueryService,
             IIcsFeedGenerator icsGenerator,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             if (!IsAuthorizedFeedRequest(httpContext, feedOptions.Value, token))
             {
+                LogFeedAuthFailure(httpContext, loggerFactory);
                 return Results.Unauthorized();
             }
 
             var items = await LoadFeedItemsAsync(changeQueryService, teamId, systemId, siteId, downtimeOnly ?? false, ct);
             var ics = icsGenerator.Generate(items);
             return Results.Text(ics, "text/calendar; charset=utf-8");
-        }).AllowAnonymous();
+        }).AllowAnonymous().RequireRateLimiting("feeds");
 
         app.MapGet("/feeds/changes.json", async (
             HttpContext httpContext,
@@ -51,16 +54,18 @@ public static class FeedEndpoints
             string? token,
             IOptions<FeedOptions> feedOptions,
             ChangeQueryService changeQueryService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             if (!IsAuthorizedFeedRequest(httpContext, feedOptions.Value, token))
             {
+                LogFeedAuthFailure(httpContext, loggerFactory);
                 return Results.Unauthorized();
             }
 
             var items = await LoadFeedItemsAsync(changeQueryService, teamId, systemId, siteId, downtimeOnly ?? false, ct);
             return Results.Ok(items);
-        }).AllowAnonymous();
+        }).AllowAnonymous().RequireRateLimiting("feeds");
 
         return app;
     }
@@ -98,24 +103,24 @@ public static class FeedEndpoints
         return options.AllowAnonymous;
     }
 
-    private static async Task<IReadOnlyList<ChangeListItemDto>> LoadFeedItemsAsync(
+    private static void LogFeedAuthFailure(HttpContext httpContext, ILoggerFactory loggerFactory)
+    {
+        var logger = loggerFactory.CreateLogger("SlimCAB.Feeds");
+        var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+        var traceId = Activity.Current?.Id ?? httpContext.TraceIdentifier;
+        logger.LogWarning(
+            "AUDIT FeedAuthFailed Path={Path} ClientIp={ClientIp} TraceId={TraceId} Summary=Unauthorized feed access rejected",
+            httpContext.Request.Path.Value,
+            clientIp,
+            traceId);
+    }
+
+    private static Task<IReadOnlyList<ChangeListItemDto>> LoadFeedItemsAsync(
         ChangeQueryService changeQueryService,
         Guid? teamId,
         Guid? systemId,
         Guid? siteId,
         bool downtimeOnly,
         CancellationToken ct)
-    {
-        var list = await changeQueryService.GetChangesAsync(new ChangeFilterQuery(
-            TeamId: teamId,
-            SystemId: systemId,
-            SiteId: siteId,
-            IncludeCompleted: true), ct);
-
-        return list
-            .Where(c => c.Status is not ChangeStatus.Draft and not ChangeStatus.Canceled)
-            .Where(c => c.PlannedStartUtc.HasValue && c.PlannedEndUtc.HasValue)
-            .Where(c => !downtimeOnly || c.ImpactLevel != ImpactLevel.None)
-            .ToList();
-    }
+        => changeQueryService.GetFeedChangesAsync(teamId, systemId, siteId, downtimeOnly, ct);
 }

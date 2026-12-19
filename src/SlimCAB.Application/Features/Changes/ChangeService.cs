@@ -98,6 +98,59 @@ public sealed class ChangeQueryService
         return items.Select(MapListItem).ToList();
     }
 
+    public async Task<IReadOnlyList<ChangeListItemDto>> GetFeedChangesAsync(
+        Guid? teamId,
+        Guid? systemId,
+        Guid? siteId,
+        bool downtimeOnly,
+        CancellationToken ct = default)
+    {
+        var now = _clock.UtcNow;
+        var windowStart = now.AddDays(-30);
+        var windowEnd = now.AddDays(365);
+
+        await using var db = await _dbFactory.CreateDbContextAsync(ct);
+
+        var query = db.ChangeRequests.AsNoTracking()
+            .Include(c => c.SubmittingTeam)
+            .Include(c => c.CreatedByUser)
+            .Include(c => c.ReferenceLinks)
+            .Include(c => c.AffectedSystems).ThenInclude(s => s.ManagedSystem)
+            .Include(c => c.AffectedSites).ThenInclude(s => s.Site)
+            .Where(c => c.Status != ChangeStatus.Draft && c.Status != ChangeStatus.Canceled)
+            .Where(c => c.PlannedStartUtc.HasValue && c.PlannedEndUtc.HasValue)
+            .Where(c => c.PlannedEndUtc!.Value >= windowStart && c.PlannedStartUtc!.Value <= windowEnd);
+
+        if (teamId.HasValue)
+        {
+            query = query.Where(c => c.SubmittingTeamId == teamId.Value);
+        }
+
+        if (systemId.HasValue)
+        {
+            var sysId = systemId.Value;
+            query = query.Where(c => c.AffectedSystems.Any(s => s.ManagedSystemId == sysId));
+        }
+
+        if (siteId.HasValue)
+        {
+            var sId = siteId.Value;
+            query = query.Where(c => c.AffectedSites.Any(s => s.SiteId == sId));
+        }
+
+        if (downtimeOnly)
+        {
+            query = query.Where(c => c.ImpactLevel != ImpactLevel.None);
+        }
+
+        var items = await query
+            .OrderBy(c => c.PlannedStartUtc)
+            .Take(500)
+            .ToListAsync(ct);
+
+        return items.Select(MapListItem).ToList();
+    }
+
     public async Task<IReadOnlyList<ChangeListItemDto>> GetPendingFeedbackForTeamAsync(
         Guid teamId,
         CancellationToken ct = default)

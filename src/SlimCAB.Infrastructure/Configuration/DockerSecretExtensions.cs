@@ -11,7 +11,9 @@ public static class DockerSecretExtensions
     [
         ("Database__ConnectionString_FILE", "Database:ConnectionString"),
         ("Auth__Oidc__ClientSecret_FILE", "Auth:Oidc:ClientSecret"),
-        ("Feeds__ReadOnlyToken_FILE", "Feeds:ReadOnlyToken")
+        ("Feeds__ReadOnlyToken_FILE", "Feeds:ReadOnlyToken"),
+        ("Security__BootstrapSetupToken_FILE", "Security:BootstrapSetupToken"),
+        ("Security__DataProtectionCertificatePassword_FILE", "Security:DataProtectionCertificatePassword")
     ];
 
     public static IConfigurationBuilder AddDockerSecrets(this IConfigurationBuilder builder)

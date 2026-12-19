@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SlimCAB.Application.Features.Integrations;
@@ -19,11 +20,13 @@ public static class InboundIntegrationEndpoints
         app.MapPost("/api/integrations/ingest", async (
             HttpContext httpContext,
             InboundIntegrationService inboundService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             var rawKey = ExtractApiKey(httpContext.Request);
             if (string.IsNullOrWhiteSpace(rawKey))
             {
+                LogInboundAuthFailure(httpContext, loggerFactory, "<missing>", "Missing API key");
                 return Results.Json(
                     new { error = "Missing API key. Supply 'Authorization: Bearer <key>' or 'X-Api-Key: <key>'." },
                     statusCode: StatusCodes.Status401Unauthorized);
@@ -31,6 +34,7 @@ public static class InboundIntegrationEndpoints
 
             if (!await inboundService.IsValidApiKeyAsync(rawKey, ct))
             {
+                LogInboundAuthFailure(httpContext, loggerFactory, GetSafeKeyPrefix(rawKey), "Invalid, expired, or revoked API key");
                 return Results.Json(
                     new { error = "Invalid, expired, or revoked API key." },
                     statusCode: StatusCodes.Status401Unauthorized);
@@ -103,6 +107,30 @@ public static class InboundIntegrationEndpoints
         .RequireRateLimiting("ingest");
 
         return app;
+    }
+
+    private static void LogInboundAuthFailure(HttpContext httpContext, ILoggerFactory loggerFactory, string safePrefix, string reason)
+    {
+        var logger = loggerFactory.CreateLogger("SlimCAB.Integrations.Inbound");
+        var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+        var traceId = Activity.Current?.Id ?? httpContext.TraceIdentifier;
+        logger.LogWarning(
+            "AUDIT InboundApiAuthFailed KeyPrefix={KeyPrefix} ClientIp={ClientIp} TraceId={TraceId} Summary={Summary}",
+            safePrefix,
+            clientIp,
+            traceId,
+            reason);
+    }
+
+    private static string GetSafeKeyPrefix(string rawKey)
+    {
+        var trimmed = rawKey.Trim();
+        if (!trimmed.StartsWith(InboundIntegrationService.KeyTokenPrefix, StringComparison.Ordinal))
+        {
+            return "<invalid>";
+        }
+
+        return trimmed.Length > 13 ? trimmed[..13] : trimmed;
     }
 
     internal static string? ExtractApiKey(HttpRequest request)

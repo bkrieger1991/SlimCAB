@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -29,6 +31,7 @@ public static class SlimCabClaimTypes
     public const string TeamName = "slimcab:team_name";
     public const string SecurityStamp = "slimcab:security_stamp";
     public const string MustChangePassword = "slimcab:must_change_password";
+    public const string IssuedAtUtc = "slimcab:issued_at_utc";
 }
 
 /// <summary>
@@ -327,7 +330,8 @@ public sealed class LocalAuthService
             new(SlimCabClaimTypes.TeamId, user.TeamId?.ToString() ?? string.Empty),
             new(SlimCabClaimTypes.TeamName, user.Team?.Name ?? string.Empty),
             new(SlimCabClaimTypes.SecurityStamp, user.SecurityStamp),
-            new(SlimCabClaimTypes.MustChangePassword, user.MustChangePassword ? "true" : "false")
+            new(SlimCabClaimTypes.MustChangePassword, user.MustChangePassword ? "true" : "false"),
+            new(SlimCabClaimTypes.IssuedAtUtc, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString())
         };
 
         return new ClaimsPrincipal(new ClaimsIdentity(claims, authenticationType));
@@ -472,6 +476,20 @@ public static class AuthRegistrationExtensions
                     {
                         context.RejectPrincipal();
                         await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                        return;
+                    }
+
+                    var secOpts = context.HttpContext.RequestServices.GetRequiredService<IOptions<SecurityOptions>>().Value;
+                    if (secOpts.AbsoluteSessionTimeoutMinutes > 0)
+                    {
+                        var issuedRaw = context.Principal?.FindFirstValue(SlimCabClaimTypes.IssuedAtUtc);
+                        if (!long.TryParse(issuedRaw, out var issuedUnix)
+                            || DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeSeconds(issuedUnix)
+                                > TimeSpan.FromMinutes(secOpts.AbsoluteSessionTimeoutMinutes))
+                        {
+                            context.RejectPrincipal();
+                            await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                        }
                     }
                 }
             };
@@ -558,7 +576,8 @@ public static class AuthRegistrationExtensions
                                 return;
                             }
 
-                            var needsInitialAdmin = !await db.AppUsers.AnyAsync(
+                            var hasRoleMapping = settings.GroupToRoleMapping.Count > 0;
+                            var needsInitialAdmin = !hasRoleMapping && !await db.AppUsers.AnyAsync(
                                 u => u.Role == UserRole.Admin && u.IsActive,
                                 context.HttpContext.RequestAborted);
                             if (needsInitialAdmin)
@@ -583,12 +602,20 @@ public static class AuthRegistrationExtensions
                                 .Select(t => (Guid?)t.Id)
                                 .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
 
+                            UserRole? oidcPreviousRole = null;
                             if (user is null)
                             {
+                                var effectiveUsername = username;
+                                if (await db.AppUsers.AnyAsync(u => u.Username == effectiveUsername, context.HttpContext.RequestAborted))
+                                {
+                                    var hashSuffix = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scopedSubject)))[..8].ToLowerInvariant();
+                                    effectiveUsername = $"{username}-{hashSuffix}";
+                                }
+
                                 user = new AppUser
                                 {
                                     ExternalSubject = scopedSubject,
-                                    Username = username,
+                                    Username = effectiveUsername,
                                     DisplayName = displayName,
                                     Email = email,
                                     Role = role,
@@ -610,10 +637,20 @@ public static class AuthRegistrationExtensions
                                 user.Email = email;
                                 if (needsInitialAdmin)
                                 {
+                                    if (user.Role != UserRole.Admin)
+                                    {
+                                        oidcPreviousRole = user.Role;
+                                        user.SecurityStamp = Guid.NewGuid().ToString("N");
+                                    }
                                     user.Role = UserRole.Admin;
                                 }
-                                else if (settings.GroupToRoleMapping.Count > 0)
+                                else if (hasRoleMapping)
                                 {
+                                    if (user.Role != role)
+                                    {
+                                        oidcPreviousRole = user.Role;
+                                        user.SecurityStamp = Guid.NewGuid().ToString("N");
+                                    }
                                     user.Role = role;
                                 }
                                 if (resolvedTeamId.HasValue && user.TeamId is null)
@@ -632,6 +669,16 @@ public static class AuthRegistrationExtensions
                             var actor = new CurrentUserInfo(
                                 user.Id, user.Username, user.DisplayName, user.Email,
                                 user.Role, user.TeamId, user.Team?.Name ?? string.Empty, false);
+                            if (oidcPreviousRole.HasValue)
+                            {
+                                auditWriter.Record(
+                                    db,
+                                    AuditEventType.RoleChanged,
+                                    nameof(AppUser),
+                                    user.Id,
+                                    actor,
+                                    $"OIDC role synchronized from {oidcPreviousRole.Value} to {user.Role} (security stamp rotated)");
+                            }
                             var summary = needsInitialAdmin
                                 ? "OIDC login succeeded (initial administrator provisioned)"
                                 : "OIDC login succeeded";

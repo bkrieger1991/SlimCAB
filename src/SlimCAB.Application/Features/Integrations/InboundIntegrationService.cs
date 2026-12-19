@@ -367,7 +367,16 @@ public sealed class InboundIntegrationService
         // 2. Idempotency check against existing manual/imported ReferenceLink URL
         if (normalizedRefUrl.Length > 0)
         {
+            var rawTrimmedLower = (request.ReferenceUrl ?? string.Empty).Trim().ToLowerInvariant();
+            var normLower = normalizedRefUrl.ToLowerInvariant();
+            var normWithSlashLower = normLower.EndsWith('/') ? normLower : normLower + "/";
+            var candidateVariants = new[] { rawTrimmedLower, normLower, normWithSlashLower }
+                .Where(v => v.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
             var candidateLinks = await db.ChangeReferenceLinks.AsNoTracking()
+                .Where(l => candidateVariants.Contains(l.Url.ToLower()))
                 .Select(l => new { l.ChangeRequestId, l.Url })
                 .ToListAsync(ct);
 
