@@ -231,10 +231,10 @@ public partial class CabMeetingPage
 
     private async Task JumpToItemAsync(Guid itemId)
     {
-        if (_activeMeeting is null) return;
+        if (!_isModerator || _activeMeeting is null || _currentUser is null) return;
         _elapsedSeconds = 0;
         _newCommentText = string.Empty;
-        await CabMeetingService.SetCurrentItemAsync(_activeMeeting.Id, itemId);
+        await CabMeetingService.SetCurrentItemAsync(_activeMeeting.Id, itemId, _currentUser);
     }
 
     private async Task MoveNextAsync()
@@ -278,8 +278,8 @@ public partial class CabMeetingPage
 
     private async Task ToggleChecklistItemAsync(string label)
     {
-        if (!_isModerator || _activeMeeting is null || _focusedItem is null) return;
-        await CabMeetingService.ToggleChecklistItemAsync(_activeMeeting.Id, _focusedItem.Id, label);
+        if (!_isModerator || _activeMeeting is null || _focusedItem is null || _currentUser is null) return;
+        await CabMeetingService.ToggleChecklistItemAsync(_activeMeeting.Id, _focusedItem.Id, label, _currentUser);
     }
 
     private void InsertSnippetIntoComment(string content)
@@ -401,8 +401,8 @@ public partial class CabMeetingPage
 
     private async Task ConfirmTeamNoChangesAsync(Guid teamId)
     {
-        if (_activeMeeting is null) return;
-        await CabMeetingService.ConfirmTeamNoChangesAsync(_activeMeeting.Id, teamId);
+        if (!_isModerator || _activeMeeting is null || _currentUser is null) return;
+        await CabMeetingService.ConfirmTeamNoChangesAsync(_activeMeeting.Id, teamId, _currentUser);
     }
 
     private async Task ConfirmCloseMeetingAsync()

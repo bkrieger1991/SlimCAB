@@ -94,7 +94,7 @@ public sealed class CatalogService
 
     private void GuardAdmin(CurrentUserInfo? actor)
     {
-        if (actor is not null && actor.Role < UserRole.Admin)
+        if (actor is null || actor.Role < UserRole.Admin)
         {
             throw new UnauthorizedAccessException("Administrator privileges are required to modify catalog data.");
         }

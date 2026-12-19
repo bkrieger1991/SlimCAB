@@ -72,7 +72,7 @@ public sealed class FreezeWindowService
 
     public async Task<Guid> UpsertAsync(UpsertFreezeWindowRequest request, CancellationToken ct = default, CurrentUserInfo? actor = null)
     {
-        if (actor is not null && actor.Role < UserRole.Admin)
+        if (actor is null || actor.Role < UserRole.Admin)
         {
             throw new UnauthorizedAccessException("Administrator privileges are required to modify freeze windows.");
         }
@@ -155,7 +155,7 @@ public sealed class FreezeWindowService
 
     public async Task ArchiveAsync(Guid id, CancellationToken ct = default, CurrentUserInfo? actor = null)
     {
-        if (actor is not null && actor.Role < UserRole.Admin)
+        if (actor is null || actor.Role < UserRole.Admin)
         {
             throw new UnauthorizedAccessException("Administrator privileges are required to archive freeze windows.");
         }

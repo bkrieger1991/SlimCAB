@@ -37,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<IncidentLookupService>();
         services.AddScoped<GovernanceReportService>();
         services.AddScoped<CommentSnippetService>();
+        services.AddScoped<AuthLogRetentionService>();
         services.AddScoped<ExternalIntegrationAdminService>();
         services.AddScoped<ExternalIntegrationSyncService>();
         services.AddScoped<InboundIntegrationService>();

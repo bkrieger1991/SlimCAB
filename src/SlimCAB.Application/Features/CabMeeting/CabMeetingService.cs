@@ -263,8 +263,13 @@ public sealed class CabMeetingService
         return meeting.Id;
     }
 
-    public async Task SetCurrentItemAsync(Guid meetingId, Guid itemId, CancellationToken ct = default)
+    public async Task SetCurrentItemAsync(Guid meetingId, Guid itemId, CurrentUserInfo actor, CancellationToken ct = default)
     {
+        if (actor is null || actor.Role < UserRole.Moderator)
+        {
+            throw new UnauthorizedAccessException("Moderator or Admin role is required to navigate the CAB meeting.");
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var meeting = await db.CabMeetings.FirstOrDefaultAsync(m => m.Id == meetingId && m.Status == CabMeetingStatus.InProgress, ct);
         if (meeting is null) return;
@@ -473,15 +478,29 @@ public sealed class CabMeetingService
         _syncService.Publish(new MeetingSyncEvent(meetingId, "DiscussionFlagChanged", null));
     }
 
-    public async Task ConfirmTeamNoChangesAsync(Guid meetingId, Guid teamId, CancellationToken ct = default)
+    public async Task ConfirmTeamNoChangesAsync(Guid meetingId, Guid teamId, CurrentUserInfo actor, CancellationToken ct = default)
     {
+        if (actor is null || actor.Role < UserRole.Moderator)
+        {
+            throw new UnauthorizedAccessException("Moderator or Admin role is required to confirm team attendance.");
+        }
+
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
         var attendance = await db.CabMeetingTeamAttendances
+            .Include(a => a.Team)
             .FirstOrDefaultAsync(a => a.CabMeetingId == meetingId && a.TeamId == teamId, ct);
         if (attendance is null) return;
 
         attendance.ConfirmedNoChanges = !attendance.ConfirmedNoChanges;
         attendance.ConfirmedAtUtc = attendance.ConfirmedNoChanges ? _clock.UtcNow : null;
+        _auditWriter.Record(
+            db,
+            AuditEventType.Updated,
+            nameof(CabMeetingTeamAttendance),
+            attendance.Id,
+            actor,
+            $"Team '{attendance.Team?.Name ?? teamId.ToString("N")[..8]}' marked {(attendance.ConfirmedNoChanges ? "Confirmed: No Changes" : "unconfirmed")}",
+            cabMeetingId: meetingId);
         await db.SaveChangesAsync(ct);
         _syncService.Publish(new MeetingSyncEvent(meetingId, "AttendanceUpdated", null));
     }
@@ -490,8 +509,14 @@ public sealed class CabMeetingService
         Guid meetingId,
         Guid itemId,
         string label,
+        CurrentUserInfo actor,
         CancellationToken ct = default)
     {
+        if (actor is null || actor.Role < UserRole.Moderator)
+        {
+            throw new UnauthorizedAccessException("Moderator or Admin role is required to update meeting checklists.");
+        }
+
         if (string.IsNullOrWhiteSpace(label)) return;
 
         await using var db = await _dbFactory.CreateDbContextAsync(ct);
@@ -502,6 +527,7 @@ public sealed class CabMeetingService
         var checkedList = DeserializeChecklist(item.CheckedChecklistItemsJson).ToList();
         var cleanLabel = label.Trim();
         var existingIdx = checkedList.FindIndex(x => string.Equals(x, cleanLabel, StringComparison.OrdinalIgnoreCase));
+        var isChecked = false;
         if (existingIdx >= 0)
         {
             checkedList.RemoveAt(existingIdx);
@@ -509,9 +535,19 @@ public sealed class CabMeetingService
         else
         {
             checkedList.Add(cleanLabel);
+            isChecked = true;
         }
 
         item.CheckedChecklistItemsJson = JsonSerializer.Serialize(checkedList);
+        _auditWriter.Record(
+            db,
+            AuditEventType.Updated,
+            nameof(ChangeRequest),
+            item.ChangeRequestId,
+            actor,
+            $"Checklist item '{cleanLabel}' {(isChecked ? "checked" : "unchecked")} in CAB meeting",
+            changeRequestId: item.ChangeRequestId,
+            cabMeetingId: meetingId);
         await db.SaveChangesAsync(ct);
         _syncService.Publish(new MeetingSyncEvent(meetingId, "ChecklistUpdated", itemId));
     }

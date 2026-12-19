@@ -48,7 +48,7 @@ public sealed class CommentSnippetService
         CancellationToken ct = default,
         CurrentUserInfo? actor = null)
     {
-        if (actor is not null && actor.Role < UserRole.Admin)
+        if (actor is null || actor.Role < UserRole.Admin)
         {
             return (false, null, "Administrator privileges are required to modify comment snippets.");
         }
@@ -103,7 +103,7 @@ public sealed class CommentSnippetService
 
     public async Task ArchiveSnippetAsync(Guid id, CancellationToken ct = default, CurrentUserInfo? actor = null)
     {
-        if (actor is not null && actor.Role < UserRole.Admin)
+        if (actor is null || actor.Role < UserRole.Admin)
         {
             throw new UnauthorizedAccessException("Administrator privileges are required to archive comment snippets.");
         }

@@ -57,6 +57,7 @@ public static class DependencyInjection
         services.AddSingleton<IExternalChangeSource, YouTrackChangeSource>();
         services.AddSingleton<IExternalChangeSource, OpenProjectChangeSource>();
         services.AddHostedService<ExternalIntegrationPollingHostedService>();
+        services.AddHostedService<AuthLogRetentionHostedService>();
 
         services.AddSlimCabAuth(configuration);
 
