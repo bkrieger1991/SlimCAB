@@ -41,13 +41,14 @@ public class CabMeetingServiceTests
         var commandService = new ChangeCommandService(factory, queryService, new ChangeStateMachine(), auditWriter, clock);
         var meetingService = new CabMeetingService(factory, new CabAgendaBuilder(), queryService, auditWriter, new InMemoryMeetingSyncService(), clock);
         var actor = new CurrentUserInfo(mod.Id, mod.Username, mod.DisplayName, "", UserRole.Moderator, team.Id, team.Name);
+        var adminActor = new CurrentUserInfo(mod.Id, mod.Username, mod.DisplayName, "", UserRole.Admin, team.Id, team.Name);
 
         var sysAId = await catalog.UpsertSystemAsync(new UpsertSystemRequest(
             null, "System A", "SYS-A", "", team.Id, SystemCriticality.Medium, [],
-            ["Unit Tests", "E2E Tests", "Runbook Update"]));
+            ["Unit Tests", "E2E Tests", "Runbook Update"]), actor: adminActor);
         var sysBId = await catalog.UpsertSystemAsync(new UpsertSystemRequest(
             null, "System B", "SYS-B", "", team.Id, SystemCriticality.Medium, [],
-            ["e2e tests", "Manual Tests"]));
+            ["e2e tests", "Manual Tests"]), actor: adminActor);
 
         var saved = await commandService.SaveAsync(new SaveChangeRequest(
             null, "Multi-System Release", "Update A and B", team.Id, [sysAId, sysBId], [], ChangeCategory.Normal, false,
@@ -67,8 +68,8 @@ public class CabMeetingServiceTests
         Assert.Empty(item.CheckedChecklistItems);
 
         // Toggle checklist item on and verify persisted
-        await meetingService.ToggleChecklistItemAsync(meetingId, item.Id, "Unit Tests");
-        await meetingService.ToggleChecklistItemAsync(meetingId, item.Id, "E2E Tests");
+        await meetingService.ToggleChecklistItemAsync(meetingId, item.Id, "Unit Tests", actor);
+        await meetingService.ToggleChecklistItemAsync(meetingId, item.Id, "E2E Tests", actor);
         active = await meetingService.GetActiveMeetingAsync();
         Assert.Equal(["Unit Tests", "E2E Tests"], active!.Items[0].CheckedChecklistItems);
 
