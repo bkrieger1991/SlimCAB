@@ -92,18 +92,15 @@ Roles are defined in `SlimCAB.Domain.Enums.UserRole` as an ascending hierarchy. 
 | View systems, dependencies, URL match rules, freeze windows, and sites | Yes | Yes | Yes | Yes |
 | Create, edit, archive, or delete systems, dependencies, URL rules, freezes, and sites | No | No | No | Yes |
 
-### 3.6 Administration (`/settings`)
+### 3.6 Administration (`/settings/{section}`)
 
-Protected by `[Authorize(Policy = AuthPolicies.Admin)]` (`Admin` only):
+Protected by `[Authorize(Policy = AuthPolicies.Admin)]` (`Admin` only), organized into vertical navigation categories:
 
-* Create, edit, and archive teams
-* Create local users, toggle account active status, assign roles, and update team assignments
-* Create, edit, and archive reusable `Comment Snippets` for change and CAB meeting comments
-* Configure, test/preview, rotate encrypted API tokens for, resume, and archive external change source integrations (`Integrations` tab)
-* Issue, set expiration dates for, and revoke SHA-256-hashed inbound ingestion API keys (`Integrations` tab)
-* Inspect the security audit log (`Security` tab)
-* View security posture and copy passive feed URLs
-* Trigger sample evaluation data seeding (`Sample Data`)
+* **Organization:** Create, edit, and archive teams (`teams`) and reusable `Comment Snippets` (`snippets`)
+* **Access & Identity (`users`):** Create local users, assign roles/teams, **lock or unlock both local and SSO (OIDC) accounts** (immediately revoking sessions via `SecurityStamp` rotation), clear temporary brute-force lockouts, reset local passwords (forcing change on next login), revoke active sessions, and permanently anonymize users under GDPR Art. 17
+* **Integrations & Feeds:** Configure, test/preview, rotate encrypted API tokens for, resume, and archive external change source integrations; issue/revoke SHA-256-hashed inbound API keys (`integrations`); copy passive feed URLs (`feeds`)
+* **Security & Compliance (`security`):** Review expanded security posture, trigger manual auth-log retention cleanup (when `Security:AuthAuditRetentionDays > 0`), and inspect the immutable security audit log
+* **System (`sample-data`, dev/opt-in only):** Trigger sample evaluation data seeding
 
 ### 3.7 Account Password Management (`/auth/change-password`)
 
@@ -129,7 +126,7 @@ When OIDC is enabled (`Auth:Mode` = `Oidc` or `Hybrid`), SlimCAB authenticates u
 2. Each claim value is matched case-insensitively against `Auth:Oidc:GroupToRoleMapping`.
 3. If a user belongs to **multiple** mapped groups or app roles, the **highest role** wins (`Admin` > `Moderator` > `TeamMember` > `Viewer`).
 4. If no mapped claim matches, the user receives `Auth:Oidc:DefaultRole` (default: `TeamMember`; set `"Viewer"` for stricter least-privilege defaults).
-5. If `GroupToRoleMapping` is non-empty, `user.Role` is synced on every OIDC login. If `GroupToRoleMapping` is empty (`{}`), `DefaultRole` applies on first login only and roles assigned manually under **Settings -> Users** are preserved on subsequent logins.
+5. If `GroupToRoleMapping` is non-empty, `user.Role` is synced on every OIDC login (even on the very first login — no automatic `Admin` promotion occurs when role mappings are configured). Any synchronized role change rotates `SecurityStamp` and writes a `RoleChanged` audit event. If `GroupToRoleMapping` is empty (`{}`), the first user signing in becomes `Admin` if no active admin exists; subsequent users receive `DefaultRole` on first login and roles assigned manually under **Settings -> Users & Roles** are preserved.
 
 ### 4.2 Role Assignment Patterns (Azure App Registration Example)
 

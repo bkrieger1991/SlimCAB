@@ -18,12 +18,13 @@ This directory contains the functional specifications, architecture design, UI/U
 | [08-implementation-roadmap.md](08-implementation-roadmap.md) | Maintainers & contributors | 6-phase implementation plan, deliverables, acceptance criteria, technical risks |
 | [09-tisax-compliance-and-hardening.md](09-tisax-compliance-and-hardening.md) | Information security (ISO/TISAX), ops, auditors | VDA ISA 6.0 control mapping, production hardening (OIDC, TLS, secrets), backup & retention |
 | [10-roles-and-permissions.md](10-roles-and-permissions.md) | Administrators, QM, security officers | Role hierarchy (`Viewer`, `TeamMember`, `Moderator`, `Admin`), permission matrix, OIDC group mapping |
+| [11-gdpr-privacy-and-compliance.md](11-gdpr-privacy-and-compliance.md) | Data Protection Officer (DPO), Works Council, legal | Personal data inventory, cookies/storage, outbound network matrix, GDPR anonymization, auth-log retention, TOMs, BetrVG notes |
 
 ---
 
 ## Mandatory Guardrails (Summary)
 
-1. **Zero-Integration:** No outbound API calls to external issue trackers, Git hosts, chat tools, or mail servers. External items are linked as plain URLs (`Reference Link`) with local pattern matching.
+1. **Offline-by-default / opt-in integrations:** Zero outbound API calls unless an administrator explicitly configures a read-only external change source integration (`Settings -> External Integrations`). External items can always be linked as plain URLs (`Reference Link`) with local pattern matching, or pushed in via the hashed-API-key inbound endpoint (`POST /api/integrations/ingest`).
 2. **Entry under 30 seconds:** Routine changes must require minimal fields and stay faster to maintain than a spreadsheet.
 3. **English-only UI and code:** Every UI label, status badge, report export, identifier, comment, test, and commit message is written strictly in English.
 4. **Dark MudBlazor UI & Material Icons:** Use MudBlazor dark theme tokens and Google Material Icons exclusively — zero emojis, zero custom SVGs, and no AI clichés.

@@ -18,11 +18,11 @@ Individual software products do not receive standalone TISAX certification; the 
 | VDA ISA 6.0 Control | Requirement (Summary) | Implementation in SlimCAB | Audit Evidence |
 | :--- | :--- | :--- | :--- |
 | **ISA 1.3.4 / 4.1.1** | Need-to-know & access protection for internal system info | `Feeds:AllowAnonymous = false` by default; UI, APIs, and feeds require authentication or a high-entropy `ReadOnlyToken`. | `appsettings.json` / env configuration + `Settings -> Security` posture view. |
-| **ISA 4.1.2** | Strong authentication, password policy, brute-force defense, session timeouts | Standard OIDC (with MFA at the IdP); for local accounts: one-time bootstrap password with `MustChangePassword`, >= 12-char complexity policy, login rate limiting (`10 req/min/IP`), account lockout (`5` failures / `15 min`), `SecurityStamp` validation, configurable sliding timeout (`60 min`). | `Settings -> Security`, `AuditEvent` log (`LoginFailed`, `AccountLockedOut`, `PasswordChanged`). |
-| **ISA 4.1.3** | Timely revocation of access rights (offboarding / role changes) | Central offboarding via OIDC IdP; for local accounts, immediate session invalidation by rotating `SecurityStamp` on deactivation or role update. | `AuditEvent` (`UserUpdated`, `RoleChanged`) + OIDC configuration. |
-| **ISA 5.2.1 / 5.3.1** | Vulnerability & patch management | [SECURITY.md](../SECURITY.md), pinned base images (`dotnet/aspnet:10.0`), no third-party CDNs, verifiable via `dotnet list package --vulnerable`. | [SECURITY.md](../SECURITY.md) & build/release checklist. |
-| **ISA 5.2.2 / 5.2.4** | Transport encryption, hardening & secrets management | `ForwardedHeaders` for TLS-terminating reverse proxies, `HSTS`, `RequireSecureCookies = true`, HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), persistent Data Protection keys (`/data/keys`) encrypting external API tokens at rest (`SlimCAB.ExternalIntegrations.Credentials.v1`), HTTPS-only outbound integrations with DNS-rebinding SSRF filtering, `*_FILE` secrets. | Reverse proxy config, Compose files, `Settings -> Security` & `Settings -> Integrations`. |
-| **ISA 5.2.5** | Security event logging | Append-only `AuditEvent` table + structured JSON logs to `stdout` for SIEM ingestion (logins, failures, lockouts, password changes, role updates, integration token rotations, auth auto-pauses, external change imports, exports, approvals). | `Settings -> Security` audit log & SIEM forwarding. |
+| **ISA 4.1.2** | Strong authentication, password policy, brute-force defense, session timeouts | Standard OIDC (with MFA at the IdP); for local accounts: `/auth/setup` initialization (optionally gated via `Security:BootstrapSetupToken`), >= 12-char complexity policy, unified login error message (no username enumeration), login rate limiting (`10 req/min/IP`), account lockout (`5` failures / `15 min`), `SecurityStamp` validation, sliding idle timeout (`60 min`), absolute session ceiling (`480 min`), session-only cookies (`PersistentSessions=false`). | `Settings -> Security & Audit`, `AuditEvent` log (`LoginFailed`, `AccountLockedOut`, `PasswordChanged`, `SessionsRevoked`). |
+| **ISA 4.1.3** | Timely revocation of access rights (offboarding / role changes) | Central offboarding via OIDC IdP; admins can **lock/unlock both Local and SSO (OIDC) accounts** immediately, revoke sessions, or anonymize departed users under GDPR Art. 17 — all rotating `SecurityStamp` immediately. OIDC `GroupToRoleMapping` syncs roles and emits `RoleChanged` events. | `AuditEvent` (`AccountLockedByAdmin`, `AccountUnlockedByAdmin`, `SessionsRevoked`, `UserAnonymized`, `RoleChanged`). |
+| **ISA 5.2.1 / 5.3.1** | Vulnerability & patch management | [SECURITY.md](../SECURITY.md), pinned base images (`dotnet/aspnet:10.0`), no third-party CDNs, NuGet audit build gate (`Directory.Build.props`), Trivy CRITICAL/HIGH gate scanning the exact image pushed to GHCR, SPDX SBOM artifact, [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md). | [SECURITY.md](../SECURITY.md), CI/SBOM artifacts & [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md). |
+| **ISA 5.2.2 / 5.2.4** | Transport encryption, hardening & secrets management | Configurable `ForwardedHeaders` (`TrustedProxies`/`TrustedNetworks`/`TrustAllProxies`) for TLS-terminating reverse proxies, `HSTS`, `RequireSecureCookies = true`, dynamic OIDC-aware CSP (`form-action`), HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), `chmod 700 /data/keys` with optional X.509 certificate wrapping (`Security:DataProtectionCertificatePath`), HTTPS-only outbound integrations with DNS-rebinding SSRF filtering, `*_FILE` secrets. | Reverse proxy config, Compose files, `Settings -> Security & Audit` & `Settings -> External Integrations`. |
+| **ISA 5.2.5** | Security event logging | Append-only `AuditEvent` table + structured JSON logs to `stdout` (default in Production, `Logging:UseJsonConsole`) including `ClientIp` and `TraceId` (logins, failures, lockouts, admin lock/unlock, password resets, anonymizations, role syncs, failed feed/API-key auth attempts, integration token rotations, auth auto-pauses, external change imports, exports, approvals). | `Settings -> Security & Audit` & SIEM forwarding. |
 | **ISA 5.2.6** | Controlled change management & segregation of duties | Categories (`Standard` / `Normal` / `Emergency`), freeze windows with mandatory exception reasons, CAB meeting minutes, optional four-eyes enforcement (`Security:EnforceFourEyesPrinciple = true`, preserved across external imports by matching PR/ticket author identity or assigning an inactive system actor). | `Reports & Audit` (PDF/CSV), change history, CAB minutes. |
 | **ISA 5.2.7** | Backup & recovery | Consistent online backups via `sqlite3 .backup` or `pg_dump`; separated persistent volume (`/data`). | Backup scripts & restore test logs. |
 
@@ -36,8 +36,8 @@ For production deployments, run SlimCAB with `Auth:Mode = "Oidc"` (or `"Hybrid"`
 * Map external groups to `Viewer`, `TeamMember`, `Moderator`, and `Admin` via `Auth:Oidc:GroupToRoleMapping` (see [10-roles-and-permissions.md](10-roles-and-permissions.md)).
 * When `Auth:Mode = "Local"` or `"Hybrid"` is used:
   * No default administrator password exists in configuration. On first startup (when no active `Admin` account exists in the database), SlimCAB automatically enters **Initialize Mode**:
-    * **Local mode:** `/auth/login` redirects to `/auth/setup`, allowing creation of the initial local administrator account (enforcing the 12-character password policy and CSRF protection). Once created, `/auth/setup` is permanently locked.
-    * **OIDC mode:** The very first user who successfully signs in via Single Sign-On is automatically provisioned as `Admin`. All subsequent users receive roles according to `GroupToRoleMapping` / `DefaultRole`.
+    * **Local mode:** `/auth/login` redirects to `/auth/setup`, allowing creation of the initial local administrator account (enforcing the 12-character password policy and CSRF protection). Set `Security__BootstrapSetupToken` (or `Security__BootstrapSetupToken_FILE`) to require a one-time setup token during initialization (leave empty for zero-friction POC setups). Once created, `/auth/setup` is permanently locked.
+    * **OIDC mode:** When `Auth:Oidc:GroupToRoleMapping` is **empty**, the very first user who signs in via Single Sign-On is automatically provisioned as `Admin` (POC/standalone ease). When `GroupToRoleMapping` is **configured**, SlimCAB strictly respects the mapped IdP role even on first login (no automatic admin elevation).
     * **Hybrid mode:** Both `/auth/setup` and SSO initialization are available until the first active `Admin` account exists.
 
 ### 3.2 Reverse Proxy, TLS & Cookies
@@ -47,17 +47,31 @@ SlimCAB runs behind an internal TLS-terminating reverse proxy:
   ```env
   Security__RequireSecureCookies=true
   Security__SessionTimeoutMinutes=60
+  Security__AbsoluteSessionTimeoutMinutes=480
+  Security__PersistentSessions=false
   Security__EnforceFourEyesPrinciple=true
+  Security__BootstrapSetupToken_FILE=/run/secrets/setup_token
+  Security__TrustedProxies__0=172.18.0.10
+  # or CIDR: Security__TrustedNetworks__0=172.16.0.0/12
+  # (for simple Docker/POC proxies only: Security__TrustAllProxies=true)
+  Security__AuthAuditRetentionDays=180
   Security__DataProtectionKeysPath=/data/keys
+  # Optional X.509 certificate wrapping for Data Protection keys at rest:
+  # Security__DataProtectionCertificatePath=/run/secrets/dp-keys.pfx
+  # Security__DataProtectionCertificatePassword_FILE=/run/secrets/dp-keys-password
+  Logging__UseJsonConsole=true
   AllowedHosts=cab.internal.example.com
   ```
-* `UseForwardedHeaders()` honors `X-Forwarded-For` and `X-Forwarded-Proto` for accurate IP rate limiting and OIDC redirects.
+* `UseForwardedHeaders()` honors `X-Forwarded-For` and `X-Forwarded-Proto` from loopback by default (zero-config POC) and from your configured `TrustedProxies` / `TrustedNetworks` (or `TrustAllProxies=true`) so per-client IP rate limiting and OIDC HTTPS redirect URIs work accurately behind reverse proxies.
+* **Single-Instance Operational Scope:** Live CAB meeting synchronization (`InMemoryMeetingSyncService`) uses in-memory pub/sub. Run a **single container replica** per instance (backed by SQLite or PostgreSQL); horizontal multi-replica scaling is not supported without adding a distributed backplane.
 
 ### 3.3 Docker Secrets (`*_FILE`) Instead of Plaintext Env Vars
 All sensitive settings support the `_FILE` suffix convention:
 * `Database__ConnectionString_FILE=/run/secrets/db_conn`
 * `Auth__Oidc__ClientSecret_FILE=/run/secrets/oidc_secret`
 * `Feeds__ReadOnlyToken_FILE=/run/secrets/feed_token`
+* `Security__BootstrapSetupToken_FILE=/run/secrets/setup_token`
+* `Security__DataProtectionCertificatePassword_FILE=/run/secrets/dp_keys_password`
 
 ### 3.4 Feeds, External Integrations & Network Exposure
 * Keep `Feeds:AllowAnonymous = false` (default) in regulated environments.
@@ -85,8 +99,9 @@ All sensitive settings support the `_FILE` suffix convention:
   ```bash
   pg_dump -Fc -h db -U slimcab slimcab > /backups/slimcab-$(date +%F).dump
   ```
-* Also back up `/data/keys` (ASP.NET Core Data Protection keys) alongside the database.
+* Also back up `/data/keys` (ASP.NET Core Data Protection keys) alongside the database — in high-security deployments, mount `/data/keys` on a separate volume from the database and enable X.509 certificate wrapping (`Security__DataProtectionCertificatePath`).
 
-### 4.2 Retention & Data Protection
+### 4.2 Retention, GDPR Anonymization & Data Protection
 * `AuditEvent` records store `ActorDisplayName` and `ActorTeamName` as immutable point-in-time snapshots for audit traceability (`ISA 5.2.6`).
-* Document retention periods (e.g., 3–7 years aligned with audit cycles) in your organization's records of processing activities.
+* Configure `Security__AuthAuditRetentionDays` to automatically purge expired authentication/session events while preserving change-management and approval audit trails.
+* Departed users can be permanently anonymized under GDPR Art. 17 under **Settings -> Users & Roles**; see [11-gdpr-privacy-and-compliance.md](11-gdpr-privacy-and-compliance.md) for the complete data inventory, TOMs, and Works Council notes.

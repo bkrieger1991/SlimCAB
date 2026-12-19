@@ -10,7 +10,7 @@
 
 SlimCAB is an open-source web application for internal IT departments and software engineering teams that track system changes, review them in Change Advisory Board (CAB) meetings, and search recent changes during production incidents.
 
-It records who changes which systems, in which time window, and for what reason. External issue trackers, repositories, or documents are referenced as plain URLs rather than synchronized over external APIs. The application makes no outbound network requests and runs in a single container backed by SQLite or PostgreSQL.
+It records who changes which systems, in which time window, and for what reason. External issue trackers, repositories, or documents can be referenced as plain URLs with **zero outbound API calls by default**; organizations that want automation can optionally enable read-only outbound change discovery sources (GitHub, GitLab, Azure DevOps, Jira, Bitbucket, YouTrack, OpenProject) or push changes via the hashed-API-key inbound endpoint (`POST /api/integrations/ingest`). It runs in a single container backed by SQLite or PostgreSQL.
 
 ![SlimCAB Overview](docs/images/overview.png)
 <!-- Replace docs/images/overview.png with a main application screenshot -->
@@ -42,15 +42,15 @@ It records who changes which systems, in which time window, and for what reason.
 
 ### System Catalog, Governance & Reporting
 - **System catalog:** Maintain systems, owner teams, criticality (`Low` to `Critical`), sites, directed dependencies (`DependsOn`, `IntegratesWith`, `HostedOn`), local URL rules, and freeze windows (`SoftWarning`, `HardFreeze`).
-- **Append-only audit log:** Records change lifecycle transitions, approvals, exports, logins, failed attempts, lockouts, password changes, and role updates in `AuditEvents` and as structured `stdout` logs.
+- **Append-only audit log & SIEM JSON output:** Records change lifecycle transitions, approvals, exports, logins, failed attempts, lockouts, admin lock/unlock, password resets, anonymizations, and role updates in `AuditEvents` and as structured JSON logs to `stdout` (with `ClientIp` and `TraceId`) in Production.
 - **KPI overview & exports:** Filterable reporting view (`Total Changes`, `Change Failure Rate`, `Emergency Ratio`, `Freeze Exceptions`, `Feedback Completion`, `Average Lead Time`, `Closed CAB Meetings`) with CSV (`UTF-8` BOM) and MIT-licensed PDF exports.
 - **Passive feeds:** Pull-based RFC 5545 `.ics` calendar feed and read-only JSON feed (`/feeds/calendar.ics`, `/feeds/changes.json`).
 
 ### Authentication & Security
 - **Authentication modes:** Standard OpenID Connect (`Authorization Code + PKCE`), local cookie accounts, or `Hybrid` mode.
-- **Local account controls:** Password complexity policy (`12+` characters), login rate limiting (`10` attempts/minute per IP), account lockout (`5` failures / `15` minutes), forced password change on bootstrap accounts, and `SecurityStamp` validation to invalidate sessions immediately upon role change or deactivation.
+- **Local account controls:** Password complexity policy (`12+` characters), login rate limiting (`10` attempts/minute per IP), account lockout (`5` failures / `15` minutes), unified login error message (prevents username enumeration), optional `BootstrapSetupToken` for initial `/auth/setup`, absolute session timeout (`480 min` default), session-only cookies by default, admin lock/unlock for both **Local and SSO (OIDC)** accounts, local password reset, forced session revocation, and `SecurityStamp` validation.
 - **Optional four-eyes check:** `Security:EnforceFourEyesPrinciple` blocks change creators from approving their own non-Standard changes.
-- **Secret files & headers:** Supports Docker `*_FILE` secrets and sets `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy` headers.
+- **Secret files, headers & supply chain:** Supports Docker `*_FILE` secrets, configurable reverse-proxy trust (`TrustedProxies`/`TrustedNetworks`/`TrustAllProxies`), optional X.509 certificate wrapping for Data Protection keys, strict security headers (incl. dynamic OIDC-aware CSP `form-action`), permissive-only OSS dependencies ([THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)), and NuGet/Trivy vulnerability gates.
 
 ---
 
@@ -103,7 +103,7 @@ Full permission matrix and OIDC mapping details: [docs/10-roles-and-permissions.
 docker compose up -d --build
 ```
 
-Open `http://localhost:8080`. If no explicit bootstrap password is configured, SlimCAB generates a one-time random password on first startup, writes it to the container logs (`docker compose logs slimcab`), and requires a password change on first login.
+Open `http://localhost:8080`. On first startup (when no active `Admin` exists), SlimCAB enters **Initialize Mode** and directs you to `/auth/setup` to create the initial local administrator account (no hardcoded default password). For internet- or intranet-exposed deployments, set `Security__BootstrapSetupToken` (or `Security__BootstrapSetupToken_FILE`) to gate initial setup.
 
 ### Option 2: Docker Compose (PostgreSQL)
 
@@ -146,8 +146,16 @@ Settings can be provided in `src/SlimCAB.Web/appsettings.json` or via ASP.NET Co
 | `Auth__Oidc__RoleClaimType` | `groups` | Claim type containing external group/role names |
 | `Auth__Oidc__DefaultRole` | `TeamMember` | Fallback role if no group mapping matches |
 | `Security__SessionTimeoutMinutes` | `60` | Sliding cookie session timeout |
+| `Security__AbsoluteSessionTimeoutMinutes` | `480` | Absolute maximum session lifetime (`0` disables) |
+| `Security__PersistentSessions` | `false` | Keep cookie across browser restarts (`false` = session-only) |
 | `Security__RequireSecureCookies` | `false` | Set `true` behind a TLS reverse proxy |
 | `Security__EnforceFourEyesPrinciple` | `false` | Block creators from self-approving non-Standard changes |
+| `Security__BootstrapSetupToken` | `""` | Optional token gating `/auth/setup` (supports `_FILE`) |
+| `Security__TrustedProxies__0` / `TrustedNetworks__0` | `[]` | Optional reverse proxy IPs / CIDRs for `X-Forwarded-*` |
+| `Security__TrustAllProxies` | `false` | Opt-in wildcard proxy trust for simple Docker/POC proxies |
+| `Security__AuthAuditRetentionDays` | `0` | Optional auto-purge age in days for auth/session logs (`0` = keep all) |
+| `Security__DataProtectionCertificatePath` | `""` | Optional `.pfx` certificate path to wrap `/data/keys` (password via `_FILE`) |
+| `Logging__UseJsonConsole` | Production: `true` | Emit structured JSON logs to `stdout` for SIEM ingestion |
 | `ChangeScheduling__DateMode` | `DateTimeRange` | `DateTimeRange` (start/end UTC time) or `DateOnly` (single calendar day) |
 | `ChangeScheduling__DateOptional` | `false` | Allow submitting changes for CAB review without a planned date (`TBD`) |
 | `Branding__AppTitle` | `SlimCAB` | Custom application title displayed in the top header and login page |
@@ -175,6 +183,8 @@ See [docs/custom-theme.example.css](docs/custom-theme.example.css) for the list 
 - **Vulnerability reporting:** [SECURITY.md](SECURITY.md)
 - **Hardening & VDA ISA 6.0 / TISAX guide:** [docs/09-tisax-compliance-and-hardening.md](docs/09-tisax-compliance-and-hardening.md)
 - **Roles & permissions specification:** [docs/10-roles-and-permissions.md](docs/10-roles-and-permissions.md)
+- **GDPR (DSGVO) & Works Council guide:** [docs/11-gdpr-privacy-and-compliance.md](docs/11-gdpr-privacy-and-compliance.md)
+- **Third-party OSS licenses:** [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
 
 ---
 
