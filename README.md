@@ -160,6 +160,7 @@ Settings can be provided in `src/SlimCAB.Web/appsettings.json` or via ASP.NET Co
 | `ChangeScheduling__DateOptional` | `false` | Allow submitting changes for CAB review without a planned date (`TBD`) |
 | `Branding__AppTitle` | `SlimCAB` | Custom application title displayed in the top header and login page |
 | `Branding__CustomCssPath` | `data/custom.css` | Path to an optional CSS file overriding `--sc-*` variables (`/data/custom.css` in Docker) |
+| `Branding__ShowAttribution` | `true` | Show the subtle `SlimCAB by bkrieger1991` GitHub link at the bottom of the sidebar (`false` hides external link) |
 | `Feeds__AllowAnonymous` | `false` | Keep `false` in production; use `Feeds__ReadOnlyToken` (supports `_FILE`) |
 
 ### Custom Styling
@@ -201,6 +202,17 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/07-development-and-agent-guide
 ```bash
 dotnet test SlimCAB.slnx
 ```
+
+---
+
+## Supporting SlimCAB
+
+SlimCAB is free and open-source under the MIT License. If it is useful to your team, you can voluntarily support ongoing development via:
+
+[![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-bkrieger1991-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/bkrieger1991)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-bennikrieger-FFDD00?logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/bennikrieger)
+
+Sponsorships and tips are strictly voluntary contributions to open-source development and do not constitute a commercial support contract or SLA.
 
 ---
 

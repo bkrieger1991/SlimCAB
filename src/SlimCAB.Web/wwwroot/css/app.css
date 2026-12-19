@@ -333,3 +333,55 @@ html, body {
         display: block;
     }
 }
+
+/* Sidebar open-source attribution footer */
+.slimcab-drawer-footer {
+    border-top: 1px solid var(--sc-border);
+    padding: 8px;
+    margin-top: auto;
+}
+
+.slimcab-attribution-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    text-decoration: none;
+    color: var(--sc-text-disabled);
+    transition: background-color 120ms ease, color 120ms ease;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.slimcab-attribution-link:hover {
+    background-color: var(--sc-action-hover);
+    color: var(--sc-text-primary);
+}
+
+.slimcab-attribution-link-mini {
+    justify-content: center;
+    padding: 6px 0;
+}
+
+.slimcab-attribution-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.2;
+}
+
+.slimcab-attribution-title {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--sc-text-secondary);
+}
+
+.slimcab-attribution-link:hover .slimcab-attribution-title {
+    color: var(--sc-text-primary);
+}
+
+.slimcab-attribution-sub {
+    font-size: 0.68rem;
+    color: var(--sc-text-disabled);
+}

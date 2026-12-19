@@ -74,14 +74,38 @@
 
     <MudDrawer @bind-Open="_drawerOpen" Elevation="0" Variant="DrawerVariant.Mini" OpenMiniOnHover="false"
                Style="border-right: 1px solid var(--sc-border);">
-        <MudNavMenu Class="pt-2">
-            <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.ListAlt">Changes</MudNavLink>
-            <MudNavLink Href="/cab-meeting" Icon="@Icons.Material.Outlined.Groups">CAB Meeting</MudNavLink>
-            <MudNavLink Href="/incident-lookup" Icon="@Icons.Material.Outlined.ManageSearch">Incident Lookup</MudNavLink>
-            <MudNavLink Href="/reports" Icon="@Icons.Material.Outlined.Assessment">Reports &amp; Audit</MudNavLink>
-            <MudNavLink Href="/catalog" Icon="@Icons.Material.Outlined.Dns">Catalog</MudNavLink>
-            <MudNavLink Href="/settings" Icon="@Icons.Material.Outlined.Settings">Settings</MudNavLink>
-        </MudNavMenu>
+        <div class="d-flex flex-column" style="height: 100%;">
+            <MudNavMenu Class="pt-2 flex-grow-1">
+                <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.ListAlt">Changes</MudNavLink>
+                <MudNavLink Href="/cab-meeting" Icon="@Icons.Material.Outlined.Groups">CAB Meeting</MudNavLink>
+                <MudNavLink Href="/incident-lookup" Icon="@Icons.Material.Outlined.ManageSearch">Incident Lookup</MudNavLink>
+                <MudNavLink Href="/reports" Icon="@Icons.Material.Outlined.Assessment">Reports &amp; Audit</MudNavLink>
+                <MudNavLink Href="/catalog" Icon="@Icons.Material.Outlined.Dns">Catalog</MudNavLink>
+                <MudNavLink Href="/settings" Icon="@Icons.Material.Outlined.Settings">Settings</MudNavLink>
+            </MudNavMenu>
+
+            @if (BrandingOptionsAccessor.Value.ShowAttribution)
+            {
+                <div class="slimcab-drawer-footer">
+                    <MudTooltip Text="SlimCAB by bkrieger1991 — Source on GitHub" Placement="Placement.Right">
+                        <a href="https://github.com/bkrieger1991/SlimCAB"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           class="slimcab-attribution-link @(_drawerOpen ? string.Empty : "slimcab-attribution-link-mini")"
+                           aria-label="SlimCAB by bkrieger1991 on GitHub">
+                            <SlimCabBrandIcon Size="20" />
+                            @if (_drawerOpen)
+                            {
+                                <div class="slimcab-attribution-text">
+                                    <span class="slimcab-attribution-title">SlimCAB</span>
+                                    <span class="slimcab-attribution-sub">by bkrieger1991</span>
+                                </div>
+                            }
+                        </a>
+                    </MudTooltip>
+                </div>
+            }
+        </div>
     </MudDrawer>
 
     <MudMainContent>
