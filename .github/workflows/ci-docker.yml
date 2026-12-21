@@ -106,7 +106,7 @@ jobs:
           exit-code: '1'
 
       - name: Generate SPDX SBOM
-        uses: anchore/sbom-action@v0.17.8
+        uses: anchore/sbom-action@v0.24.4
         with:
           image: slimcab:ci
           format: spdx-json
