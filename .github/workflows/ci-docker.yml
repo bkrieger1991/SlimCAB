@@ -67,7 +67,7 @@ jobs:
             type=schedule,pattern=weekly-{{date 'YYYYMMDD'}}
 
       - name: Build Docker image once for scanning and publishing
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           load: true
